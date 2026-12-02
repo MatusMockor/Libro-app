@@ -24,9 +24,12 @@ const SELECT_PROFILE = `
          profile.handle,
          profile.display_name AS "displayName",
          profile.bio,
+         profile.favourite_quote AS "favouriteQuote",
+         profile.favourite_cafe AS "favouriteCafe",
          profile.favourite_genres AS "favouriteGenres",
          profile.avatar_media_id AS "avatarMediaId",
          profile.official,
+         profile.follow_lists_visibility AS "followListsVisibility",
          coalesce(
            (SELECT array_agg(top_book.work_id::text ORDER BY top_book.position)
             FROM profiles.top_books AS top_book
@@ -54,6 +57,10 @@ const UPDATE_PROFILE = `
       bio = CASE WHEN $6::boolean THEN $7::text ELSE bio END,
       favourite_genres = CASE WHEN $8::boolean THEN $9::text[] ELSE favourite_genres END,
       avatar_media_id = CASE WHEN $10::boolean THEN $11::uuid ELSE avatar_media_id END,
+      favourite_quote = CASE WHEN $12::boolean THEN $13::text ELSE favourite_quote END,
+      favourite_cafe = CASE WHEN $14::boolean THEN $15::text ELSE favourite_cafe END,
+      follow_lists_visibility =
+        CASE WHEN $16::boolean THEN $17::text ELSE follow_lists_visibility END,
       updated_at = now()
   WHERE user_id = $1
 `;
@@ -149,9 +156,18 @@ function columnChanges({
   bio,
   favouriteGenres,
   avatarMediaId,
+  favouriteQuote,
+  favouriteCafe,
+  followListsVisibility,
 }: ProfileChanges): unknown[] {
-  return [handle, displayName, bio, favouriteGenres, avatarMediaId].flatMap((value) => [
-    value !== undefined,
-    value ?? null,
-  ]);
+  return [
+    handle,
+    displayName,
+    bio,
+    favouriteGenres,
+    avatarMediaId,
+    favouriteQuote,
+    favouriteCafe,
+    followListsVisibility,
+  ].flatMap((value) => [value !== undefined, value ?? null]);
 }

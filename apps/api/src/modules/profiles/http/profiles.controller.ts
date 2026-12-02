@@ -86,7 +86,7 @@ export class ProfilesController {
   @Get(':userId/followers')
   @ApiOkResponse({
     description:
-      'The profiles following the user, most recent follow first. An unknown user answers 404 profile_not_found',
+      'The profiles following the user, most recent follow first; an empty page when the user hides the lists from you. An unknown user answers 404 profile_not_found',
     standardSchema: profileSummaryPageSchema,
   })
   async followers(
@@ -100,7 +100,7 @@ export class ProfilesController {
   @Get(':userId/following')
   @ApiOkResponse({
     description:
-      'The profiles the user follows, most recent follow first. An unknown user answers 404 profile_not_found',
+      'The profiles the user follows, most recent follow first; an empty page when the user hides the lists from you. An unknown user answers 404 profile_not_found',
     standardSchema: profileSummaryPageSchema,
   })
   async following(

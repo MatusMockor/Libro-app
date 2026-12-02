@@ -27,12 +27,15 @@ export class ProfileAssemblerService {
     return {
       ...summaryOf(stored, avatars),
       bio: stored.bio,
+      favouriteQuote: stored.favouriteQuote,
+      favouriteCafe: stored.favouriteCafe,
       favouriteGenres: stored.favouriteGenres.filter(isGenre),
       topBooks: stored.topBookIds
         .map((workId) => works.get(workId))
         .filter((work): work is WorkSummary => work !== undefined),
       followerCount: stored.followerCount,
       followingCount: stored.followingCount,
+      followListsVisibility: stored.followListsVisibility,
     };
   }
 

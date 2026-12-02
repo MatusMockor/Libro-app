@@ -70,11 +70,19 @@ const SEARCH_PROFILES = String.raw`
   LIMIT $3 OFFSET $4
 `;
 
+const LISTS_VISIBLE_TO_VIEWER = `
+  EXISTS (
+    SELECT 1 FROM profiles.profiles AS owner
+    WHERE owner.user_id = $2
+      AND (owner.follow_lists_visibility = 'everyone' OR owner.user_id = $1)
+  )
+`;
+
 const SELECT_FOLLOWERS = `
   SELECT ${SUMMARY_COLUMNS}
   FROM profiles.follows AS follow
   JOIN profiles.profiles AS profile ON profile.user_id = follow.follower_id
-  WHERE follow.followee_id = $2
+  WHERE follow.followee_id = $2 AND ${LISTS_VISIBLE_TO_VIEWER}
   ORDER BY follow.created_at DESC, follow.follower_id
   LIMIT $3 OFFSET $4
 `;
@@ -83,7 +91,7 @@ const SELECT_FOLLOWING = `
   SELECT ${SUMMARY_COLUMNS}
   FROM profiles.follows AS follow
   JOIN profiles.profiles AS profile ON profile.user_id = follow.followee_id
-  WHERE follow.follower_id = $2
+  WHERE follow.follower_id = $2 AND ${LISTS_VISIBLE_TO_VIEWER}
   ORDER BY follow.created_at DESC, follow.followee_id
   LIMIT $3 OFFSET $4
 `;

@@ -27,7 +27,10 @@ describe('GET /v1/profiles/:userId', () => {
       handle: 'jana',
       displayName: 'Jana',
       bio: 'Čítam po nociach.',
+      favouriteQuote: 'Kto číta, žije tisíc životov.',
+      favouriteCafe: 'Kaviareň Pod Hradom',
       favouriteGenres: ['poetry'],
+      followListsVisibility: 'nobody',
     });
 
     const response = await member.get(profileRoute(jana.id));
@@ -38,6 +41,8 @@ describe('GET /v1/profiles/:userId', () => {
       handle: 'jana',
       displayName: 'Jana',
       bio: 'Čítam po nociach.',
+      favouriteQuote: 'Kto číta, žije tisíc životov.',
+      favouriteCafe: 'Kaviareň Pod Hradom',
       favouriteGenres: ['poetry'],
       topBooks: [],
       avatar: null,

@@ -1,4 +1,8 @@
 import { setSeederFactory, type FactoryCallback } from 'typeorm-extension';
+import {
+  DEFAULT_FOLLOW_LISTS_VISIBILITY,
+  type FollowListsVisibility,
+} from '../domain/follow-lists-visibility.js';
 import type { Genre } from '../domain/genres.js';
 import { ProfileEntity } from '../persistence/profile.entity.js';
 import { TopBookEntity } from '../persistence/top-book.entity.js';
@@ -8,9 +12,12 @@ export interface ProfileFactoryMeta {
   handle?: string;
   displayName?: string | null;
   bio?: string | null;
+  favouriteQuote?: string | null;
+  favouriteCafe?: string | null;
   favouriteGenres?: readonly Genre[];
   avatarMediaId?: string | null;
   official?: boolean;
+  followListsVisibility?: FollowListsVisibility;
   topBookIds?: readonly string[];
 }
 
@@ -37,8 +44,11 @@ function sampleProfile(
     handle: `reader.${String(serial)}`,
     displayName: null,
     bio: null,
+    favouriteQuote: null,
+    favouriteCafe: null,
     avatarMediaId: null,
     official: false,
+    followListsVisibility: DEFAULT_FOLLOW_LISTS_VISIBILITY,
     ...meta,
     favouriteGenres: [...favouriteGenres],
     topBooks: topBookIds.map((workId, index) =>

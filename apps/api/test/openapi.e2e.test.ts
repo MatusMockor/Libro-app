@@ -375,13 +375,14 @@ describe('OpenAPI', () => {
         ?.filter((parameter) => parameter.in === 'query')
         .map(({ name }) => name);
     const profile = { $ref: '#/components/schemas/Profile' };
+    const ownProfile = { $ref: '#/components/schemas/OwnProfile' };
     const page = { $ref: '#/components/schemas/ProfileSummaryPage' };
 
-    expect(okSchema('/v1/me/profile')).toEqual(profile);
+    expect(okSchema('/v1/me/profile')).toEqual(ownProfile);
     expect(
       document.paths['/v1/me/profile']?.patch?.requestBody?.content['application/json']?.schema,
     ).toEqual({ $ref: '#/components/schemas/UpdateProfile' });
-    expect(okSchema('/v1/me/profile', 'patch')).toEqual(profile);
+    expect(okSchema('/v1/me/profile', 'patch')).toEqual(ownProfile);
     expect(okSchema('/v1/profiles')).toEqual(page);
     expect(queryNames('/v1/profiles')).toEqual(['q', 'limit', 'offset']);
     expect(okSchema('/v1/profiles/genres')).toEqual({
@@ -397,11 +398,13 @@ describe('OpenAPI', () => {
     }
     expect(document.paths['/v1/profiles/{userId}/follow']?.put?.responses).toHaveProperty('204');
     expect(document.paths['/v1/profiles/{userId}/follow']?.delete?.responses).toHaveProperty('204');
-    expect(Object.keys(document.components.schemas.Profile?.properties ?? {})).toEqual([
+    const profileProperties = [
       'userId',
       'handle',
       'displayName',
       'bio',
+      'favouriteQuote',
+      'favouriteCafe',
       'favouriteGenres',
       'topBooks',
       'avatar',
@@ -409,6 +412,13 @@ describe('OpenAPI', () => {
       'followerCount',
       'followingCount',
       'followedByMe',
+    ];
+    expect(Object.keys(document.components.schemas.Profile?.properties ?? {})).toEqual(
+      profileProperties,
+    );
+    expect(Object.keys(document.components.schemas.OwnProfile?.properties ?? {})).toEqual([
+      ...profileProperties,
+      'followListsVisibility',
     ]);
     expect(Object.keys(document.components.schemas.ProfileSummary?.properties ?? {})).toEqual([
       'userId',
@@ -422,9 +432,12 @@ describe('OpenAPI', () => {
       'handle',
       'displayName',
       'bio',
+      'favouriteQuote',
+      'favouriteCafe',
       'favouriteGenres',
       'topBookIds',
       'avatarMediaId',
+      'followListsVisibility',
     ]);
   });
 

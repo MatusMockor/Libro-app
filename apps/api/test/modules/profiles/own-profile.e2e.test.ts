@@ -9,6 +9,8 @@ const DEFAULT_HANDLE = /^citatel\d{6}$/;
 const EMPTY_PROFILE = {
   displayName: null,
   bio: null,
+  favouriteQuote: null,
+  favouriteCafe: null,
   favouriteGenres: [],
   topBooks: [],
   avatar: null,
@@ -16,6 +18,7 @@ const EMPTY_PROFILE = {
   followerCount: 0,
   followingCount: 0,
   followedByMe: false,
+  followListsVisibility: 'everyone',
 };
 
 describe('profile creation', () => {
@@ -327,6 +330,141 @@ describe('PATCH /v1/me/profile', () => {
       expect(response.status).toBe(400);
       expect(problem.errors).toEqual([expect.objectContaining({ path: field, code: 'too_big' })]);
     });
+  });
+
+  describe('favourite quote and café', () => {
+    test('stores both and answers them', async ({ member }) => {
+      const response = await member.updateProfile({
+        favouriteQuote: 'Kto číta, žije tisíc životov.',
+        favouriteCafe: 'Kaviareň Pod Hradom',
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        favouriteQuote: 'Kto číta, žije tisíc životov.',
+        favouriteCafe: 'Kaviareň Pod Hradom',
+      });
+      expect(await member.profile()).toStrictEqual(response.body);
+    });
+
+    test('keeps both when they are absent from the body', async ({ newMember }) => {
+      const member = await newMember({ favouriteQuote: 'Citát.', favouriteCafe: 'Kaviareň' });
+
+      const response = await member.updateProfile({ bio: 'Čítam.' });
+
+      expect(response.body).toMatchObject({
+        bio: 'Čítam.',
+        favouriteQuote: 'Citát.',
+        favouriteCafe: 'Kaviareň',
+      });
+    });
+
+    test('trims and composes the text (NFC)', async ({ member }) => {
+      const response = await member.updateProfile({
+        favouriteQuote: '\n Čítanie je cesta. \n',
+        favouriteCafe: '  Kaviaren\u030C Pod Hradom  ',
+      });
+
+      expect(response.body).toMatchObject({
+        favouriteQuote: 'Čítanie je cesta.',
+        favouriteCafe: 'Kaviareň Pod Hradom',
+      });
+    });
+
+    test.for([
+      { field: 'favouriteQuote', value: '' },
+      { field: 'favouriteQuote', value: ' \n ' },
+      { field: 'favouriteQuote', value: null },
+      { field: 'favouriteCafe', value: '' },
+      { field: 'favouriteCafe', value: '   ' },
+      { field: 'favouriteCafe', value: null },
+    ])(
+      'stores no $field for $value and keeps the other',
+      async ({ field, value }, { newMember }) => {
+        const member = await newMember({ favouriteQuote: 'Citát.', favouriteCafe: 'Kaviareň' });
+
+        const response = await member.updateProfile({ [field]: value });
+        const body = response.body as Record<string, unknown>;
+
+        expect(response.status).toBe(200);
+        expect(body[field]).toBeNull();
+        expect(body).toMatchObject(
+          field === 'favouriteQuote' ? { favouriteCafe: 'Kaviareň' } : { favouriteQuote: 'Citát.' },
+        );
+      },
+    );
+
+    test.for([
+      { field: 'favouriteQuote', value: 'q'.repeat(300) },
+      { field: 'favouriteQuote', value: '📚'.repeat(300) },
+      { field: 'favouriteCafe', value: 'c'.repeat(100) },
+      { field: 'favouriteCafe', value: '☕'.repeat(100) },
+    ])(
+      'accepts a $field at the limit of Unicode code points',
+      async ({ field, value }, { member }) => {
+        const response = await member.updateProfile({ [field]: `  ${value}  ` });
+
+        expect(response.status).toBe(200);
+        expect((response.body as Record<string, unknown>)[field]).toBe(value);
+      },
+    );
+
+    test.for([
+      { field: 'favouriteQuote', value: 'q'.repeat(301), code: 'too_big' },
+      { field: 'favouriteQuote', value: '📚'.repeat(301), code: 'too_big' },
+      { field: 'favouriteCafe', value: 'c'.repeat(101), code: 'too_big' },
+      { field: 'favouriteCafe', value: '☕'.repeat(101), code: 'too_big' },
+      { field: 'favouriteCafe', value: 42, code: 'invalid_type' },
+    ])(
+      'rejects $field $code with 400 validation_failed',
+      async ({ field, value, code }, { member }) => {
+        const before = await member.profile();
+
+        const response = await member.updateProfile({ [field]: value });
+        const problem = response.body as ProblemDetails;
+
+        expect(response.status).toBe(400);
+        expect(problem.code).toBe('validation_failed');
+        expect(problem.errors).toEqual([expect.objectContaining({ path: field, code })]);
+        expect(await member.profile()).toStrictEqual(before);
+      },
+    );
+  });
+
+  describe('follow lists visibility', () => {
+    test.for(['nobody', 'everyone'])('stores %s', async (visibility, { newMember }) => {
+      const member = await newMember({
+        followListsVisibility: visibility === 'nobody' ? 'everyone' : 'nobody',
+      });
+
+      const response = await member.updateProfile({ followListsVisibility: visibility });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ followListsVisibility: visibility });
+      expect((await member.profile()).followListsVisibility).toBe(visibility);
+    });
+
+    test('keeps the setting when it is absent from the body', async ({ newMember }) => {
+      const member = await newMember({ followListsVisibility: 'nobody' });
+
+      const response = await member.updateProfile({ bio: 'Čítam.' });
+
+      expect(response.body).toMatchObject({ followListsVisibility: 'nobody' });
+    });
+
+    test.for([{ input: 'followers' }, { input: null }, { input: 'NOBODY' }])(
+      'rejects $input with 400 validation_failed',
+      async ({ input }, { member }) => {
+        const response = await member.updateProfile({ followListsVisibility: input });
+        const problem = response.body as ProblemDetails;
+
+        expect(response.status).toBe(400);
+        expect(problem.errors).toEqual([
+          expect.objectContaining({ path: 'followListsVisibility' }),
+        ]);
+        expect((await member.profile()).followListsVisibility).toBe('everyone');
+      },
+    );
   });
 
   describe('favourite genres', () => {

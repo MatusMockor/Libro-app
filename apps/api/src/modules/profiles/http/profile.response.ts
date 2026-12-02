@@ -4,6 +4,7 @@ import {
   toMediaVariantsResponse,
   urlsExpireAtSchema,
 } from '../../media/index.js';
+import { FOLLOW_LISTS_VISIBILITIES } from '../domain/follow-lists-visibility.js';
 import { GENRES } from '../domain/genres.js';
 import type { Avatar, Profile, ProfileSummary } from '../domain/profile.js';
 import type { Page } from '../domain/profile-page.js';
@@ -42,6 +43,8 @@ export const profileSchema = z
   .object({
     ...profileIdentity,
     bio: z.string().nullable(),
+    favouriteQuote: z.string().nullable(),
+    favouriteCafe: z.string().nullable(),
     favouriteGenres: z.array(z.enum(GENRES)),
     topBooks: z
       .array(
@@ -59,6 +62,14 @@ export const profileSchema = z
     followedByMe: followedByMeSchema,
   })
   .meta({ id: 'Profile' });
+
+export const ownProfileSchema = profileSchema
+  .extend({
+    followListsVisibility: z.enum(FOLLOW_LISTS_VISIBILITIES).meta({
+      description: 'Who sees your followers and following lists: everyone, or nobody but you',
+    }),
+  })
+  .meta({ id: 'OwnProfile' });
 
 export const profileSummaryPageSchema = z
   .object({
@@ -79,6 +90,8 @@ export const genresSchema = z
   .meta({ id: 'ProfileGenres' });
 
 export type ProfileResponse = z.infer<typeof profileSchema>;
+
+export type OwnProfileResponse = z.infer<typeof ownProfileSchema>;
 
 export type ProfileSummaryResponse = z.infer<typeof profileSummarySchema>;
 
@@ -105,6 +118,8 @@ export function toProfileResponse(profile: Profile): ProfileResponse {
     handle: profile.handle,
     displayName: profile.displayName,
     bio: profile.bio,
+    favouriteQuote: profile.favouriteQuote,
+    favouriteCafe: profile.favouriteCafe,
     favouriteGenres: [...profile.favouriteGenres],
     topBooks: profile.topBooks.map(({ id, title, authors }) => ({
       id,
@@ -116,6 +131,13 @@ export function toProfileResponse(profile: Profile): ProfileResponse {
     followerCount: profile.followerCount,
     followingCount: profile.followingCount,
     followedByMe: profile.followedByMe,
+  };
+}
+
+export function toOwnProfileResponse(profile: Profile): OwnProfileResponse {
+  return {
+    ...toProfileResponse(profile),
+    followListsVisibility: profile.followListsVisibility,
   };
 }
 
