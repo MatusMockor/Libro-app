@@ -29,6 +29,8 @@ export class OwnProfileService {
       ...changes,
       displayName: blankToNull(changes.displayName),
       bio: blankToNull(changes.bio),
+      favouriteQuote: blankToNull(changes.favouriteQuote),
+      favouriteCafe: blankToNull(changes.favouriteCafe),
     });
 
     return this.get(userId);

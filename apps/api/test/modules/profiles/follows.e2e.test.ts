@@ -345,6 +345,57 @@ describe('GET /v1/profiles/:userId/followers and /following', () => {
     }
   });
 
+  test('hides both lists from other viewers when the owner chose nobody', async ({
+    member,
+    newMember,
+  }) => {
+    const jana = await newMember({ handle: 'jana', followListsVisibility: 'nobody' });
+    const peter = await newMember({ handle: 'peter' });
+    await peter.follows(jana);
+    await jana.follows(peter);
+
+    for (const list of ['followers', 'following']) {
+      expect(await listOf(member, `${profileRoute(jana.id)}/${list}`)).toStrictEqual({
+        items: [],
+        nextOffset: null,
+      });
+    }
+    expect(await profileOf(member, jana)).toMatchObject({ followerCount: 1, followingCount: 1 });
+  });
+
+  test('shows hidden lists to their owner', async ({ newMember }) => {
+    const jana = await newMember({ handle: 'jana', followListsVisibility: 'nobody' });
+    const peter = await newMember({ handle: 'peter' });
+    await peter.follows(jana);
+    await jana.follows(peter);
+
+    for (const list of ['followers', 'following']) {
+      const page = await listOf(jana, `${profileRoute(jana.id)}/${list}`);
+
+      expect(page.items.map(({ handle }) => handle)).toEqual(['peter']);
+    }
+  });
+
+  test('shows the lists to everyone by default and again after switching back to everyone', async ({
+    member,
+    newMember,
+  }) => {
+    const jana = await newMember({ handle: 'jana' });
+    const peter = await newMember({ handle: 'peter' });
+    await peter.follows(jana);
+    const followersRoute = `${profileRoute(jana.id)}/followers`;
+
+    const byDefault = await listOf(member, followersRoute);
+    await jana.updateProfile({ followListsVisibility: 'nobody' }).expect(200);
+    const hidden = await listOf(member, followersRoute);
+    await jana.updateProfile({ followListsVisibility: 'everyone' }).expect(200);
+    const shownAgain = await listOf(member, followersRoute);
+
+    expect(byDefault.items.map(({ handle }) => handle)).toEqual(['peter']);
+    expect(hidden.items).toEqual([]);
+    expect(shownAgain.items.map(({ handle }) => handle)).toEqual(['peter']);
+  });
+
   test.for(['followers', 'following'])(
     'answers 404 profile_not_found for the %s of an unknown user',
     async (list, { member }) => {

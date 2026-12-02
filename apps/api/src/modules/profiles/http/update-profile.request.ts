@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { GENRES, MAX_FAVOURITE_GENRES } from '../domain/genres.js';
 import { MAX_TOP_BOOKS } from '../domain/profile.js';
-import { BIO_MAX_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '../domain/profile-text.js';
+import { FOLLOW_LISTS_VISIBILITIES } from '../domain/follow-lists-visibility.js';
+import {
+  BIO_MAX_LENGTH,
+  DISPLAY_NAME_MAX_LENGTH,
+  FAVOURITE_CAFE_MAX_LENGTH,
+  FAVOURITE_QUOTE_MAX_LENGTH,
+} from '../domain/profile-text.js';
 import { distinct, handleSchema, profileTextSchema, uuidSchema } from './profile-fields.schema.js';
 
 export const updateProfileSchema = z
@@ -16,6 +22,18 @@ export const updateProfileSchema = z
     bio: profileTextSchema(
       BIO_MAX_LENGTH,
       `At most ${String(BIO_MAX_LENGTH)} characters (Unicode code points) after trimming; blank or null removes it`,
+    )
+      .nullable()
+      .optional(),
+    favouriteQuote: profileTextSchema(
+      FAVOURITE_QUOTE_MAX_LENGTH,
+      `At most ${String(FAVOURITE_QUOTE_MAX_LENGTH)} characters (Unicode code points) after trimming; blank or null removes it`,
+    )
+      .nullable()
+      .optional(),
+    favouriteCafe: profileTextSchema(
+      FAVOURITE_CAFE_MAX_LENGTH,
+      `Free text, at most ${String(FAVOURITE_CAFE_MAX_LENGTH)} characters (Unicode code points) after trimming; blank or null removes it`,
     )
       .nullable()
       .optional(),
@@ -37,6 +55,10 @@ export const updateProfileSchema = z
       }),
     avatarMediaId: uuidSchema.nullable().optional().meta({
       description: 'One of your own uploaded photos (POST /v1/media); null removes the avatar',
+    }),
+    followListsVisibility: z.enum(FOLLOW_LISTS_VISIBILITIES).optional().meta({
+      description:
+        'Who sees your followers and following lists: everyone, or nobody but you; the counts stay visible',
     }),
   })
   .meta({

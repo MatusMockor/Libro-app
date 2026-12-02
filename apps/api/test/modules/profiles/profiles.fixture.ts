@@ -3,7 +3,7 @@ import type { DataSource } from 'typeorm';
 import type { SeederFactoryManager } from 'typeorm-extension';
 import { expect } from 'vitest';
 import type { ProfileFactoryMeta } from '../../../src/modules/profiles/factories/profile.factory.js';
-import type { ProfileResponse } from '../../../src/modules/profiles/http/profile.response.js';
+import type { OwnProfileResponse } from '../../../src/modules/profiles/http/profile.response.js';
 import { ProfileEntity } from '../../../src/modules/profiles/persistence/profile.entity.js';
 import { integrationTest } from '../../support/integration-test.js';
 import type { SignedInUser, SignIn } from '../../support/sign-in.js';
@@ -23,7 +23,7 @@ export interface Member {
   updateProfile(body: object): Test;
   follow(userId: string): Test;
   unfollow(userId: string): Test;
-  profile(): Promise<ProfileResponse>;
+  profile(): Promise<OwnProfileResponse>;
   follows(...members: readonly { readonly id: string }[]): Promise<void>;
 }
 
@@ -47,7 +47,7 @@ export function memberOf(http: Agent, { id, authorization }: SignedInUser): Memb
       const response = await member.get(ME_PROFILE_ROUTE);
       expect(response.status).toBe(200);
 
-      return response.body as ProfileResponse;
+      return response.body as OwnProfileResponse;
     },
     follows: async (...members) => {
       for (const followee of members) {
