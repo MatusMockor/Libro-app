@@ -4,7 +4,11 @@ import type { ReactionTarget, StoredReaction } from '../domain/reaction.js';
 export const REACTION_REPOSITORY = Symbol('REACTION_REPOSITORY');
 
 export interface ReactionRepository {
-  add(target: ReactionTarget): Promise<boolean>;
+  add(target: ReactionTarget, hiddenAuthorIds: readonly string[]): Promise<boolean>;
   remove(target: ReactionTarget): Promise<boolean>;
-  listOf(postId: string, page: FeedPageQuery): Promise<StoredReaction[] | undefined>;
+  listOf(
+    postId: string,
+    page: FeedPageQuery,
+    hiddenUserIds: readonly string[],
+  ): Promise<StoredReaction[] | undefined>;
 }

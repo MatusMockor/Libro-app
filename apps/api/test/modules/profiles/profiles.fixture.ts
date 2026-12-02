@@ -16,6 +16,10 @@ export const profileRoute = (userId: string): string => `${PROFILES_ROUTE}/${use
 
 export const followRoute = (userId: string): string => `${profileRoute(userId)}/follow`;
 
+export const blockRoute = (userId: string): string => `${profileRoute(userId)}/block`;
+
+export const MY_BLOCKS_ROUTE = '/v1/me/blocks';
+
 export interface Member {
   readonly id: string;
   readonly authorization: string;
@@ -23,6 +27,8 @@ export interface Member {
   updateProfile(body: object): Test;
   follow(userId: string): Test;
   unfollow(userId: string): Test;
+  block(userId: string): Test;
+  unblock(userId: string): Test;
   profile(): Promise<OwnProfileResponse>;
   follows(...members: readonly { readonly id: string }[]): Promise<void>;
 }
@@ -43,6 +49,8 @@ export function memberOf(http: Agent, { id, authorization }: SignedInUser): Memb
       http.patch(ME_PROFILE_ROUTE).set('Authorization', authorization).send(body),
     follow: (userId) => http.put(followRoute(userId)).set('Authorization', authorization),
     unfollow: (userId) => http.delete(followRoute(userId)).set('Authorization', authorization),
+    block: (userId) => http.put(blockRoute(userId)).set('Authorization', authorization),
+    unblock: (userId) => http.delete(blockRoute(userId)).set('Authorization', authorization),
     profile: async () => {
       const response = await member.get(ME_PROFILE_ROUTE);
       expect(response.status).toBe(200);

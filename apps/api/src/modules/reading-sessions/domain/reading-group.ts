@@ -9,6 +9,7 @@ export const LIVE_PAGE_MAX_OFFSET = 1000;
 export interface SessionViewer {
   readonly userId: string;
   readonly followeeIds: readonly string[];
+  readonly blockedIds: readonly string[];
 }
 
 export interface SessionSnapshot {

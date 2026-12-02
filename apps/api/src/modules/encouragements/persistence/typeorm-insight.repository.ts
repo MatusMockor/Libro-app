@@ -29,6 +29,16 @@ const DELETE_MANAGED = `
   WHERE id = $1 AND (author_id = $2 OR reader_id = $2)
 `;
 
+const SELECT_AUTHOR_VISIBLE_TO = `
+  SELECT author_id AS "authorId"
+  FROM encouragements.insights
+  WHERE id = $1 AND (author_id = $2 OR reader_id = $2)
+`;
+
+const DELETE_INSIGHT = `
+  DELETE FROM encouragements.insights WHERE id = $1
+`;
+
 @Injectable()
 export class TypeOrmInsightRepository implements InsightRepository {
   constructor(
@@ -58,6 +68,21 @@ export class TypeOrmInsightRepository implements InsightRepository {
       insightId,
       userId,
     ]);
+
+    return deleted === 1;
+  }
+
+  async findAuthorVisibleTo(viewerId: string, insightId: string): Promise<string | undefined> {
+    const [insight] = await this.insights.query<{ authorId: string }[]>(SELECT_AUTHOR_VISIBLE_TO, [
+      insightId,
+      viewerId,
+    ]);
+
+    return insight?.authorId;
+  }
+
+  async delete(insightId: string): Promise<boolean> {
+    const [, deleted] = await this.insights.query<[unknown[], number]>(DELETE_INSIGHT, [insightId]);
 
     return deleted === 1;
   }

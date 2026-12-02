@@ -8,10 +8,7 @@ import type {
 } from '../application/follow-repository.js';
 import { decideFollow, type FollowDecision } from '../domain/follow.js';
 import { FollowEntity } from './follow.entity.js';
-
-const LOCK_FOLLOWER = `
-  SELECT pg_advisory_xact_lock(hashtextextended('profiles.follows/' || $1::text, 0))
-`;
+import { BLOCKED_EITHER_WAY, LOCK_FOLLOWS_OF } from './follow-locks.sql.js';
 
 const LOCK_FOLLOWEE = `
   SELECT user_id FROM profiles.profiles WHERE user_id = $1 FOR KEY SHARE
@@ -21,7 +18,8 @@ const SELECT_FOLLOWING_STATE = `
   SELECT EXISTS (
            SELECT 1 FROM profiles.follows WHERE follower_id = $1 AND followee_id = $2
          ) AS following,
-         (SELECT count(*)::int FROM profiles.follows WHERE follower_id = $1) AS "followingCount"
+         (SELECT count(*)::int FROM profiles.follows WHERE follower_id = $1) AS "followingCount",
+         ${BLOCKED_EITHER_WAY} AS "blockedEitherWay"
 `;
 
 const INSERT_FOLLOW = `
@@ -54,6 +52,7 @@ const SELECT_FOLLOWEE_IDS = `
 interface FollowingState {
   readonly following: boolean;
   readonly followingCount: number;
+  readonly blockedEitherWay: boolean;
 }
 
 @Injectable()
@@ -62,7 +61,7 @@ export class TypeOrmFollowRepository implements FollowRepository {
 
   follow({ followerId, followeeId, limit }: NewFollow): Promise<FollowDecision> {
     return this.follows.manager.transaction(async (manager) => {
-      await manager.query(LOCK_FOLLOWER, [followerId]);
+      await manager.query(LOCK_FOLLOWS_OF, [followerId]);
       const followee = await manager.query<unknown[]>(LOCK_FOLLOWEE, [followeeId]);
       const [state] = await manager.query<[FollowingState]>(SELECT_FOLLOWING_STATE, [
         followerId,

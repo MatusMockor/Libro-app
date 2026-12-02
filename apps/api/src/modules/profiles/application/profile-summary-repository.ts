@@ -7,5 +7,6 @@ export interface ProfileSummaryRepository {
   search(viewerId: string, query: ProfileSearchQuery): Promise<StoredProfileSummary[]>;
   followersOf(viewerId: string, userId: string, page: PageQuery): Promise<StoredProfileSummary[]>;
   followingOf(viewerId: string, userId: string, page: PageQuery): Promise<StoredProfileSummary[]>;
+  blockedBy(viewerId: string, page: PageQuery): Promise<StoredProfileSummary[]>;
   findByUserIds(viewerId: string, userIds: readonly string[]): Promise<StoredProfileSummary[]>;
 }

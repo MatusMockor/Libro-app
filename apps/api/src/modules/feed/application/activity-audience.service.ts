@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  BLOCK_LIST,
   PROFILE_DIRECTORY,
   SOCIAL_GRAPH,
+  type BlockList,
   type ProfileDirectory,
   type SocialGraph,
 } from '../../profiles/index.js';
@@ -21,6 +23,7 @@ export class ActivityAudienceService {
     @Inject(SOCIAL_GRAPH) private readonly graph: SocialGraph,
     @Inject(PROFILE_DIRECTORY) private readonly profiles: ProfileDirectory,
     @Inject(READING_ACTIVITY_SHARING) private readonly sharing: ReadingActivitySharing,
+    @Inject(BLOCK_LIST) private readonly blockList: BlockList,
   ) {}
 
   async of(
@@ -32,9 +35,10 @@ export class ActivityAudienceService {
     const followedPosts = sources.has('posts') && !everyonesPosts;
     const announcements = sources.has('announcements') && !everyonesPosts;
     const reading = sources.has('reading');
-    const [followeeIds, officialIds] = await Promise.all([
+    const [followeeIds, officialIds, hiddenActorIds] = await Promise.all([
       followedPosts || reading ? this.graph.followeeIdsOf(viewerId) : [],
       announcements ? this.profiles.officialUserIds() : [],
+      this.blockList.blockedEitherWay(viewerId),
     ]);
 
     return {
@@ -43,6 +47,7 @@ export class ActivityAudienceService {
       readingActorIds: reading
         ? [viewerId, ...(await this.sharing.sharingWithFollowers(followeeIds))]
         : [],
+      hiddenActorIds,
     };
   }
 }

@@ -3,6 +3,7 @@ import {
   type OfficialAccountChange,
   type OfficialAccounts,
 } from '../modules/profiles/index.js';
+import type { CommandResult } from './command-result.js';
 
 export const OFFICIAL_ACCOUNT_USAGE = 'Usage: pnpm profiles:set-official <handle> [--revoke]';
 
@@ -11,11 +12,6 @@ const REVOKE_FLAG = '--revoke';
 export interface OfficialAccountCommand {
   readonly handle: string;
   readonly revoke: boolean;
-}
-
-export interface CommandResult {
-  readonly exitCode: number;
-  readonly message: string;
 }
 
 export function parseOfficialAccountCommand(

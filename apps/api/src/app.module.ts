@@ -14,6 +14,7 @@ import { EncouragementsModule } from './modules/encouragements/index.js';
 import { FeedModule } from './modules/feed/index.js';
 import { IdentityProvidersModule } from './modules/identity-providers/index.js';
 import { MediaModule } from './modules/media/index.js';
+import { ModerationModule } from './modules/moderation/index.js';
 import { ProfilesModule } from './modules/profiles/index.js';
 import { ReadingSessionsModule } from './modules/reading-sessions/index.js';
 import { ReviewsModule } from './modules/reviews/index.js';
@@ -38,6 +39,7 @@ import { TreeModule } from './modules/tree/index.js';
     FeedModule,
     ReviewsModule,
     EncouragementsModule,
+    ModerationModule,
   ],
 })
 export class AppModule {}

@@ -17,6 +17,7 @@ import {
   latestCheckpointPageOf,
   visibleParticipantCountOf,
   VIEWER_GROUP,
+  viewerParameters,
   visibleTo,
 } from './session-groups.sql.js';
 
@@ -41,7 +42,7 @@ const SELECT_LIVE_SESSIONS = `
     AND session.status <> 'ended'
     AND ${audienceOf('session')}
   ORDER BY session.started_at DESC, session.id DESC
-  LIMIT $3 OFFSET $4
+  LIMIT $4 OFFSET $5
 `;
 
 const SELECT_GROUP_OF_SESSION = `
@@ -50,7 +51,7 @@ const SELECT_GROUP_OF_SESSION = `
          coalesce(${currentGroupRootOf('session')}, session.id) AS "hostSessionId"
   FROM reading.sessions AS session
   JOIN reading.readings AS reading ON reading.id = session.reading_id
-  WHERE session.id = $3 AND ${visibleTo('session')}
+  WHERE session.id = $4 AND ${visibleTo('session')}
 `;
 
 const SELECT_GROUP_MEMBERS = `
@@ -64,10 +65,10 @@ const SELECT_GROUP_MEMBERS = `
          ${latestCheckpointPageOf('member')} AS "progressPage",
          candidate.joined_at AS "joinedAt"
   FROM (
-    SELECT $3::uuid AS session_id, NULL::timestamptz AS joined_at
+    SELECT $4::uuid AS session_id, NULL::timestamptz AS joined_at
     UNION ALL
     SELECT candidate_participation.participant_session_id, candidate_participation.joined_at
-    ${currentParticipantsFrom('$3', 'candidate')}
+    ${currentParticipantsFrom('$4', 'candidate')}
   ) AS candidate
   JOIN reading.sessions AS member ON member.id = candidate.session_id
   WHERE ${visibleTo('member')}
@@ -86,25 +87,20 @@ export class TypeOrmLiveSessionRepository implements LiveSessionRepository {
     private readonly sessions: Repository<ReadingSessionEntity>,
   ) {}
 
-  listLive(
-    { userId, followeeIds }: SessionViewer,
-    { limit, offset }: LivePageQuery,
-  ): Promise<StoredLiveSession[]> {
+  listLive(viewer: SessionViewer, { limit, offset }: LivePageQuery): Promise<StoredLiveSession[]> {
     return this.sessions.query<StoredLiveSession[]>(SELECT_LIVE_SESSIONS, [
-      userId,
-      followeeIds,
+      ...viewerParameters(viewer),
       limit,
       offset,
     ]);
   }
 
   async findGroup(
-    { userId, followeeIds }: SessionViewer,
+    viewer: SessionViewer,
     sessionId: string,
   ): Promise<StoredReadingGroup | undefined> {
     const [group] = await this.sessions.query<GroupOfSession[]>(SELECT_GROUP_OF_SESSION, [
-      userId,
-      followeeIds,
+      ...viewerParameters(viewer),
       sessionId,
     ]);
     if (!group) {
@@ -112,8 +108,7 @@ export class TypeOrmLiveSessionRepository implements LiveSessionRepository {
     }
 
     const members = await this.sessions.query<StoredGroupMember[]>(SELECT_GROUP_MEMBERS, [
-      userId,
-      followeeIds,
+      ...viewerParameters(viewer),
       group.hostSessionId,
     ]);
 

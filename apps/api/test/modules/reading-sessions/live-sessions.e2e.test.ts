@@ -246,7 +246,7 @@ describe('GET /v1/reading-sessions/live', () => {
     const twentySessions = await countQueries('?limit=20');
     queries.mockRestore();
 
-    expect({ oneSession, twentySessions }).toEqual({ oneSession: 5, twentySessions: 5 });
+    expect({ oneSession, twentySessions }).toEqual({ oneSession: 6, twentySessions: 6 });
   });
 
   test.for([

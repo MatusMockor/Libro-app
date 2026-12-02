@@ -12,4 +12,6 @@ export type AddInsightOutcome =
 export interface InsightRepository {
   add(insight: NewInsight, limit: InsightLimit): Promise<AddInsightOutcome>;
   deleteManagedBy(userId: string, insightId: string): Promise<boolean>;
+  findAuthorVisibleTo(viewerId: string, insightId: string): Promise<string | undefined>;
+  delete(insightId: string): Promise<boolean>;
 }

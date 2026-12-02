@@ -27,4 +27,5 @@ export interface TimelineAudience {
   readonly everyonesPosts: boolean;
   readonly postAuthorIds: readonly string[];
   readonly readingActorIds: readonly string[];
+  readonly hiddenActorIds: readonly string[];
 }

@@ -92,7 +92,7 @@ const SELECT_POSTS = `
 `;
 
 const SELECT_POST = `${SELECT_POSTS}
-  WHERE post.id = $2
+  WHERE post.id = $2 AND post.author_id <> ALL ($3::uuid[])
 `;
 
 const SELECT_POSTS_BY_IDS = `${SELECT_POSTS}
@@ -106,7 +106,7 @@ const PAGE = `
 `;
 
 const SELECT_ALL_PAGE = `${SELECT_POSTS}
-  WHERE TRUE ${PAGE}
+  WHERE post.author_id <> ALL ($5::uuid[]) ${PAGE}
 `;
 
 const SELECT_AUTHORS_PAGE = `${SELECT_POSTS}
@@ -115,6 +115,10 @@ const SELECT_AUTHORS_PAGE = `${SELECT_POSTS}
 
 const DELETE_OWNED = `
   DELETE FROM feed.posts WHERE id = $1 AND author_id = $2
+`;
+
+const DELETE_POST = `
+  DELETE FROM feed.posts WHERE id = $1
 `;
 
 @Injectable()
@@ -153,8 +157,16 @@ export class TypeOrmPostRepository implements PostRepository {
     });
   }
 
-  async find(viewerId: string, postId: string): Promise<StoredPost | undefined> {
-    const [post] = await this.posts.query<StoredPost[]>(SELECT_POST, [viewerId, postId]);
+  async find(
+    viewerId: string,
+    postId: string,
+    hiddenAuthorIds: readonly string[],
+  ): Promise<StoredPost | undefined> {
+    const [post] = await this.posts.query<StoredPost[]>(SELECT_POST, [
+      viewerId,
+      postId,
+      hiddenAuthorIds,
+    ]);
 
     return post;
   }
@@ -172,8 +184,22 @@ export class TypeOrmPostRepository implements PostRepository {
     return deleted === 1;
   }
 
-  listAll(viewerId: string, page: FeedPageQuery): Promise<StoredPost[]> {
-    return this.posts.query<StoredPost[]>(SELECT_ALL_PAGE, [viewerId, ...pageParameters(page)]);
+  async delete(postId: string): Promise<boolean> {
+    const [, deleted] = await this.posts.query<[unknown[], number]>(DELETE_POST, [postId]);
+
+    return deleted === 1;
+  }
+
+  listAll(
+    viewerId: string,
+    page: FeedPageQuery,
+    hiddenAuthorIds: readonly string[],
+  ): Promise<StoredPost[]> {
+    return this.posts.query<StoredPost[]>(SELECT_ALL_PAGE, [
+      viewerId,
+      ...pageParameters(page),
+      hiddenAuthorIds,
+    ]);
   }
 
   listByAuthors(

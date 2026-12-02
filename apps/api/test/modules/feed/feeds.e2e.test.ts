@@ -250,10 +250,10 @@ describe('GET /v1/feed/community', () => {
     queries.mockRestore();
 
     expect(counted).toEqual({
-      communityOne: 4,
-      communityTwenty: 4,
-      followingOne: 5,
-      followingTwenty: 5,
+      communityOne: 5,
+      communityTwenty: 5,
+      followingOne: 6,
+      followingTwenty: 6,
     });
   });
 });
