@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppVersion } from '../shared/app-version.js';
+import { EMAIL_DRIVERS } from './email-driver.js';
 import { MEDIA_STORAGE_DRIVERS } from './media-storage-driver.js';
 import {
   NON_SECRET_JWT_ACCESS_SECRETS,
@@ -95,6 +96,50 @@ const publicUrl = (fallback: string) =>
     .default(fallback)
     .transform((value) => value.replace(/\/+$/, ''));
 
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => (value === undefined || value.trim() === '' ? undefined : value.trim()));
+
+const BOOLEAN_ERROR = 'must be true or false';
+
+const booleanFlag = z
+  .enum(['true', 'false'], { error: BOOLEAN_ERROR })
+  .default('false')
+  .transform((value) => value === 'true');
+
+const port = (fallback: number) =>
+  z.coerce
+    .number({ error: 'must be a number' })
+    .int({ error: 'must be an integer' })
+    .min(1, { error: 'must be between 1 and 65535' })
+    .max(65535, { error: 'must be between 1 and 65535' })
+    .default(fallback);
+
+const optionalEmailAddress = optionalText.pipe(
+  z.email({ error: 'must be an email address' }).optional(),
+);
+
+export const PASSWORD_RESET_TOKEN_PLACEHOLDER = '{token}';
+
+const PASSWORD_RESET_URL_ERROR = `must be a URL containing ${PASSWORD_RESET_TOKEN_PLACEHOLDER}`;
+
+const passwordResetUrl = z
+  .string({ error: PASSWORD_RESET_URL_ERROR })
+  .default(`readmore://reset-password?token=${PASSWORD_RESET_TOKEN_PLACEHOLDER}`)
+  .refine(
+    (value) =>
+      value.includes(PASSWORD_RESET_TOKEN_PLACEHOLDER) &&
+      URL.canParse(value.replaceAll(PASSWORD_RESET_TOKEN_PLACEHOLDER, 'token')),
+    { error: PASSWORD_RESET_URL_ERROR },
+  );
+
+const emailDriverSchema = z
+  .enum(EMAIL_DRIVERS, { error: `must be one of: ${EMAIL_DRIVERS.join(', ')}` })
+  .default('log');
+
+type SmtpRequiredKey = 'SMTP_HOST' | 'EMAIL_FROM' | 'SMTP_PASSWORD';
+
 const NON_SECRET_VALUES = [
   { key: 'JWT_ACCESS_SECRET', values: NON_SECRET_JWT_ACCESS_SECRETS },
   { key: 'MEDIA_URL_SIGNING_SECRET', values: NON_SECRET_MEDIA_URL_SIGNING_SECRETS },
@@ -107,12 +152,7 @@ export const envSchema = z
         error: 'must be one of: development, test, production',
       })
       .default('development'),
-    PORT: z.coerce
-      .number({ error: 'must be a number' })
-      .int({ error: 'must be an integer' })
-      .min(1, { error: 'must be between 1 and 65535' })
-      .max(65535, { error: 'must be between 1 and 65535' })
-      .default(3000),
+    PORT: port(3000),
     DATABASE_URL: z.url({
       protocol: /^postgres(ql)?$/,
       error: requiredOr('must be a postgres:// or postgresql:// connection URL'),
@@ -129,6 +169,36 @@ export const envSchema = z
     MEDIA_URL_SIGNING_SECRET: secret,
     PUBLIC_API_URL: publicUrl('http://localhost:3000'),
     MEDIA_UPLOAD_CONCURRENCY: positiveInteger(4),
+    EMAIL_DRIVER: emailDriverSchema,
+    EMAIL_FROM: optionalEmailAddress,
+    SMTP_HOST: optionalText,
+    SMTP_PORT: port(587),
+    SMTP_SECURE: booleanFlag,
+    SMTP_USER: optionalText,
+    SMTP_PASSWORD: z
+      .string()
+      .optional()
+      .transform((value) => (value === '' ? undefined : value)),
+    PASSWORD_RESET_URL: passwordResetUrl,
+  })
+  .check((context) => {
+    if (context.value.EMAIL_DRIVER !== 'smtp') {
+      return;
+    }
+
+    const required: readonly SmtpRequiredKey[] =
+      context.value.SMTP_USER === undefined
+        ? ['SMTP_HOST', 'EMAIL_FROM']
+        : ['SMTP_HOST', 'EMAIL_FROM', 'SMTP_PASSWORD'];
+
+    for (const key of required.filter((name) => context.value[name] === undefined)) {
+      context.issues.push({
+        code: 'custom',
+        path: [key],
+        input: context.value[key],
+        message: 'is required when EMAIL_DRIVER is smtp',
+      });
+    }
   })
   .check((context) => {
     if (context.value.NODE_ENV !== 'production') {
@@ -145,6 +215,15 @@ export const envSchema = z
           message: 'must not be the development value in production',
         });
       }
+    }
+
+    if (context.value.EMAIL_DRIVER !== 'smtp') {
+      context.issues.push({
+        code: 'custom',
+        path: ['EMAIL_DRIVER'],
+        input: context.value.EMAIL_DRIVER,
+        message: 'must be smtp in production',
+      });
     }
   });
 

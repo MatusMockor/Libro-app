@@ -1,8 +1,10 @@
 import type { DataSource } from 'typeorm';
 import { SeederFactoryManager } from 'typeorm-extension';
 import { createIdentityFactory } from '../../src/modules/auth/factories/identity.factory.js';
+import { createPasswordResetTokenFactory } from '../../src/modules/auth/factories/password-reset-token.factory.js';
 import { createUserFactory } from '../../src/modules/auth/factories/user.factory.js';
 import { IdentityEntity } from '../../src/modules/auth/persistence/identity.entity.js';
+import { PasswordResetTokenEntity } from '../../src/modules/auth/persistence/password-reset-token.entity.js';
 import { UserEntity } from '../../src/modules/auth/persistence/user.entity.js';
 import { createCongratulationFactory } from '../../src/modules/encouragements/factories/congratulation.factory.js';
 import { createInsightFactory } from '../../src/modules/encouragements/factories/insight.factory.js';
@@ -38,6 +40,7 @@ export function seederFactories(dataSource: DataSource): SeederFactoryManager {
   factories.set(WorkEntity, createWorkFactory());
   factories.set(UserEntity, createUserFactory());
   factories.set(IdentityEntity, createIdentityFactory());
+  factories.set(PasswordResetTokenEntity, createPasswordResetTokenFactory());
   factories.set(ReadingEntity, createReadingFactory());
   factories.set(ReadingSessionEntity, createReadingSessionFactory());
   factories.set(SessionParticipantEntity, createSessionParticipantFactory());

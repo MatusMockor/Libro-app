@@ -7,6 +7,7 @@ const EXTENSIONS = ['pg_trgm', 'postgis', 'unaccent', 'vector'];
 const MODULE_TABLES = [
   'auth.deleted_accounts',
   'auth.identities',
+  'auth.password_reset_tokens',
   'auth.refresh_tokens',
   'auth.sessions',
   'auth.sign_in_nonces',

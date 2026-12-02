@@ -13,11 +13,13 @@ import {
 import type { Env } from '../../../src/config/env.schema.js';
 import { TASK_SCHEDULER } from '../../../src/modules/auth/application/task-scheduler.js';
 import type { IdentityFactoryMeta } from '../../../src/modules/auth/factories/identity.factory.js';
+import type { PasswordResetTokenFactoryMeta } from '../../../src/modules/auth/factories/password-reset-token.factory.js';
 import {
   DELETED_ACCOUNTS_PURGE,
   type DeletedAccountsPurge,
 } from '../../../src/modules/auth/index.js';
 import { IdentityEntity } from '../../../src/modules/auth/persistence/identity.entity.js';
+import { PasswordResetTokenEntity } from '../../../src/modules/auth/persistence/password-reset-token.entity.js';
 import { WorkEntity } from '../../../src/modules/books/persistence/work.entity.js';
 import type { CongratulationFactoryMeta } from '../../../src/modules/encouragements/factories/congratulation.factory.js';
 import type { InsightFactoryMeta } from '../../../src/modules/encouragements/factories/insight.factory.js';
@@ -224,6 +226,10 @@ function arrangeAccountWith(
     await arrangeGroupReading(http, factories, user.authorization, open.id);
     await factories
       .get<IdentityEntity, IdentityFactoryMeta>(IdentityEntity)
+      .setMeta({ userId: user.id })
+      .save();
+    await factories
+      .get<PasswordResetTokenEntity, PasswordResetTokenFactoryMeta>(PasswordResetTokenEntity)
       .setMeta({ userId: user.id })
       .save();
 

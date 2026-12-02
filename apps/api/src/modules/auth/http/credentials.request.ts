@@ -9,14 +9,14 @@ import {
 
 const LOGIN_PASSWORD_MAX_LENGTH = 1024;
 
-const emailSchema = z
+export const emailSchema = z
   .preprocess(
     (value) => (typeof value === 'string' ? normaliseEmail(value) : value),
     z.email().max(EMAIL_MAX_LENGTH),
   )
   .meta({ description: 'Compared case-insensitively, surrounding spaces are ignored' });
 
-const newPasswordSchema = z
+export const newPasswordSchema = z
   .string()
   .overwrite(normalisePassword)
   .check((context) => {

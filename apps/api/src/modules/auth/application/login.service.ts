@@ -19,10 +19,10 @@ export class LoginService {
     const stored = await this.users.findCredentialsByEmail(email);
     const matches = await this.passwords.matches(stored?.passwordHash, password);
 
-    if (!stored || !matches) {
+    if (!stored?.passwordHash || !matches) {
       throw new InvalidCredentialsException();
     }
 
-    return this.sessions.start(stored.user);
+    return this.sessions.startWithPassword(stored.user, stored.passwordHash);
   }
 }

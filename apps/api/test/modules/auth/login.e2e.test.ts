@@ -12,6 +12,7 @@ import type { AuthSessionResponse } from '../../../src/modules/auth/http/auth-se
 import type { UserResponse } from '../../../src/modules/auth/http/user.response.js';
 import { UserEntity } from '../../../src/modules/auth/persistence/user.entity.js';
 import { test } from '../../support/integration-test.js';
+import { requestsWaitingForSessionLock } from '../../support/session-lock.js';
 
 const ROUTE = '/v1/auth/login';
 
@@ -124,6 +125,33 @@ describe('POST /v1/auth/login', () => {
     expect(response.status).toBe(401);
     expect(response.body).toStrictEqual(INVALID_CREDENTIALS);
     expect(verifying).toHaveBeenCalledOnce();
+  });
+
+  test('answers 401 and starts no session when the password changed while the login verified it', async ({
+    http,
+    signIn,
+    dataSource,
+  }) => {
+    const user = await signIn({ email: EMAIL });
+    await dataSource.query('DELETE FROM auth.sessions');
+    const reset = dataSource.createQueryRunner();
+    await reset.connect();
+    await reset.startTransaction();
+    onTestFinished(() => reset.release());
+    await reset.query('SELECT id FROM auth.users WHERE id = $1 FOR NO KEY UPDATE', [user.id]);
+
+    const pending = http.post(ROUTE).send({ email: EMAIL, password: FACTORY_USER_PASSWORD }).then();
+    const waiting = await requestsWaitingForSessionLock(dataSource, 1, '%FOR SHARE OF account%');
+    await reset.query(`UPDATE auth.users SET password_hash = 'replaced-by-reset' WHERE id = $1`, [
+      user.id,
+    ]);
+    await reset.commitTransaction();
+    const response = await pending;
+
+    expect(waiting).toBe(1);
+    expect(response.status).toBe(401);
+    expect(response.body).toStrictEqual(INVALID_CREDENTIALS);
+    expect(await dataSource.query('SELECT id FROM auth.sessions')).toEqual([]);
   });
 
   test('does not apply the registration password rules to a login', async ({ http, signIn }) => {
