@@ -26,6 +26,7 @@ const ACTIVITY_COLUMNS = `
 
 const BEFORE_CURSOR = `
   ($5::timestamptz IS NULL OR (activity.created_at, activity.id) < ($5::timestamptz, $6::uuid))
+  AND activity.actor_id <> ALL ($8::uuid[])
 `;
 
 const NEWEST_FIRST = 'ORDER BY "createdAt" DESC, id DESC LIMIT $7';
@@ -79,7 +80,7 @@ export class TypeOrmFeedTimelineRepository implements FeedTimeline {
   ) {}
 
   page(
-    { everyonesPosts, postAuthorIds, readingActorIds }: TimelineAudience,
+    { everyonesPosts, postAuthorIds, readingActorIds, hiddenActorIds }: TimelineAudience,
     { after, limit }: FeedPageQuery,
   ): Promise<StoredActivity[]> {
     return this.activities.query<StoredActivity[]>(SELECT_VISIBLE_PAGE, [
@@ -90,6 +91,7 @@ export class TypeOrmFeedTimelineRepository implements FeedTimeline {
       after?.createdAt ?? null,
       after?.id ?? null,
       limit,
+      hiddenActorIds,
     ]);
   }
 

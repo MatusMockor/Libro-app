@@ -68,6 +68,10 @@ const DELETE_OWNED = `
   DELETE FROM reviews.reviews WHERE reading_id = $1 AND user_id = $2
 `;
 
+const DELETE_REVIEW = `
+  DELETE FROM reviews.reviews WHERE reading_id = $1
+`;
+
 const DELETE_ALL_OF_USER = `
   DELETE FROM reviews.reviews WHERE user_id = $1
 `;
@@ -133,6 +137,12 @@ export class TypeOrmReviewRepository implements ReviewRepository {
       readingId,
       userId,
     ]);
+
+    return deleted > 0;
+  }
+
+  async delete(readingId: string): Promise<boolean> {
+    const [, deleted] = await this.reviews.query<[unknown[], number]>(DELETE_REVIEW, [readingId]);
 
     return deleted > 0;
   }

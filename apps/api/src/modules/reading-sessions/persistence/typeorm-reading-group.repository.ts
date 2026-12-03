@@ -18,6 +18,7 @@ import {
   currentGroupRootOf,
   currentParticipantsFrom,
   VIEWER_GROUP,
+  viewerParameters,
   visibleTo,
 } from './session-groups.sql.js';
 
@@ -25,7 +26,13 @@ const JOIN_TARGET = `
   WITH ${VIEWER_GROUP}
   SELECT session.id AS "sessionId", session.user_id AS "ownerId"
   FROM reading.sessions AS session
-  WHERE session.id = $3 AND ${visibleTo('session')}
+  WHERE session.id = $4
+    AND ${visibleTo('session')}
+    AND NOT EXISTS (
+      SELECT 1 FROM reading.sessions AS group_host
+      WHERE group_host.id = ${currentGroupRootOf('session')}
+        AND group_host.user_id = ANY ($3::uuid[])
+    )
 `;
 
 const GROUP_ROOT = `
@@ -222,8 +229,7 @@ async function joinIn(
   { viewer, targetSessionId, place }: JoinRequest,
 ): Promise<JoinOutcome> {
   const [target] = await manager.query<JoinTarget[]>(JOIN_TARGET, [
-    viewer.userId,
-    viewer.followeeIds,
+    ...viewerParameters(viewer),
     targetSessionId,
   ]);
   if (!target) {

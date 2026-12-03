@@ -511,6 +511,6 @@ describe('GET /v1/feed/activity pages', () => {
     const counted = { three: await countQueries(3), eighteen: await countQueries(18) };
     queries.mockRestore();
 
-    expect(counted).toEqual({ three: 10, eighteen: 10 });
+    expect(counted).toEqual({ three: 11, eighteen: 11 });
   });
 });

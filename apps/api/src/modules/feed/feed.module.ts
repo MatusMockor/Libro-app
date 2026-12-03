@@ -20,6 +20,7 @@ import { LIKE_REPOSITORY } from './application/like-repository.js';
 import { LikeService } from './application/like.service.js';
 import { PostActivityHydrator } from './application/post-activity.hydrator.js';
 import { PostAssemblerService } from './application/post-assembler.service.js';
+import { PostModerationService } from './application/post-moderation.service.js';
 import { PostLookupService } from './application/post-lookup.service.js';
 import { PostPhotosService } from './application/post-photos.service.js';
 import { POST_REPOSITORY } from './application/post-repository.js';
@@ -41,6 +42,7 @@ import { TypeOrmFeedTimelineRepository } from './persistence/typeorm-feed-timeli
 import { TypeOrmLikeRepository } from './persistence/typeorm-like.repository.js';
 import { TypeOrmPostRepository } from './persistence/typeorm-post.repository.js';
 import { TypeOrmReactionRepository } from './persistence/typeorm-reaction.repository.js';
+import { POST_MODERATION } from './post-moderation.js';
 
 @Module({
   imports: [
@@ -63,6 +65,7 @@ import { TypeOrmReactionRepository } from './persistence/typeorm-reaction.reposi
     FeedReferencesService,
     PostAssemblerService,
     PostLookupService,
+    PostModerationService,
     CreatePostService,
     DeletePostService,
     FeedService,
@@ -93,6 +96,8 @@ import { TypeOrmReactionRepository } from './persistence/typeorm-reaction.reposi
     { provide: REACTION_REPOSITORY, useClass: TypeOrmReactionRepository },
     { provide: FEED_ERASURE_REPOSITORY, useClass: TypeOrmFeedErasureRepository },
     { provide: FEED_TIMELINE, useClass: TypeOrmFeedTimelineRepository },
+    { provide: POST_MODERATION, useExisting: PostModerationService },
   ],
+  exports: [POST_MODERATION],
 })
 export class FeedModule {}

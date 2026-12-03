@@ -47,6 +47,10 @@ export class ProfileListsService {
     return this.page(await this.summaries.followingOf(viewerId, userId, lookahead(page)), page);
   }
 
+  async blocked(viewerId: string, page: PageQuery): Promise<Page<ProfileSummary>> {
+    return this.page(await this.summaries.blockedBy(viewerId, lookahead(page)), page);
+  }
+
   private async ensureExists(userId: string): Promise<void> {
     if (!(await this.profiles.exists(userId))) {
       throw new ProfileNotFoundException();

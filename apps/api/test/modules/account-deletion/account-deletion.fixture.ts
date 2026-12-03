@@ -38,8 +38,12 @@ import type { MediaFileFactoryMeta } from '../../../src/modules/media/factories/
 import type { MediaResponse } from '../../../src/modules/media/http/media.response.js';
 import { MEDIA_FILE_DELETIONS, type MediaFileDeletions } from '../../../src/modules/media/index.js';
 import { MediaFileEntity } from '../../../src/modules/media/persistence/media-file.entity.js';
+import type { ReportFactoryMeta } from '../../../src/modules/moderation/factories/report.factory.js';
+import { ReportEntity } from '../../../src/modules/moderation/persistence/report.entity.js';
+import type { BlockFactoryMeta } from '../../../src/modules/profiles/factories/block.factory.js';
 import type { FollowFactoryMeta } from '../../../src/modules/profiles/factories/follow.factory.js';
 import type { ProfileFactoryMeta } from '../../../src/modules/profiles/factories/profile.factory.js';
+import { BlockEntity } from '../../../src/modules/profiles/persistence/block.entity.js';
 import { FollowEntity } from '../../../src/modules/profiles/persistence/follow.entity.js';
 import { ProfileEntity } from '../../../src/modules/profiles/persistence/profile.entity.js';
 import type { ReadingSessionFactoryMeta } from '../../../src/modules/reading-sessions/factories/reading-session.factory.js';
@@ -177,6 +181,41 @@ async function arrangeGroupReading(
     .save();
 }
 
+async function arrangeBlocksAndReports(
+  http: Agent,
+  factories: SeederFactoryManager,
+  signIn: SignIn,
+  user: SignedInUser,
+  postId: string,
+): Promise<void> {
+  const stranger = await signIn();
+  await factories
+    .get<ProfileEntity, ProfileFactoryMeta>(ProfileEntity)
+    .setMeta({ userId: stranger.id })
+    .save();
+  expectStatus(
+    await as(http, user.authorization).put(`/v1/profiles/${stranger.id}/block`),
+    204,
+    'block the stranger',
+  );
+  expectStatus(
+    await as(http, stranger.authorization).put(`/v1/profiles/${user.id}/block`),
+    204,
+    'blocked by the stranger',
+  );
+  const reports = factories.get<ReportEntity, ReportFactoryMeta>(ReportEntity);
+  await reports.setMeta({ reporterId: user.id, targetUserId: stranger.id }).save();
+  await reports
+    .setMeta({
+      reporterId: stranger.id,
+      targetType: 'post',
+      targetId: postId,
+      targetUserId: user.id,
+      text: 'Spam',
+    })
+    .save();
+}
+
 async function authSessionIdsOf(dataSource: DataSource, userId: string): Promise<string[]> {
   const rows = await dataSource.query<{ id: string }[]>(
     'SELECT id FROM auth.sessions WHERE user_id = $1 ORDER BY id',
@@ -224,6 +263,7 @@ function arrangeAccountWith(
     });
     expectStatus(posted, 201, 'post');
     await arrangeGroupReading(http, factories, user.authorization, open.id);
+    await arrangeBlocksAndReports(http, factories, signIn, user, (posted.body as PostResponse).id);
     await factories
       .get<IdentityEntity, IdentityFactoryMeta>(IdentityEntity)
       .setMeta({ userId: user.id })
@@ -462,6 +502,19 @@ export async function arrangeLeftovers(
   await factories
     .get<CongratulationEntity, CongratulationFactoryMeta>(CongratulationEntity)
     .setMeta({ readerId: followeeId, authorId: userId })
+    .save();
+  await factories
+    .get<BlockEntity, BlockFactoryMeta>(BlockEntity)
+    .setMeta({ blockerId: followeeId, blockedId: userId })
+    .save();
+  await factories
+    .get<ReportEntity, ReportFactoryMeta>(ReportEntity)
+    .setMeta({
+      reporterId: followeeId,
+      targetType: 'post',
+      targetId: post.id,
+      targetUserId: userId,
+    })
     .save();
 
   return {

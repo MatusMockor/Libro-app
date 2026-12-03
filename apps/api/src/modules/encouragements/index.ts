@@ -12,3 +12,5 @@ export {
   type EncouragementDecoration,
   type ReadingEncouragements,
 } from './reading-encouragements.js';
+export { InsightNotFoundException } from './application/insight-not-found.exception.js';
+export { INSIGHT_MODERATION, type InsightModeration } from './insight-moderation.js';

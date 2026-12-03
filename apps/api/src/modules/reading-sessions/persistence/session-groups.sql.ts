@@ -1,4 +1,13 @@
 import { SHARED_WITH_FOLLOWERS } from '../domain/live-session-sharing.js';
+import type { SessionViewer } from '../domain/reading-group.js';
+
+export function viewerParameters({
+  userId,
+  followeeIds,
+  blockedIds,
+}: SessionViewer): [string, readonly string[], readonly string[]] {
+  return [userId, followeeIds, blockedIds];
+}
 
 export function currentParticipantsFrom(hostSessionId: string, alias = 'current'): string {
   return `
@@ -43,16 +52,21 @@ export function audienceOf(session: string): string {
   return `(
     ${session}.user_id = $1
     OR (
-      ${session}.user_id = ANY ($2::uuid[])
-      AND coalesce(
-        (SELECT owner_setting.live_sessions
-         FROM reading.sharing_settings AS owner_setting
-         WHERE owner_setting.user_id = ${session}.user_id),
-        '${SHARED_WITH_FOLLOWERS}'
-      ) = '${SHARED_WITH_FOLLOWERS}'
-    )
-    OR EXISTS (
-      SELECT 1 FROM viewer_group WHERE viewer_group.root = ${currentGroupRootOf(session)}
+      NOT (${session}.user_id = ANY ($3::uuid[]))
+      AND (
+        (
+          ${session}.user_id = ANY ($2::uuid[])
+          AND coalesce(
+            (SELECT owner_setting.live_sessions
+             FROM reading.sharing_settings AS owner_setting
+             WHERE owner_setting.user_id = ${session}.user_id),
+            '${SHARED_WITH_FOLLOWERS}'
+          ) = '${SHARED_WITH_FOLLOWERS}'
+        )
+        OR EXISTS (
+          SELECT 1 FROM viewer_group WHERE viewer_group.root = ${currentGroupRootOf(session)}
+        )
+      )
     )
   )`;
 }

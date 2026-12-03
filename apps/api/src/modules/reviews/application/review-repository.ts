@@ -8,6 +8,7 @@ export interface ReviewRepository {
   findVisible(readingId: string, readerIds: readonly string[]): Promise<StoredReview | undefined>;
   findByReadingIds(readingIds: readonly string[]): Promise<StoredReview[]>;
   deleteOwned(userId: string, readingId: string): Promise<boolean>;
+  delete(readingId: string): Promise<boolean>;
   listByReader(userId: string, page: ReviewPageQuery): Promise<StoredReview[]>;
   listByWork(
     workId: string,

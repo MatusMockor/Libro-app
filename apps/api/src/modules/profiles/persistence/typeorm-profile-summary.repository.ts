@@ -53,6 +53,11 @@ const SEARCH_PROFILES = String.raw`
   found AS (
     SELECT user_id
     FROM token_matches
+    WHERE NOT EXISTS (
+      SELECT 1 FROM profiles.blocks AS block
+      WHERE (block.blocker_id = $1 AND block.blocked_id = token_matches.user_id)
+         OR (block.blocker_id = token_matches.user_id AND block.blocked_id = $1)
+    )
     GROUP BY user_id
     HAVING count(*) = (SELECT count(*) FROM tokens)
   )
@@ -94,6 +99,15 @@ const SELECT_FOLLOWING = `
   WHERE follow.follower_id = $2 AND ${LISTS_VISIBLE_TO_VIEWER}
   ORDER BY follow.created_at DESC, follow.followee_id
   LIMIT $3 OFFSET $4
+`;
+
+const SELECT_BLOCKED = `
+  SELECT ${SUMMARY_COLUMNS}
+  FROM profiles.blocks AS block
+  JOIN profiles.profiles AS profile ON profile.user_id = block.blocked_id
+  WHERE block.blocker_id = $1
+  ORDER BY block.created_at DESC, block.blocked_id
+  LIMIT $2 OFFSET $3
 `;
 
 const SELECT_BY_USER_IDS = `
@@ -145,6 +159,10 @@ export class TypeOrmProfileSummaryRepository implements ProfileSummaryRepository
       limit,
       offset,
     ]);
+  }
+
+  blockedBy(viewerId: string, { limit, offset }: PageQuery): Promise<StoredProfileSummary[]> {
+    return this.profiles.query<StoredProfileSummary[]>(SELECT_BLOCKED, [viewerId, limit, offset]);
   }
 
   findByUserIds(viewerId: string, userIds: readonly string[]): Promise<StoredProfileSummary[]> {

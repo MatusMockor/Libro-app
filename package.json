@@ -25,7 +25,10 @@
     "db:migration:check": "pnpm --filter @libro/api run migration:check",
     "db:seed": "pnpm --filter @libro/api run seed:run",
     "accounts:purge-deleted": "pnpm --filter @libro/api run accounts:purge-deleted",
-    "profiles:set-official": "pnpm --filter @libro/api run profiles:set-official"
+    "profiles:set-official": "pnpm --filter @libro/api run profiles:set-official",
+    "moderation:reports": "pnpm --filter @libro/api run moderation:reports",
+    "moderation:remove": "pnpm --filter @libro/api run moderation:remove",
+    "moderation:resolve": "pnpm --filter @libro/api run moderation:resolve"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

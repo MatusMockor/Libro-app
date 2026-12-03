@@ -22,8 +22,12 @@ import { PostEntity } from '../../src/modules/feed/persistence/post.entity.js';
 import { ReactionEntity } from '../../src/modules/feed/persistence/reaction.entity.js';
 import { createMediaFileFactory } from '../../src/modules/media/factories/media-file.factory.js';
 import { MediaFileEntity } from '../../src/modules/media/persistence/media-file.entity.js';
+import { createReportFactory } from '../../src/modules/moderation/factories/report.factory.js';
+import { ReportEntity } from '../../src/modules/moderation/persistence/report.entity.js';
+import { createBlockFactory } from '../../src/modules/profiles/factories/block.factory.js';
 import { createFollowFactory } from '../../src/modules/profiles/factories/follow.factory.js';
 import { createProfileFactory } from '../../src/modules/profiles/factories/profile.factory.js';
+import { BlockEntity } from '../../src/modules/profiles/persistence/block.entity.js';
 import { FollowEntity } from '../../src/modules/profiles/persistence/follow.entity.js';
 import { ProfileEntity } from '../../src/modules/profiles/persistence/profile.entity.js';
 import { createReadingSessionFactory } from '../../src/modules/reading-sessions/factories/reading-session.factory.js';
@@ -47,6 +51,7 @@ export function seederFactories(dataSource: DataSource): SeederFactoryManager {
   factories.set(MediaFileEntity, createMediaFileFactory());
   factories.set(ProfileEntity, createProfileFactory());
   factories.set(FollowEntity, createFollowFactory());
+  factories.set(BlockEntity, createBlockFactory());
   factories.set(PostEntity, createPostFactory());
   factories.set(LikeEntity, createLikeFactory());
   factories.set(ReactionEntity, createReactionFactory());
@@ -54,6 +59,7 @@ export function seederFactories(dataSource: DataSource): SeederFactoryManager {
   factories.set(ReviewEntity, createReviewFactory());
   factories.set(InsightEntity, createInsightFactory());
   factories.set(CongratulationEntity, createCongratulationFactory());
+  factories.set(ReportEntity, createReportFactory());
 
   return factories;
 }

@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { SOCIAL_GRAPH, type SocialGraph } from '../../profiles/index.js';
+import {
+  BLOCK_LIST,
+  SOCIAL_GRAPH,
+  type BlockList,
+  type SocialGraph,
+} from '../../profiles/index.js';
 import { lookahead, pageOf, type FeedPage, type FeedPageQuery } from '../domain/feed-page.js';
 import type { Post, StoredPost } from '../domain/post.js';
 import { PostAssemblerService } from './post-assembler.service.js';
@@ -10,6 +15,7 @@ export class FeedService {
   constructor(
     @Inject(POST_REPOSITORY) private readonly posts: PostRepository,
     @Inject(SOCIAL_GRAPH) private readonly graph: SocialGraph,
+    @Inject(BLOCK_LIST) private readonly blockList: BlockList,
     private readonly assembler: PostAssemblerService,
   ) {}
 
@@ -20,7 +26,9 @@ export class FeedService {
   }
 
   async community(viewerId: string, page: FeedPageQuery): Promise<FeedPage<Post>> {
-    return this.page(viewerId, await this.posts.listAll(viewerId, lookahead(page)), page);
+    const hidden = await this.blockList.blockedEitherWay(viewerId);
+
+    return this.page(viewerId, await this.posts.listAll(viewerId, lookahead(page), hidden), page);
   }
 
   byAuthor(viewerId: string, authorId: string, page: FeedPageQuery): Promise<FeedPage<Post>> {
@@ -32,7 +40,9 @@ export class FeedService {
     authorIds: readonly string[],
     page: FeedPageQuery,
   ): Promise<FeedPage<Post>> {
-    const found = await this.posts.listByAuthors(viewerId, authorIds, lookahead(page));
+    const hidden = new Set(await this.blockList.blockedEitherWay(viewerId));
+    const visible = authorIds.filter((authorId) => !hidden.has(authorId));
+    const found = await this.posts.listByAuthors(viewerId, visible, lookahead(page));
 
     return this.page(viewerId, found, page);
   }

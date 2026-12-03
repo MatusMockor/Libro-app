@@ -9,7 +9,7 @@ import { ReactionEntity } from './reaction.entity.js';
 
 const ADD = `
   WITH post AS (
-    SELECT id FROM feed.posts WHERE id = $1 FOR KEY SHARE
+    SELECT id FROM feed.posts WHERE id = $1 AND author_id <> ALL ($4::uuid[]) FOR KEY SHARE
   ), added AS (
     INSERT INTO feed.reactions (post_id, user_id, reaction)
     SELECT id, $2, $3 FROM post
@@ -26,7 +26,9 @@ const REMOVE = `
 `;
 
 const POST_EXISTS = `
-  SELECT EXISTS (SELECT 1 FROM feed.posts WHERE id = $1) AS "postExists"
+  SELECT EXISTS (
+    SELECT 1 FROM feed.posts WHERE id = $1 AND author_id <> ALL ($2::uuid[])
+  ) AS "postExists"
 `;
 
 const SELECT_PAGE = `
@@ -37,6 +39,7 @@ const SELECT_PAGE = `
          ${cursorPositionOf('created_at')} AS "cursorAt"
   FROM feed.reactions
   WHERE post_id = $1
+    AND user_id <> ALL ($5::uuid[])
     AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid))
   ORDER BY created_at DESC, id DESC
   LIMIT $4
@@ -48,20 +51,25 @@ export class TypeOrmReactionRepository implements ReactionRepository {
     @InjectRepository(ReactionEntity) private readonly reactions: Repository<ReactionEntity>,
   ) {}
 
-  add(target: ReactionTarget): Promise<boolean> {
-    return this.postExistsAfter(ADD, target);
+  add(
+    { postId, userId, key }: ReactionTarget,
+    hiddenAuthorIds: readonly string[],
+  ): Promise<boolean> {
+    return this.postExistsAfter(ADD, [postId, userId, key, hiddenAuthorIds]);
   }
 
-  remove(target: ReactionTarget): Promise<boolean> {
-    return this.postExistsAfter(REMOVE, target);
+  remove({ postId, userId, key }: ReactionTarget): Promise<boolean> {
+    return this.postExistsAfter(REMOVE, [postId, userId, key]);
   }
 
   async listOf(
     postId: string,
     { after, limit }: FeedPageQuery,
+    hiddenUserIds: readonly string[],
   ): Promise<StoredReaction[] | undefined> {
     const [{ postExists }] = await this.reactions.query<[{ postExists: boolean }]>(POST_EXISTS, [
       postId,
+      hiddenUserIds,
     ]);
     if (!postExists) {
       return undefined;
@@ -72,17 +80,13 @@ export class TypeOrmReactionRepository implements ReactionRepository {
       after?.createdAt ?? null,
       after?.id ?? null,
       limit,
+      hiddenUserIds,
     ]);
   }
 
-  private async postExistsAfter(
-    sql: string,
-    { postId, userId, key }: ReactionTarget,
-  ): Promise<boolean> {
+  private async postExistsAfter(sql: string, parameters: readonly unknown[]): Promise<boolean> {
     const [{ postExists }] = await this.reactions.query<[{ postExists: boolean }]>(sql, [
-      postId,
-      userId,
-      key,
+      ...parameters,
     ]);
 
     return postExists;

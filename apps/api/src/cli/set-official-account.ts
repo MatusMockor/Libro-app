@@ -2,11 +2,11 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module.js';
 import { OFFICIAL_ACCOUNTS, type OfficialAccounts } from '../modules/profiles/index.js';
+import type { CommandResult } from './command-result.js';
 import {
   OFFICIAL_ACCOUNT_USAGE,
   parseOfficialAccountCommand,
   runOfficialAccountCommand,
-  type CommandResult,
   type OfficialAccountCommand,
 } from './official-account-command.js';
 
