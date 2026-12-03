@@ -2,11 +2,13 @@ import type { Agent, Test } from 'supertest';
 import type { DataSource } from 'typeorm';
 import type { SeederFactoryManager } from 'typeorm-extension';
 import { expect } from 'vitest';
+import type { MediaResponse } from '../../../src/modules/media/http/media.response.js';
 import type { ProfileFactoryMeta } from '../../../src/modules/profiles/factories/profile.factory.js';
 import type { OwnProfileResponse } from '../../../src/modules/profiles/http/profile.response.js';
 import { ProfileEntity } from '../../../src/modules/profiles/persistence/profile.entity.js';
 import { integrationTest } from '../../support/integration-test.js';
 import type { SignedInUser, SignIn } from '../../support/sign-in.js';
+import { jpeg } from '../media/images.js';
 
 export const ME_PROFILE_ROUTE = '/v1/me/profile';
 
@@ -66,6 +68,19 @@ export function memberOf(http: Agent, { id, authorization }: SignedInUser): Memb
   };
 
   return member;
+}
+
+export async function uploadPhoto(http: Agent, member: Member): Promise<MediaResponse> {
+  const response = await http
+    .post('/v1/media')
+    .set('Authorization', member.authorization)
+    .attach('file', await jpeg({ width: 1600, height: 1200 }), {
+      filename: 'photo.jpg',
+      contentType: 'image/jpeg',
+    });
+  expect(response.status).toBe(201);
+
+  return response.body as MediaResponse;
 }
 
 function newMemberWith(http: Agent, factories: SeederFactoryManager, signIn: SignIn): NewMember {

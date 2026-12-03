@@ -414,6 +414,9 @@ describe('OpenAPI', () => {
     expect(okSchema('/v1/profiles/genres')).toEqual({
       $ref: '#/components/schemas/ProfileGenres',
     });
+    expect(okSchema('/v1/profiles/avatar-presets')).toEqual({
+      $ref: '#/components/schemas/ProfileAvatarPresets',
+    });
     expect(okSchema('/v1/profiles/{userId}')).toEqual(profile);
     expect(pathNames('/v1/profiles/{userId}')).toEqual(['userId']);
     expect(okSchema('/v1/profiles/by-handle/{handle}')).toEqual(profile);
@@ -434,6 +437,7 @@ describe('OpenAPI', () => {
       'favouriteGenres',
       'topBooks',
       'avatar',
+      'avatarPreset',
       'official',
       'followerCount',
       'followingCount',
@@ -451,6 +455,7 @@ describe('OpenAPI', () => {
       'handle',
       'displayName',
       'avatar',
+      'avatarPreset',
       'official',
       'followedByMe',
     ]);
@@ -463,6 +468,7 @@ describe('OpenAPI', () => {
       'favouriteGenres',
       'topBookIds',
       'avatarMediaId',
+      'avatarPreset',
       'followListsVisibility',
     ]);
   });
@@ -548,6 +554,7 @@ describe('OpenAPI', () => {
       'handle',
       'displayName',
       'avatar',
+      'avatarPreset',
       'official',
       'followedByMe',
     ]);

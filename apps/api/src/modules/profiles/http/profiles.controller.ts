@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from '../../../http/authentication/authenticat
 import { CurrentUser } from '../../../http/authentication/current-user.decorator.js';
 import { ProfileListsService } from '../application/profile-lists.service.js';
 import { ProfileLookupService } from '../application/profile-lookup.service.js';
+import { AVATAR_PRESETS } from '../domain/avatar-presets.js';
 import { GENRES } from '../domain/genres.js';
 import {
   profilePageQuerySchema,
@@ -18,11 +19,13 @@ import {
   type ProfileParams,
 } from './profile-params.request.js';
 import {
+  avatarPresetsSchema,
   genresSchema,
   profileSchema,
   profileSummaryPageSchema,
   toProfileResponse,
   toProfileSummaryPageResponse,
+  type AvatarPresetsResponse,
   type GenresResponse,
   type ProfileResponse,
   type ProfileSummaryPageResponse,
@@ -56,6 +59,15 @@ export class ProfilesController {
   })
   genres(): GenresResponse {
     return { genres: [...GENRES] };
+  }
+
+  @Get('avatar-presets')
+  @ApiOkResponse({
+    description: 'The preset avatar keys a profile can pick, in display order',
+    standardSchema: avatarPresetsSchema,
+  })
+  avatarPresets(): AvatarPresetsResponse {
+    return { presets: [...AVATAR_PRESETS] };
   }
 
   @Get('by-handle/:handle')

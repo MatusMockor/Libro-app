@@ -4,6 +4,7 @@ export { ProfileNotFoundException } from './application/profile-not-found.except
 export { MAX_OFFICIAL_ACCOUNTS, type OfficialAccountChange } from './domain/official-account.js';
 export type { Avatar, ProfileSummary } from './domain/profile.js';
 export {
+  avatarPresetSchema,
   profileSummarySchema,
   toProfileSummaryResponse,
   type ProfileSummaryResponse,

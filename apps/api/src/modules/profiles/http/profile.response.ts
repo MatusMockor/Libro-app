@@ -4,6 +4,7 @@ import {
   toMediaVariantsResponse,
   urlsExpireAtSchema,
 } from '../../media/index.js';
+import { AVATAR_PRESETS } from '../domain/avatar-presets.js';
 import { FOLLOW_LISTS_VISIBILITIES } from '../domain/follow-lists-visibility.js';
 import { GENRES } from '../domain/genres.js';
 import type { Avatar, Profile, ProfileSummary } from '../domain/profile.js';
@@ -22,6 +23,11 @@ const profileIdentity = {
   displayName: z.string().nullable(),
 };
 
+export const avatarPresetSchema = z.enum(AVATAR_PRESETS).nullable().meta({
+  description:
+    'Key of the preset avatar the app ships (GET /v1/profiles/avatar-presets), or null; a profile has a preset or a photo avatar, never both',
+});
+
 const officialSchema = z
   .boolean()
   .meta({ description: 'Whether this is an official Libro account (the app shows a badge)' });
@@ -34,6 +40,7 @@ export const profileSummarySchema = z
   .object({
     ...profileIdentity,
     avatar: avatarSchema.nullable(),
+    avatarPreset: avatarPresetSchema,
     official: officialSchema,
     followedByMe: followedByMeSchema,
   })
@@ -56,6 +63,7 @@ export const profileSchema = z
       )
       .meta({ description: 'At most 3 books, best first' }),
     avatar: avatarSchema.nullable(),
+    avatarPreset: avatarPresetSchema,
     official: officialSchema,
     followerCount: z.int(),
     followingCount: z.int(),
@@ -89,6 +97,15 @@ export const genresSchema = z
   })
   .meta({ id: 'ProfileGenres' });
 
+export const avatarPresetsSchema = z
+  .object({
+    presets: z.array(z.enum(AVATAR_PRESETS)).meta({
+      description:
+        'Stable preset avatar keys for avatarPreset, in display order; the app ships the images',
+    }),
+  })
+  .meta({ id: 'ProfileAvatarPresets' });
+
 export type ProfileResponse = z.infer<typeof profileSchema>;
 
 export type OwnProfileResponse = z.infer<typeof ownProfileSchema>;
@@ -99,6 +116,8 @@ export type ProfileSummaryPageResponse = z.infer<typeof profileSummaryPageSchema
 
 export type GenresResponse = z.infer<typeof genresSchema>;
 
+export type AvatarPresetsResponse = z.infer<typeof avatarPresetsSchema>;
+
 type AvatarResponse = z.infer<typeof avatarSchema>;
 
 export function toProfileSummaryResponse({
@@ -106,10 +125,19 @@ export function toProfileSummaryResponse({
   handle,
   displayName,
   avatar,
+  avatarPreset,
   official,
   followedByMe,
 }: ProfileSummary): ProfileSummaryResponse {
-  return { userId, handle, displayName, avatar: toAvatarResponse(avatar), official, followedByMe };
+  return {
+    userId,
+    handle,
+    displayName,
+    avatar: toAvatarResponse(avatar),
+    avatarPreset,
+    official,
+    followedByMe,
+  };
 }
 
 export function toProfileResponse(profile: Profile): ProfileResponse {
@@ -127,6 +155,7 @@ export function toProfileResponse(profile: Profile): ProfileResponse {
       authors: authors.map((author) => ({ id: author.id, name: author.name })),
     })),
     avatar: toAvatarResponse(profile.avatar),
+    avatarPreset: profile.avatarPreset,
     official: profile.official,
     followerCount: profile.followerCount,
     followingCount: profile.followingCount,

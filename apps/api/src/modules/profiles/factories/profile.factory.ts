@@ -16,6 +16,7 @@ export interface ProfileFactoryMeta {
   favouriteCafe?: string | null;
   favouriteGenres?: readonly Genre[];
   avatarMediaId?: string | null;
+  avatarPreset?: string | null;
   official?: boolean;
   followListsVisibility?: FollowListsVisibility;
   topBookIds?: readonly string[];
@@ -47,6 +48,7 @@ function sampleProfile(
     favouriteQuote: null,
     favouriteCafe: null,
     avatarMediaId: null,
+    avatarPreset: null,
     official: false,
     followListsVisibility: DEFAULT_FOLLOW_LISTS_VISIBILITY,
     ...meta,

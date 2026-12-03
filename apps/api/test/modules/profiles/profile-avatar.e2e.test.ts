@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { Agent } from 'supertest';
 import { describe, expect } from 'vitest';
 import type { MediaResponse } from '../../../src/modules/media/http/media.response.js';
 import type {
@@ -7,31 +6,17 @@ import type {
   ProfileSummaryPageResponse,
 } from '../../../src/modules/profiles/http/profile.response.js';
 import { ANY_ISO_DATE } from '../../support/matchers.js';
-import { jpeg } from '../media/images.js';
 import { fetchFile, pathOf } from '../media/media.fixture.js';
 import {
   ME_PROFILE_ROUTE,
   PROFILES_ROUTE,
   profileRoute,
   test,
-  type Member,
+  uploadPhoto,
 } from './profiles.fixture.js';
 
 const SIGNED_URL =
   /^http:\/\/media\.test\/v1\/media\/files\/[0-9a-f-]{36}\/(small|medium|large)\.webp\?expires=\d+&signature=[\w-]+$/;
-
-async function uploadPhoto(http: Agent, member: Member): Promise<MediaResponse> {
-  const response = await http
-    .post('/v1/media')
-    .set('Authorization', member.authorization)
-    .attach('file', await jpeg({ width: 1600, height: 1200 }), {
-      filename: 'photo.jpg',
-      contentType: 'image/jpeg',
-    });
-  expect(response.status).toBe(201);
-
-  return response.body as MediaResponse;
-}
 
 function expectedAvatar({ variants }: MediaResponse) {
   const variant = ({ width, height }: { width: number; height: number }) => ({

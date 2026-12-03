@@ -46,6 +46,7 @@ describe('GET /v1/profiles/:userId', () => {
       favouriteGenres: ['poetry'],
       topBooks: [],
       avatar: null,
+      avatarPreset: null,
       official: false,
       followerCount: 0,
       followingCount: 0,
