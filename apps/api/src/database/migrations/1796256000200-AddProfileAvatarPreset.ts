@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddProfileAvatarPreset1796255982951 implements MigrationInterface {
-  name = 'AddProfileAvatarPreset1796255982951';
+export class AddProfileAvatarPreset1796256000200 implements MigrationInterface {
+  name = 'AddProfileAvatarPreset1796256000200';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

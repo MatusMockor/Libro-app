@@ -356,6 +356,7 @@ describe('GET /v1/me/blocks', () => {
           handle: expect.any(String) as string,
           displayName: null,
           avatar: null,
+          avatarPreset: null,
           official: false,
           followedByMe: false,
         },
