@@ -35,6 +35,11 @@ export interface OpenReport extends NewReport {
   readonly openReportsOfTarget: number;
 }
 
+export interface OpenReports {
+  readonly reports: readonly OpenReport[];
+  readonly total: number;
+}
+
 export type ContentRemoval = 'removed' | 'already_removed' | 'not_found';
 
 export type ReportResolution = 'resolved' | 'unchanged' | 'not_found';

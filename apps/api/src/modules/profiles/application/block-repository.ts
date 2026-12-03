@@ -13,5 +13,5 @@ export type UnblockResult = 'unblocked' | 'blocked_not_found';
 export interface BlockRepository {
   block(block: NewBlock): Promise<BlockDecision>;
   unblock(blockerId: string, blockedId: string): Promise<UnblockResult>;
-  blockedEitherWay(userId: string, limitPerDirection: number): Promise<string[]>;
+  blockedEitherWay(userId: string): Promise<string[]>;
 }

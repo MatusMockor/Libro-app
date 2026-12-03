@@ -2,6 +2,7 @@ import {
   REMOVABLE_TARGET_TYPES,
   type ContentRemoval,
   type OpenReport,
+  type OpenReports,
   type RemovableTargetType,
   type ReportDesk,
   type ReportResolution,
@@ -76,16 +77,17 @@ function isUuid(value: string | undefined): value is string {
   return value !== undefined && UUID.test(value);
 }
 
-function reportsResult(reports: readonly OpenReport[]): CommandResult {
+function reportsResult({ reports, total }: OpenReports): CommandResult {
   if (reports.length === 0) {
     return { exitCode: 0, message: 'No open reports' };
   }
 
   return {
     exitCode: 0,
-    message: [`${String(reports.length)} open reports, oldest first:`, ...reports.map(lineOf)].join(
-      '\n',
-    ),
+    message: [
+      `The oldest ${String(reports.length)} of ${String(total)} open reports:`,
+      ...reports.map(lineOf),
+    ].join('\n'),
   };
 }
 

@@ -64,6 +64,26 @@ async function arrangeBlocking(
   await dataSource.getRepository(BlockEntity).save(blocks, { chunk: 500 });
 }
 
+async function arrangeBlockedBy(
+  factories: SeederFactoryManager,
+  dataSource: DataSource,
+  blockedId: string,
+  count: number,
+): Promise<void> {
+  const profileFactory = factories.get<ProfileEntity, ProfileFactoryMeta>(ProfileEntity);
+  const blockFactory = factories.get<BlockEntity, BlockFactoryMeta>(BlockEntity);
+  const blockers: ProfileEntity[] = [];
+  const blocks: BlockEntity[] = [];
+  for (let made = 0; made < count; made += 1) {
+    const profile = await profileFactory.make();
+    blockers.push(profile);
+    blocks.push(await blockFactory.make({ blockerId: profile.userId, blockedId }));
+  }
+
+  await dataSource.getRepository(ProfileEntity).save(blockers, { chunk: 500 });
+  await dataSource.getRepository(BlockEntity).save(blocks, { chunk: 500 });
+}
+
 async function blocks(blocker: Member, ...members: readonly Member[]): Promise<void> {
   for (const member of members) {
     const response = await blocker.block(member.id);
@@ -367,5 +387,29 @@ describe('BLOCK_LIST public interface', () => {
 
     expect(ids.toSorted()).toEqual([blocked.id, blocker.id, both.id].toSorted());
     expect(await blockList.blockedEitherWay(randomUUID())).toEqual([]);
+  });
+
+  test('answers every user who blocked the user, also beyond the block limit', async ({
+    blockList,
+    member,
+    newMember,
+    factories,
+    dataSource,
+  }) => {
+    const oldestBlocker = await newMember();
+    await factories
+      .get<BlockEntity, BlockFactoryMeta>(BlockEntity)
+      .setMeta({
+        blockerId: oldestBlocker.id,
+        blockedId: member.id,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      })
+      .save();
+    await arrangeBlockedBy(factories, dataSource, member.id, MAX_BLOCKS);
+
+    const ids = await blockList.blockedEitherWay(member.id);
+
+    expect(ids).toHaveLength(MAX_BLOCKS + 1);
+    expect(ids).toContain(oldestBlocker.id);
   });
 });

@@ -6,6 +6,7 @@ export interface ReportRepository {
   create(report: NewReport): Promise<void>;
   exists(reporterId: string, content: ReportedContent): Promise<boolean>;
   listOpen(limit: number): Promise<OpenReport[]>;
+  countOpen(): Promise<number>;
   resolveAllOf(content: ReportedContent): Promise<number>;
   resolve(reportId: string): Promise<ReportResolution>;
   deleteAllOf(userId: string): Promise<void>;

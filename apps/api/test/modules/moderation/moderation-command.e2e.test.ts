@@ -8,7 +8,9 @@ import {
   parseModerationCommand,
   runModerationCommand,
 } from '../../../src/cli/moderation-command.js';
+import type { ReportFactoryMeta } from '../../../src/modules/moderation/factories/report.factory.js';
 import { REPORT_DESK, type ReportDesk } from '../../../src/modules/moderation/index.js';
+import { ReportEntity } from '../../../src/modules/moderation/persistence/report.entity.js';
 import { storedReports, test as base } from './moderation.fixture.js';
 
 const API_ROOT = resolve(import.meta.dirname, '../../..');
@@ -94,7 +96,7 @@ describe('moderation commands', () => {
     const lines = message.split('\n');
 
     expect(exitCode).toBe(0);
-    expect(lines[0]).toBe('3 open reports, oldest first:');
+    expect(lines[0]).toBe('The oldest 3 of 3 open reports:');
     expect(lines.slice(1).map((line) => line.split(' | ').slice(2))).toEqual([
       [`post ${postId}`, `owner ${author.id}`, 'reason spam', 'open reports of this target 2'],
       [
@@ -106,6 +108,26 @@ describe('moderation commands', () => {
       ],
       [`user ${author.id}`, `owner ${author.id}`, 'reason other', 'open reports of this target 1'],
     ]);
+  });
+
+  test('lists the oldest 200 of more open reports with the total', async ({
+    desk,
+    dataSource,
+    factories,
+  }) => {
+    const factory = factories.get<ReportEntity, ReportFactoryMeta>(ReportEntity);
+    const reports: ReportEntity[] = [];
+    for (let made = 0; made < 201; made += 1) {
+      reports.push(await factory.make());
+    }
+    await dataSource.getRepository(ReportEntity).save(reports);
+
+    const { exitCode, message } = await runModerationCommand(desk, { kind: 'reports' });
+    const lines = message.split('\n');
+
+    expect(exitCode).toBe(0);
+    expect(lines[0]).toBe('The oldest 200 of 201 open reports:');
+    expect(lines).toHaveLength(201);
   });
 
   test('says when there is no open report', async ({ desk }) => {

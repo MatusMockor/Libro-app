@@ -36,17 +36,9 @@ const DELETE_BLOCK = `
 `;
 
 const SELECT_BLOCKED_EITHER_WAY = `
-  (SELECT blocked_id AS "userId"
-   FROM profiles.blocks
-   WHERE blocker_id = $1
-   ORDER BY created_at DESC, blocked_id
-   LIMIT $2)
+  SELECT blocked_id AS "userId" FROM profiles.blocks WHERE blocker_id = $1
   UNION
-  (SELECT blocker_id
-   FROM profiles.blocks
-   WHERE blocked_id = $1
-   ORDER BY created_at DESC, blocker_id
-   LIMIT $2)
+  SELECT blocker_id FROM profiles.blocks WHERE blocked_id = $1
 `;
 
 interface BlockingState {
@@ -87,11 +79,8 @@ export class TypeOrmBlockRepository implements BlockRepository {
     return blockedExists ? 'unblocked' : 'blocked_not_found';
   }
 
-  async blockedEitherWay(userId: string, limitPerDirection: number): Promise<string[]> {
-    const rows = await this.blocks.query<{ userId: string }[]>(SELECT_BLOCKED_EITHER_WAY, [
-      userId,
-      limitPerDirection,
-    ]);
+  async blockedEitherWay(userId: string): Promise<string[]> {
+    const rows = await this.blocks.query<{ userId: string }[]>(SELECT_BLOCKED_EITHER_WAY, [userId]);
 
     return rows.map((row) => row.userId);
   }

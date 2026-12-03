@@ -35,6 +35,10 @@ const SELECT_OPEN_REPORTS = `
   LIMIT $1
 `;
 
+const COUNT_OPEN_REPORTS = `
+  SELECT count(*)::int AS total FROM moderation.reports WHERE resolved_at IS NULL
+`;
+
 const RESOLVE_ALL_OF_TARGET = `
   UPDATE moderation.reports
   SET resolved_at = clock_timestamp()
@@ -95,6 +99,12 @@ export class TypeOrmReportRepository implements ReportRepository {
 
   listOpen(limit: number): Promise<OpenReport[]> {
     return this.reports.query<OpenReport[]>(SELECT_OPEN_REPORTS, [limit]);
+  }
+
+  async countOpen(): Promise<number> {
+    const [{ total }] = await this.reports.query<[{ total: number }]>(COUNT_OPEN_REPORTS);
+
+    return total;
   }
 
   async resolveAllOf({ targetType, targetId }: ReportedContent): Promise<number> {

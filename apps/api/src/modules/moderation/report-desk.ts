@@ -1,6 +1,6 @@
 import type {
   ContentRemoval,
-  OpenReport,
+  OpenReports,
   RemovableTargetType,
   ReportResolution,
 } from './domain/report.js';
@@ -8,7 +8,7 @@ import type {
 export const REPORT_DESK = Symbol('REPORT_DESK');
 
 export interface ReportDesk {
-  openReports(): Promise<OpenReport[]>;
+  openReports(): Promise<OpenReports>;
   removeContent(targetType: RemovableTargetType, targetId: string): Promise<ContentRemoval>;
   resolve(reportId: string): Promise<ReportResolution>;
 }

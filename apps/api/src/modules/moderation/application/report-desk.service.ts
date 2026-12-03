@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   MAX_LISTED_REPORTS,
   type ContentRemoval,
-  type OpenReport,
+  type OpenReports,
   type RemovableTargetType,
   type ReportResolution,
 } from '../domain/report.js';
@@ -17,8 +17,13 @@ export class ReportDeskService implements ReportDesk {
     @Inject(REMOVABLE_CONTENT) private readonly content: RemovableContent,
   ) {}
 
-  openReports(): Promise<OpenReport[]> {
-    return this.reports.listOpen(MAX_LISTED_REPORTS);
+  async openReports(): Promise<OpenReports> {
+    const [reports, total] = await Promise.all([
+      this.reports.listOpen(MAX_LISTED_REPORTS),
+      this.reports.countOpen(),
+    ]);
+
+    return { reports, total };
   }
 
   async removeContent(targetType: RemovableTargetType, targetId: string): Promise<ContentRemoval> {

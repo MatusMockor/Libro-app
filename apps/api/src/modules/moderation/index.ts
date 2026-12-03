@@ -2,6 +2,7 @@ export {
   REMOVABLE_TARGET_TYPES,
   type ContentRemoval,
   type OpenReport,
+  type OpenReports,
   type RemovableTargetType,
   type ReportResolution,
 } from './domain/report.js';
