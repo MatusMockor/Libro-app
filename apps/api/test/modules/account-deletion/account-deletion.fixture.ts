@@ -34,6 +34,8 @@ import { ActivityEntity } from '../../../src/modules/feed/persistence/activity.e
 import { LikeEntity } from '../../../src/modules/feed/persistence/like.entity.js';
 import { PostEntity } from '../../../src/modules/feed/persistence/post.entity.js';
 import { ReactionEntity } from '../../../src/modules/feed/persistence/reaction.entity.js';
+import type { WantToReadFactoryMeta } from '../../../src/modules/library/factories/want-to-read.factory.js';
+import { WantToReadEntity } from '../../../src/modules/library/persistence/want-to-read.entity.js';
 import type { MediaFileFactoryMeta } from '../../../src/modules/media/factories/media-file.factory.js';
 import type { MediaResponse } from '../../../src/modules/media/http/media.response.js';
 import { MEDIA_FILE_DELETIONS, type MediaFileDeletions } from '../../../src/modules/media/index.js';
@@ -234,7 +236,8 @@ function arrangeAccountWith(
   return async (signedIn) => {
     const user = signedIn ?? (await signIn());
     const client = as(http, user.authorization);
-    const [finishedWork, openWork] = [
+    const [finishedWork, openWork, wantedWork] = [
+      await factories.get(WorkEntity).save(),
       await factories.get(WorkEntity).save(),
       await factories.get(WorkEntity).save(),
     ];
@@ -252,6 +255,11 @@ function arrangeAccountWith(
       }),
       200,
       'profile',
+    );
+    expectStatus(
+      await client.put(`/v1/me/library/want-to-read/${wantedWork.id}`),
+      204,
+      'want to read',
     );
     const finished = await readBook(http, user.authorization, finishedWork.id, media.id);
     const open = await readBook(http, user.authorization, openWork.id, null);
@@ -506,6 +514,10 @@ export async function arrangeLeftovers(
   await factories
     .get<BlockEntity, BlockFactoryMeta>(BlockEntity)
     .setMeta({ blockerId: followeeId, blockedId: userId })
+    .save();
+  await factories
+    .get<WantToReadEntity, WantToReadFactoryMeta>(WantToReadEntity)
+    .setMeta({ userId, workId: work.id })
     .save();
   await factories
     .get<ReportEntity, ReportFactoryMeta>(ReportEntity)

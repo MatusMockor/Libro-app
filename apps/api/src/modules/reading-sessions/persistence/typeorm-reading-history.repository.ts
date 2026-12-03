@@ -8,6 +8,7 @@ import type {
   ReadingHistoryQuery,
   ReadingSummary,
   ReadingWithSessions,
+  ShelvedReading,
 } from '../reading-history.js';
 import { ReadingEntity } from './reading.entity.js';
 
@@ -30,6 +31,30 @@ const SELECT_READINGS = `${READING_COLUMNS}
   WHERE user_id = $1 AND (finished_at IS NOT NULL) = $2
   ORDER BY coalesce(finished_at, started_at) DESC, id
   LIMIT $3 OFFSET $4
+`;
+
+const SHELVED_READING_COLUMNS = `
+  id AS "readingId", work_id AS "workId", started_at AS "startedAt", finished_at AS "finishedAt"
+`;
+
+const SELECT_UNFINISHED_SHELF = `
+  SELECT ${SHELVED_READING_COLUMNS}
+  FROM reading.readings
+  WHERE user_id = $1 AND finished_at IS NULL
+  ORDER BY started_at DESC, id
+  LIMIT $2 OFFSET $3
+`;
+
+const SELECT_FINISHED_SHELF = `
+  SELECT latest.*
+  FROM (
+    SELECT DISTINCT ON (work_id) ${SHELVED_READING_COLUMNS}
+    FROM reading.readings
+    WHERE user_id = $1 AND finished_at IS NOT NULL
+    ORDER BY work_id, finished_at DESC, id
+  ) AS latest
+  ORDER BY latest."finishedAt" DESC, latest."workId"
+  LIMIT $2 OFFSET $3
 `;
 
 const SELECT_ENDED_SESSIONS = `
@@ -103,6 +128,16 @@ export class TypeOrmReadingHistoryRepository implements ReadingHistory {
   ): Promise<ReadingWithSessions[]> {
     return this.withSessions(
       await this.readings.query<Reading[]>(SELECT_READINGS, [userId, finished, limit, offset]),
+    );
+  }
+
+  listShelf(
+    userId: string,
+    { finished, limit, offset }: ReadingHistoryQuery,
+  ): Promise<ShelvedReading[]> {
+    return this.readings.query<ShelvedReading[]>(
+      finished ? SELECT_FINISHED_SHELF : SELECT_UNFINISHED_SHELF,
+      [userId, limit, offset],
     );
   }
 

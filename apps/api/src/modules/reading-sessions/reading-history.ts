@@ -27,6 +27,13 @@ export interface ReadingSummary {
   readonly finishedAt: Date | null;
 }
 
+export interface ShelvedReading {
+  readonly readingId: string;
+  readonly workId: string;
+  readonly startedAt: Date;
+  readonly finishedAt: Date | null;
+}
+
 export interface ReadingHistory {
   findReading(userId: string, readingId: string): Promise<ReadingWithSessions | undefined>;
   findFinishedReading(userId: string, readingId: string): Promise<ReadingWithSessions | undefined>;
@@ -35,4 +42,5 @@ export interface ReadingHistory {
     ownerIds: readonly string[],
   ): Promise<ReadingSummary | undefined>;
   listReadings(userId: string, query: ReadingHistoryQuery): Promise<ReadingWithSessions[]>;
+  listShelf(userId: string, query: ReadingHistoryQuery): Promise<ShelvedReading[]>;
 }

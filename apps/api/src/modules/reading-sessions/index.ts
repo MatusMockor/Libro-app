@@ -13,6 +13,7 @@ export {
   type ReadingHistoryQuery,
   type ReadingSummary,
   type ReadingWithSessions,
+  type ShelvedReading,
 } from './reading-history.js';
 export { ReadingSessionsModule } from './reading-sessions.module.js';
 export { ReadingStarted, type ReadingStartedPayload } from './events/reading-started.event.js';
