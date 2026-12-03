@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class CreateModerationSchema1796254432628 implements MigrationInterface {
-  name = 'CreateModerationSchema1796254432628';
+export class CreateModerationSchema1796256000100 implements MigrationInterface {
+  name = 'CreateModerationSchema1796256000100';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.createSchema('moderation', true);
