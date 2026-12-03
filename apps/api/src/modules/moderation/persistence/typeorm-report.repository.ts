@@ -2,7 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { ReportRepository } from '../application/report-repository.js';
-import type { NewReport, OpenReport, ReportedContent, ReportResolution } from '../domain/report.js';
+import type {
+  NewReport,
+  OpenReport,
+  OpenReports,
+  ReportedContent,
+  ReportResolution,
+} from '../domain/report.js';
 import { ReportEntity } from './report.entity.js';
 
 const INSERT_REPORT = `
@@ -28,15 +34,12 @@ const SELECT_OPEN_REPORTS = `
          reason,
          text,
          created_at AS "createdAt",
-         count(*) OVER (PARTITION BY target_type, target_id)::int AS "openReportsOfTarget"
+         count(*) OVER (PARTITION BY target_type, target_id)::int AS "openReportsOfTarget",
+         count(*) OVER ()::int AS "openReports"
   FROM moderation.reports
   WHERE resolved_at IS NULL
   ORDER BY created_at, id
   LIMIT $1
-`;
-
-const COUNT_OPEN_REPORTS = `
-  SELECT count(*)::int AS total FROM moderation.reports WHERE resolved_at IS NULL
 `;
 
 const RESOLVE_ALL_OF_TARGET = `
@@ -60,9 +63,27 @@ const DELETE_ALL_OF_USER = `
   DELETE FROM moderation.reports WHERE reporter_id = $1 OR target_user_id = $1
 `;
 
+interface OpenReportRow extends OpenReport {
+  readonly openReports: number;
+}
+
 interface ResolveOutcome {
   readonly resolved: boolean;
   readonly found: boolean;
+}
+
+function toOpenReport(row: OpenReportRow): OpenReport {
+  return {
+    id: row.id,
+    reporterId: row.reporterId,
+    targetType: row.targetType,
+    targetId: row.targetId,
+    targetUserId: row.targetUserId,
+    reason: row.reason,
+    text: row.text,
+    createdAt: row.createdAt,
+    openReportsOfTarget: row.openReportsOfTarget,
+  };
 }
 
 @Injectable()
@@ -97,14 +118,13 @@ export class TypeOrmReportRepository implements ReportRepository {
     return exists;
   }
 
-  listOpen(limit: number): Promise<OpenReport[]> {
-    return this.reports.query<OpenReport[]>(SELECT_OPEN_REPORTS, [limit]);
-  }
+  async listOpen(limit: number): Promise<OpenReports> {
+    const rows = await this.reports.query<OpenReportRow[]>(SELECT_OPEN_REPORTS, [limit]);
 
-  async countOpen(): Promise<number> {
-    const [{ total }] = await this.reports.query<[{ total: number }]>(COUNT_OPEN_REPORTS);
-
-    return total;
+    return {
+      reports: rows.map(toOpenReport),
+      total: rows[0]?.openReports ?? 0,
+    };
   }
 
   async resolveAllOf({ targetType, targetId }: ReportedContent): Promise<number> {

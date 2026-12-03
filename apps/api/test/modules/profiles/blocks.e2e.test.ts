@@ -390,6 +390,7 @@ describe('BLOCK_LIST public interface', () => {
   });
 
   test('answers every user who blocked the user, also beyond the block limit', async ({
+    http,
     blockList,
     member,
     newMember,
@@ -411,5 +412,20 @@ describe('BLOCK_LIST public interface', () => {
 
     expect(ids).toHaveLength(MAX_BLOCKS + 1);
     expect(ids).toContain(oldestBlocker.id);
+
+    const post = await http
+      .post('/v1/posts')
+      .set('Authorization', oldestBlocker.authorization)
+      .send({ text: 'A post of the oldest blocker' });
+    expect(post.status).toBe(201);
+    const { id: postId } = post.body as { id: string };
+    const detail = await member.get(`/v1/posts/${postId}`);
+    const community = await member.get('/v1/feed/community');
+    const { items } = community.body as { items: { id: string }[] };
+
+    expect(detail.status).toBe(404);
+    expect((detail.body as ProblemDetails).code).toBe('post_not_found');
+    expect(community.status).toBe(200);
+    expect(items.map(({ id }) => id)).not.toContain(postId);
   });
 });

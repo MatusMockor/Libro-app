@@ -17,13 +17,8 @@ export class ReportDeskService implements ReportDesk {
     @Inject(REMOVABLE_CONTENT) private readonly content: RemovableContent,
   ) {}
 
-  async openReports(): Promise<OpenReports> {
-    const [reports, total] = await Promise.all([
-      this.reports.listOpen(MAX_LISTED_REPORTS),
-      this.reports.countOpen(),
-    ]);
-
-    return { reports, total };
+  openReports(): Promise<OpenReports> {
+    return this.reports.listOpen(MAX_LISTED_REPORTS);
   }
 
   async removeContent(targetType: RemovableTargetType, targetId: string): Promise<ContentRemoval> {
