@@ -20,6 +20,8 @@ import { ActivityEntity } from '../../src/modules/feed/persistence/activity.enti
 import { LikeEntity } from '../../src/modules/feed/persistence/like.entity.js';
 import { PostEntity } from '../../src/modules/feed/persistence/post.entity.js';
 import { ReactionEntity } from '../../src/modules/feed/persistence/reaction.entity.js';
+import { createWantToReadFactory } from '../../src/modules/library/factories/want-to-read.factory.js';
+import { WantToReadEntity } from '../../src/modules/library/persistence/want-to-read.entity.js';
 import { createMediaFileFactory } from '../../src/modules/media/factories/media-file.factory.js';
 import { MediaFileEntity } from '../../src/modules/media/persistence/media-file.entity.js';
 import { createReportFactory } from '../../src/modules/moderation/factories/report.factory.js';
@@ -60,6 +62,7 @@ export function seederFactories(dataSource: DataSource): SeederFactoryManager {
   factories.set(InsightEntity, createInsightFactory());
   factories.set(CongratulationEntity, createCongratulationFactory());
   factories.set(ReportEntity, createReportFactory());
+  factories.set(WantToReadEntity, createWantToReadFactory());
 
   return factories;
 }
