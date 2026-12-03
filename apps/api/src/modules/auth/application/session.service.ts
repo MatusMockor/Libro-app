@@ -3,6 +3,7 @@ import { secondsUntil, sessionExpiry } from '../domain/session.js';
 import type { User } from '../domain/user.js';
 import { ACCESS_TOKEN_ISSUER, type AccessTokenIssuer } from './access-token-issuer.js';
 import type { AuthSession } from './auth-session.js';
+import { InvalidCredentialsException } from './invalid-credentials.exception.js';
 import { InvalidRefreshTokenException } from './invalid-refresh-token.exception.js';
 import {
   REFRESH_TOKEN_GENERATOR,
@@ -28,6 +29,23 @@ export class SessionService {
     const refreshToken = this.refreshTokens.generate();
 
     await this.sessions.start({ userId: user.id, expiresAt, refreshTokenHash: refreshToken.hash });
+
+    return this.issue(user, refreshToken, expiresAt);
+  }
+
+  async startWithPassword(user: User, verifiedPasswordHash: string): Promise<AuthSession> {
+    const expiresAt = sessionExpiry(new Date());
+    const refreshToken = this.refreshTokens.generate();
+
+    const started = await this.sessions.startWithCurrentPassword({
+      userId: user.id,
+      expiresAt,
+      refreshTokenHash: refreshToken.hash,
+      verifiedPasswordHash,
+    });
+    if (!started) {
+      throw new InvalidCredentialsException();
+    }
 
     return this.issue(user, refreshToken, expiresAt);
   }

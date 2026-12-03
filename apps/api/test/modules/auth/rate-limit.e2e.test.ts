@@ -27,6 +27,8 @@ const LOGIN = '/v1/auth/login';
 const REFRESH = '/v1/auth/refresh';
 const LOGOUT = '/v1/auth/logout';
 const DELETION = '/v1/me/deletion';
+const PASSWORD_RESET = '/v1/auth/password-reset';
+const PASSWORD_RESET_CONFIRM = '/v1/auth/password-reset/confirm';
 
 function tooManyRequests(instance: string) {
   return {
@@ -93,6 +95,26 @@ describe('auth rate limit', () => {
       const limited = await http.post(route).send(unknown);
 
       expect(attempts.map(({ status }) => status)).not.toContain(429);
+      expect(limited.status).toBe(429);
+      expect(limited.headers['retry-after']).toMatch(/^\d+$/);
+      expect(limited.body).toStrictEqual(tooManyRequests(route));
+    },
+  );
+
+  test.for([
+    { route: PASSWORD_RESET, body: { email: 'nobody@example.test' }, status: 202 },
+    {
+      route: PASSWORD_RESET_CONFIRM,
+      body: { token: 'C'.repeat(43), password: FACTORY_USER_PASSWORD },
+      status: 400,
+    },
+  ])(
+    'answers 429 on $route once the limit is exceeded',
+    async ({ route, body, status }, { http }) => {
+      const attempts = [await http.post(route).send(body), await http.post(route).send(body)];
+      const limited = await http.post(route).send(body);
+
+      expect(attempts.map((attempt) => attempt.status)).toEqual([status, status]);
       expect(limited.status).toBe(429);
       expect(limited.headers['retry-after']).toMatch(/^\d+$/);
       expect(limited.body).toStrictEqual(tooManyRequests(route));

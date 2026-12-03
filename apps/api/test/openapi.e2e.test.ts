@@ -172,6 +172,19 @@ describe('OpenAPI', () => {
         ?.schema,
     ).toEqual({ $ref: '#/components/schemas/AuthSession' });
     expect(
+      document.paths['/v1/auth/password-reset']?.post?.requestBody?.content['application/json']
+        ?.schema,
+    ).toEqual({ $ref: '#/components/schemas/PasswordResetRequest' });
+    expect(document.paths['/v1/auth/password-reset']?.post?.responses).toHaveProperty('202');
+    expect(
+      document.paths['/v1/auth/password-reset/confirm']?.post?.requestBody?.content[
+        'application/json'
+      ]?.schema,
+    ).toEqual({ $ref: '#/components/schemas/PasswordResetConfirmation' });
+    expect(document.paths['/v1/auth/password-reset/confirm']?.post?.responses).toHaveProperty(
+      '204',
+    );
+    expect(
       document.paths['/v1/me/deletion']?.post?.requestBody?.content['application/json']?.schema,
     ).toEqual({ $ref: '#/components/schemas/AccountDeletionRequest' });
     expect(document.paths['/v1/me/deletion']?.post?.responses).toHaveProperty('204');
@@ -733,9 +746,11 @@ describe('OpenAPI', () => {
         operation('/v1/auth/logout', 'post'),
         operation('/v1/auth/google/nonce', 'post'),
         operation('/v1/auth/google', 'post'),
+        operation('/v1/auth/password-reset', 'post'),
+        operation('/v1/auth/password-reset/confirm', 'post'),
         operation('/v1/media/files/{key}', 'get'),
         operation('/v1/probe/books', 'get'),
       ].map((publicOperation) => publicOperation?.security),
-    ).toEqual([[{}], [{}], [{}], [{}], [{}], [{}], [{}], [{}], [{}]]);
+    ).toEqual(Array.from({ length: 11 }, () => [{}]));
   });
 });

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type EntityManager } from 'typeorm';
 import type {
+  NewPasswordSession,
   NewSession,
   RotationResult,
   SessionRepository,
@@ -9,6 +10,12 @@ import type {
 } from '../application/session-repository.js';
 import { RefreshTokenEntity } from './refresh-token.entity.js';
 import { SessionEntity } from './session.entity.js';
+
+const LOCK_USER_WITH_CURRENT_PASSWORD = `
+  SELECT id FROM auth.users AS account
+  WHERE account.id = $1 AND account.password_hash = $2
+  FOR SHARE OF account
+`;
 
 const LOCK_SESSION_OF_TOKEN = `
   SELECT session.id AS "sessionId"
@@ -64,14 +71,26 @@ export class TypeOrmSessionRepository implements SessionRepository {
     @InjectRepository(SessionEntity) private readonly sessions: Repository<SessionEntity>,
   ) {}
 
-  async start({ userId, expiresAt, refreshTokenHash }: NewSession): Promise<void> {
-    const session = Object.assign(new SessionEntity(), {
-      userId,
-      expiresAt,
-      refreshTokens: [Object.assign(new RefreshTokenEntity(), { tokenHash: refreshTokenHash })],
-    });
+  async start(session: NewSession): Promise<void> {
+    await this.sessions.manager.transaction((manager) => manager.save(toSessionEntity(session)));
+  }
 
-    await this.sessions.manager.transaction((manager) => manager.save(session));
+  startWithCurrentPassword({
+    verifiedPasswordHash,
+    ...session
+  }: NewPasswordSession): Promise<boolean> {
+    return this.sessions.manager.transaction(async (manager) => {
+      const locked = await manager.query<{ id: string }[]>(LOCK_USER_WITH_CURRENT_PASSWORD, [
+        session.userId,
+        verifiedPasswordHash,
+      ]);
+      if (locked.length === 0) {
+        return false;
+      }
+
+      await manager.save(toSessionEntity(session));
+      return true;
+    });
   }
 
   rotate(rotation: TokenRotation): Promise<RotationResult> {
@@ -101,6 +120,14 @@ export class TypeOrmSessionRepository implements SessionRepository {
       await manager.query(REVOKE_SESSION, [sessionId]);
     });
   }
+}
+
+function toSessionEntity({ userId, expiresAt, refreshTokenHash }: NewSession): SessionEntity {
+  return Object.assign(new SessionEntity(), {
+    userId,
+    expiresAt,
+    refreshTokens: [Object.assign(new RefreshTokenEntity(), { tokenHash: refreshTokenHash })],
+  });
 }
 
 async function lockSessionOfToken(

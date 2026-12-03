@@ -22,6 +22,11 @@ const DATABASE_URL = 'postgresql://libro_app@127.0.0.1:5433/libro_app';
 const JWT_ACCESS_SECRET = 'a-config-test-secret-of-at-least-32-chars';
 const MEDIA_URL_SIGNING_SECRET = 'a-config-test-media-secret-of-32-chars';
 const REQUIRED_ENV = { DATABASE_URL, JWT_ACCESS_SECRET, MEDIA_URL_SIGNING_SECRET };
+const SMTP_ENV = {
+  EMAIL_DRIVER: 'smtp',
+  SMTP_HOST: 'smtp.example.test',
+  EMAIL_FROM: 'noreply@readmore.example.test',
+};
 
 describe('config validation', () => {
   afterEach(() => {
@@ -123,6 +128,7 @@ describe('config validation', () => {
   it('accepts a strong JWT_ACCESS_SECRET in production', () => {
     const result = envSchema.safeParse({
       ...REQUIRED_ENV,
+      ...SMTP_ENV,
       NODE_ENV: 'production',
       JWT_ACCESS_SECRET: 'kq3V9x-production-grade-secret-7Hd2LmZp0Rw',
     });
@@ -247,7 +253,111 @@ describe('config validation', () => {
       MEDIA_URL_SIGNING_SECRET,
       PUBLIC_API_URL: 'http://localhost:3000',
       MEDIA_UPLOAD_CONCURRENCY: 4,
+      EMAIL_DRIVER: 'log',
+      EMAIL_FROM: undefined,
+      SMTP_HOST: undefined,
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+      SMTP_ALLOW_INSECURE: false,
+      SMTP_USER: undefined,
+      SMTP_PASSWORD: undefined,
+      PASSWORD_RESET_URL: 'readmore://reset-password?token={token}',
     });
+  });
+
+  it('parses the SMTP configuration', () => {
+    const env = envSchema.parse({
+      ...REQUIRED_ENV,
+      ...SMTP_ENV,
+      SMTP_PORT: '465',
+      SMTP_SECURE: 'true',
+      SMTP_USER: ' libro ',
+      SMTP_PASSWORD: 'smtp-password',
+    });
+
+    expect(env).toMatchObject({
+      EMAIL_DRIVER: 'smtp',
+      SMTP_HOST: 'smtp.example.test',
+      SMTP_PORT: 465,
+      SMTP_SECURE: true,
+      SMTP_USER: 'libro',
+      SMTP_PASSWORD: 'smtp-password',
+      EMAIL_FROM: 'noreply@readmore.example.test',
+    });
+  });
+
+  it('requires the SMTP host and sender for the smtp driver', () => {
+    const result = envSchema.safeParse({
+      ...REQUIRED_ENV,
+      EMAIL_DRIVER: 'smtp',
+      SMTP_HOST: '  ',
+      SMTP_USER: 'libro',
+    });
+
+    expect(result.error?.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['SMTP_HOST'], message: 'is required when EMAIL_DRIVER is smtp' },
+      { path: ['EMAIL_FROM'], message: 'is required when EMAIL_DRIVER is smtp' },
+      { path: ['SMTP_PASSWORD'], message: 'is required when EMAIL_DRIVER is smtp' },
+    ]);
+  });
+
+  it.for([
+    { key: 'EMAIL_DRIVER', value: 'sendgrid', message: 'must be one of: smtp, log' },
+    { key: 'EMAIL_FROM', value: 'read more', message: 'must be an email address' },
+    { key: 'SMTP_PORT', value: '0', message: 'must be between 1 and 65535' },
+    { key: 'SMTP_SECURE', value: 'yes', message: 'must be true or false' },
+    {
+      key: 'PASSWORD_RESET_URL',
+      value: 'https://readmore.example.test/reset',
+      message: 'must be a URL containing {token}',
+    },
+    { key: 'PASSWORD_RESET_URL', value: '{token}', message: 'must be a URL containing {token}' },
+  ])('refuses the $key $value', ({ key, value, message }) => {
+    const result = envSchema.safeParse({ ...REQUIRED_ENV, [key]: value });
+
+    expect(result.error?.issues.map(({ path, message: text }) => ({ path, text }))).toEqual([
+      { path: [key], text: message },
+    ]);
+  });
+
+  it('accepts a PASSWORD_RESET_URL with an https link', () => {
+    const url = 'https://readmore.example.test/reset-password?token={token}';
+
+    expect(envSchema.parse({ ...REQUIRED_ENV, PASSWORD_RESET_URL: url }).PASSWORD_RESET_URL).toBe(
+      url,
+    );
+  });
+
+  it('refuses to start in production with an unencrypted SMTP connection allowed', () => {
+    const result = envSchema.safeParse({
+      ...REQUIRED_ENV,
+      ...SMTP_ENV,
+      NODE_ENV: 'production',
+      JWT_ACCESS_SECRET: 'kq3V9x-production-grade-secret-7Hd2LmZp0Rw',
+      MEDIA_URL_SIGNING_SECRET: 'Zr8pQ2-production-media-secret-Lw4Hc9Vt1Nb',
+      SMTP_ALLOW_INSECURE: 'true',
+    });
+
+    expect(result.error?.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['SMTP_ALLOW_INSECURE'], message: 'must not be true in production' },
+    ]);
+  });
+
+  it('allows an unencrypted SMTP connection outside production', () => {
+    const env = envSchema.parse({ ...REQUIRED_ENV, ...SMTP_ENV, SMTP_ALLOW_INSECURE: 'true' });
+
+    expect(env.SMTP_ALLOW_INSECURE).toBe(true);
+  });
+
+  it('refuses to start in production without the smtp email driver', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('JWT_ACCESS_SECRET', 'kq3V9x-production-grade-secret-7Hd2LmZp0Rw');
+    vi.stubEnv('MEDIA_URL_SIGNING_SECRET', 'Zr8pQ2-production-media-secret-Lw4Hc9Vt1Nb');
+    vi.stubEnv('EMAIL_DRIVER', 'log');
+
+    await expect(ConfigModule.forRoot(configModuleOptions([]))).rejects.toThrow(
+      'Config validation error: EMAIL_DRIVER: must be smtp in production',
+    );
   });
 
   it('parses GOOGLE_CLIENT_IDS as a trimmed list without blanks or duplicates', () => {
@@ -297,6 +407,7 @@ describe('config validation', () => {
   it('names both development secrets in production', () => {
     const result = envSchema.safeParse({
       ...REQUIRED_ENV,
+      ...SMTP_ENV,
       NODE_ENV: 'production',
       JWT_ACCESS_SECRET: LOCAL_DEV_JWT_ACCESS_SECRET,
       MEDIA_URL_SIGNING_SECRET: LOCAL_DEV_MEDIA_URL_SIGNING_SECRET,
@@ -311,6 +422,7 @@ describe('config validation', () => {
   it('accepts a strong MEDIA_URL_SIGNING_SECRET in production', () => {
     const result = envSchema.safeParse({
       ...REQUIRED_ENV,
+      ...SMTP_ENV,
       NODE_ENV: 'production',
       JWT_ACCESS_SECRET: 'kq3V9x-production-grade-secret-7Hd2LmZp0Rw',
       MEDIA_URL_SIGNING_SECRET: 'Zr8pQ2-production-media-secret-Lw4Hc9Vt1Nb',

@@ -6,6 +6,10 @@ export interface NewSession {
   readonly refreshTokenHash: string;
 }
 
+export interface NewPasswordSession extends NewSession {
+  readonly verifiedPasswordHash: string;
+}
+
 export interface TokenRotation {
   readonly presentedHash: string;
   readonly replacementHash: string;
@@ -18,6 +22,7 @@ export type RotationResult =
 
 export interface SessionRepository {
   start(session: NewSession): Promise<void>;
+  startWithCurrentPassword(session: NewPasswordSession): Promise<boolean>;
   rotate(rotation: TokenRotation): Promise<RotationResult>;
   revokeByToken(tokenHash: string): Promise<void>;
 }

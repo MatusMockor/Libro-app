@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { EmailModule } from '../../email/email.module.js';
 import { ACCESS_TOKEN_VERIFIER } from '../../http/authentication/access-token-verifier.js';
 import { IdentityProvidersModule } from '../identity-providers/index.js';
 import { ACCESS_TOKEN_ISSUER } from './application/access-token-issuer.js';
@@ -20,6 +21,11 @@ import { LoginService } from './application/login.service.js';
 import { PasswordCheckService } from './application/password-check.service.js';
 import { PasswordConfirmationService } from './application/password-confirmation.service.js';
 import { PASSWORD_HASHER } from './application/password-hasher.js';
+import { PasswordResetLinks } from './application/password-reset-links.js';
+import { PasswordResetMailer } from './application/password-reset-mailer.js';
+import { PASSWORD_RESET_TOKEN_GENERATOR } from './application/password-reset-token-generator.js';
+import { PASSWORD_RESET_TOKEN_REPOSITORY } from './application/password-reset-token-repository.js';
+import { PasswordResetService } from './application/password-reset.service.js';
 import { REFRESH_TOKEN_GENERATOR } from './application/refresh-token-generator.js';
 import { RegisterService } from './application/register.service.js';
 import { SESSION_REPOSITORY } from './application/session-repository.js';
@@ -34,13 +40,16 @@ import { AccountDeletionController } from './http/account-deletion.controller.js
 import { AuthController } from './http/auth.controller.js';
 import { GoogleSignInController } from './http/google-sign-in.controller.js';
 import { MeController } from './http/me.controller.js';
+import { PasswordResetController } from './http/password-reset.controller.js';
 import { DeletedAccountEntity } from './persistence/deleted-account.entity.js';
 import { IdentityEntity } from './persistence/identity.entity.js';
+import { PasswordResetTokenEntity } from './persistence/password-reset-token.entity.js';
 import { RefreshTokenEntity } from './persistence/refresh-token.entity.js';
 import { SessionEntity } from './persistence/session.entity.js';
 import { SignInNonceEntity } from './persistence/sign-in-nonce.entity.js';
 import { TypeOrmDeletedAccountRepository } from './persistence/typeorm-deleted-account.repository.js';
 import { TypeOrmIdentityRepository } from './persistence/typeorm-identity.repository.js';
+import { TypeOrmPasswordResetTokenRepository } from './persistence/typeorm-password-reset-token.repository.js';
 import { TypeOrmSessionRepository } from './persistence/typeorm-session.repository.js';
 import { TypeOrmSignInNonceRepository } from './persistence/typeorm-sign-in-nonce.repository.js';
 import { TypeOrmUserRepository } from './persistence/typeorm-user.repository.js';
@@ -50,6 +59,7 @@ import { accessTokenOptions } from './security/access-token.options.js';
 import { Argon2PasswordHasher } from './security/argon2-password.hasher.js';
 import { ExistingAccountAccessTokenVerifier } from './security/existing-account-access-token.verifier.js';
 import { JwtAccessTokens } from './security/jwt-access-tokens.js';
+import { RandomPasswordResetTokenGenerator } from './security/random-password-reset-token.generator.js';
 import { RandomRefreshTokenGenerator } from './security/random-refresh-token.generator.js';
 import { RandomSignInNonceGenerator } from './security/random-sign-in-nonce.generator.js';
 import { rateLimitOptions } from './security/rate-limit.options.js';
@@ -64,12 +74,20 @@ import { SIGNED_ACCESS_TOKEN_VERIFIER } from './security/signed-access-token-ver
       IdentityEntity,
       SignInNonceEntity,
       DeletedAccountEntity,
+      PasswordResetTokenEntity,
     ]),
     JwtModule.registerAsync({ inject: [ConfigService], useFactory: accessTokenOptions }),
     ThrottlerModule.forRootAsync({ inject: [ConfigService], useFactory: rateLimitOptions }),
     IdentityProvidersModule,
+    EmailModule,
   ],
-  controllers: [AuthController, GoogleSignInController, MeController, AccountDeletionController],
+  controllers: [
+    AuthController,
+    GoogleSignInController,
+    PasswordResetController,
+    MeController,
+    AccountDeletionController,
+  ],
   providers: [
     RegisterService,
     LoginService,
@@ -84,6 +102,9 @@ import { SIGNED_ACCESS_TOKEN_VERIFIER } from './security/signed-access-token-ver
     IdentityConfirmationService,
     AccountDeletionService,
     DeletionReplayService,
+    PasswordResetService,
+    PasswordResetMailer,
+    PasswordResetLinks,
     JwtAccessTokens,
     ExistingAccountAccessTokenVerifier,
     { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
@@ -91,9 +112,11 @@ import { SIGNED_ACCESS_TOKEN_VERIFIER } from './security/signed-access-token-ver
     { provide: IDENTITY_REPOSITORY, useClass: TypeOrmIdentityRepository },
     { provide: SIGN_IN_NONCE_REPOSITORY, useClass: TypeOrmSignInNonceRepository },
     { provide: DELETED_ACCOUNT_REPOSITORY, useClass: TypeOrmDeletedAccountRepository },
+    { provide: PASSWORD_RESET_TOKEN_REPOSITORY, useClass: TypeOrmPasswordResetTokenRepository },
     { provide: PASSWORD_HASHER, useClass: Argon2PasswordHasher },
     { provide: REFRESH_TOKEN_GENERATOR, useClass: RandomRefreshTokenGenerator },
     { provide: SIGN_IN_NONCE_GENERATOR, useClass: RandomSignInNonceGenerator },
+    { provide: PASSWORD_RESET_TOKEN_GENERATOR, useClass: RandomPasswordResetTokenGenerator },
     { provide: TASK_SCHEDULER, useClass: TimerTaskScheduler },
     { provide: ACCESS_TOKEN_ISSUER, useExisting: JwtAccessTokens },
     { provide: SIGNED_ACCESS_TOKEN_VERIFIER, useExisting: JwtAccessTokens },

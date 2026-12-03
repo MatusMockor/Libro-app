@@ -1,0 +1,5 @@
+export const PASSWORD_RESET_TOKEN_BYTES = 32;
+
+export const PASSWORD_RESET_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export const PASSWORD_RESET_TOKEN_LIFETIME_SECONDS = 60 * 60;
