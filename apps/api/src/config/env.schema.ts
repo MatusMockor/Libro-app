@@ -174,6 +174,7 @@ export const envSchema = z
     SMTP_HOST: optionalText,
     SMTP_PORT: port(587),
     SMTP_SECURE: booleanFlag,
+    SMTP_ALLOW_INSECURE: booleanFlag,
     SMTP_USER: optionalText,
     SMTP_PASSWORD: z
       .string()
@@ -223,6 +224,15 @@ export const envSchema = z
         path: ['EMAIL_DRIVER'],
         input: context.value.EMAIL_DRIVER,
         message: 'must be smtp in production',
+      });
+    }
+
+    if (context.value.SMTP_ALLOW_INSECURE) {
+      context.issues.push({
+        code: 'custom',
+        path: ['SMTP_ALLOW_INSECURE'],
+        input: context.value.SMTP_ALLOW_INSECURE,
+        message: 'must not be true in production',
       });
     }
   });

@@ -42,13 +42,20 @@ const server = new SMTPServer({
 
 let port = 0;
 
-function sender(credentials: { user?: string; password?: string } = {}): SmtpEmailSender {
+interface SenderOptions {
+  readonly user?: string;
+  readonly password?: string;
+  readonly allowInsecure?: boolean;
+}
+
+function sender({ user, password, allowInsecure = true }: SenderOptions = {}): SmtpEmailSender {
   return new SmtpEmailSender({
     host: '127.0.0.1',
     port,
     secure: false,
-    user: credentials.user,
-    password: credentials.password,
+    allowInsecure,
+    user,
+    password,
     from: 'noreply@readmore.example.test',
   });
 }
@@ -99,6 +106,11 @@ describe('SmtpEmailSender', () => {
     await sender({ user: 'libro', password: 'smtp-password' }).send(MESSAGE);
 
     expect(received.map(({ user }) => user)).toEqual(['libro']);
+  });
+
+  it('refuses to send without TLS unless an insecure connection is allowed', async () => {
+    await expect(sender({ allowInsecure: false }).send(MESSAGE)).rejects.toThrow();
+    expect(received).toEqual([]);
   });
 
   it('rejects when the server refuses the credentials', async () => {

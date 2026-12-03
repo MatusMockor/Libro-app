@@ -258,6 +258,7 @@ describe('config validation', () => {
       SMTP_HOST: undefined,
       SMTP_PORT: 587,
       SMTP_SECURE: false,
+      SMTP_ALLOW_INSECURE: false,
       SMTP_USER: undefined,
       SMTP_PASSWORD: undefined,
       PASSWORD_RESET_URL: 'readmore://reset-password?token={token}',
@@ -325,6 +326,27 @@ describe('config validation', () => {
     expect(envSchema.parse({ ...REQUIRED_ENV, PASSWORD_RESET_URL: url }).PASSWORD_RESET_URL).toBe(
       url,
     );
+  });
+
+  it('refuses to start in production with an unencrypted SMTP connection allowed', () => {
+    const result = envSchema.safeParse({
+      ...REQUIRED_ENV,
+      ...SMTP_ENV,
+      NODE_ENV: 'production',
+      JWT_ACCESS_SECRET: 'kq3V9x-production-grade-secret-7Hd2LmZp0Rw',
+      MEDIA_URL_SIGNING_SECRET: 'Zr8pQ2-production-media-secret-Lw4Hc9Vt1Nb',
+      SMTP_ALLOW_INSECURE: 'true',
+    });
+
+    expect(result.error?.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: ['SMTP_ALLOW_INSECURE'], message: 'must not be true in production' },
+    ]);
+  });
+
+  it('allows an unencrypted SMTP connection outside production', () => {
+    const env = envSchema.parse({ ...REQUIRED_ENV, ...SMTP_ENV, SMTP_ALLOW_INSECURE: 'true' });
+
+    expect(env.SMTP_ALLOW_INSECURE).toBe(true);
   });
 
   it('refuses to start in production without the smtp email driver', async () => {

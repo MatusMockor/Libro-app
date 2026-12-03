@@ -35,7 +35,7 @@ export class PasswordResetController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
     description:
-      'The new password is set and every sign-in of the account is ended. An unknown, expired or used token answers 400 invalid_password_reset_token, too many attempts 429 too_many_requests',
+      'The new password is set and every sign-in of the account is ended; access tokens already issued stay valid until they expire (at most 15 minutes). An unknown, expired or used token answers 400 invalid_password_reset_token, too many attempts 429 too_many_requests',
   })
   async confirm(
     @Body({ schema: passwordResetConfirmationSchema })

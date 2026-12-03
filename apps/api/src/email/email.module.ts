@@ -14,6 +14,7 @@ const EMAIL_SENDERS: Readonly<Record<EmailDriver, (config: Config) => EmailSende
       host: config.get('SMTP_HOST', { infer: true }),
       port: config.get('SMTP_PORT', { infer: true }),
       secure: config.get('SMTP_SECURE', { infer: true }),
+      allowInsecure: config.get('SMTP_ALLOW_INSECURE', { infer: true }),
       user: config.get('SMTP_USER', { infer: true }),
       password: config.get('SMTP_PASSWORD', { infer: true }),
       from: config.get('EMAIL_FROM', { infer: true }),

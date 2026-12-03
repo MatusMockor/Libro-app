@@ -7,6 +7,7 @@ export interface SmtpOptions {
   readonly host: string;
   readonly port: number;
   readonly secure: boolean;
+  readonly allowInsecure: boolean;
   readonly user: string | undefined;
   readonly password: string | undefined;
   readonly from: string;
@@ -20,6 +21,7 @@ export class SmtpEmailSender implements EmailSender {
       host: options.host,
       port: options.port,
       secure: options.secure,
+      requireTLS: !options.secure && !options.allowInsecure,
       auth: options.user === undefined ? undefined : { user: options.user, pass: options.password },
     });
   }

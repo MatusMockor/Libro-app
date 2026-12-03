@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { DEADLOCK_RETRY_ATTEMPTS, retryOnDeadlock } from '../../../database/deadlock.js';
 import type {
   NewPasswordResetToken,
   PasswordReset,
@@ -68,17 +69,19 @@ export class TypeOrmPasswordResetTokenRepository implements PasswordResetTokenRe
   ) {}
 
   issue({ email, hash, lifetimeSeconds }: NewPasswordResetToken): Promise<boolean> {
-    return this.tokens.manager.transaction(async (manager) => {
-      const [account] = await manager.query<{ userId: string }[]>(LOCK_USER_BY_EMAIL, [email]);
-      await manager.query(REPLACE_TOKEN_AND_REMOVE_EXPIRED, [
-        hash,
-        account?.userId ?? null,
-        lifetimeSeconds,
-        EXPIRED_TOKENS_REMOVED_PER_ISSUE,
-      ]);
+    return retryOnDeadlock(DEADLOCK_RETRY_ATTEMPTS, () =>
+      this.tokens.manager.transaction(async (manager) => {
+        const [account] = await manager.query<{ userId: string }[]>(LOCK_USER_BY_EMAIL, [email]);
+        await manager.query(REPLACE_TOKEN_AND_REMOVE_EXPIRED, [
+          hash,
+          account?.userId ?? null,
+          lifetimeSeconds,
+          EXPIRED_TOKENS_REMOVED_PER_ISSUE,
+        ]);
 
-      return account !== undefined;
-    });
+        return account !== undefined;
+      }),
+    );
   }
 
   reset({ tokenHash, passwordHash }: PasswordReset): Promise<boolean> {
