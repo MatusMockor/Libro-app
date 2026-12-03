@@ -18,6 +18,8 @@ const READING_COLUMNS = `
 
 const SELECT_READING = `${READING_COLUMNS} WHERE user_id = $1 AND id = $2`;
 
+const SELECT_FINISHED_READING = `${SELECT_READING} AND finished_at IS NOT NULL`;
+
 const SELECT_READING_SUMMARY = `
   SELECT id AS "readingId", user_id AS "userId", work_id AS "workId", finished_at AS "finishedAt"
   FROM reading.readings
@@ -75,12 +77,12 @@ export class TypeOrmReadingHistoryRepository implements ReadingHistory {
     @InjectRepository(ReadingEntity) private readonly readings: Repository<ReadingEntity>,
   ) {}
 
-  async findReading(userId: string, readingId: string): Promise<ReadingWithSessions | undefined> {
-    const [reading] = await this.withSessions(
-      await this.readings.query<Reading[]>(SELECT_READING, [userId, readingId]),
-    );
+  findReading(userId: string, readingId: string): Promise<ReadingWithSessions | undefined> {
+    return this.findOne(SELECT_READING, userId, readingId);
+  }
 
-    return reading;
+  findFinishedReading(userId: string, readingId: string): Promise<ReadingWithSessions | undefined> {
+    return this.findOne(SELECT_FINISHED_READING, userId, readingId);
   }
 
   async findReadingSummary(
@@ -102,6 +104,18 @@ export class TypeOrmReadingHistoryRepository implements ReadingHistory {
     return this.withSessions(
       await this.readings.query<Reading[]>(SELECT_READINGS, [userId, finished, limit, offset]),
     );
+  }
+
+  private async findOne(
+    query: string,
+    userId: string,
+    readingId: string,
+  ): Promise<ReadingWithSessions | undefined> {
+    const [reading] = await this.withSessions(
+      await this.readings.query<Reading[]>(query, [userId, readingId]),
+    );
+
+    return reading;
   }
 
   private async withSessions(readings: Reading[]): Promise<ReadingWithSessions[]> {

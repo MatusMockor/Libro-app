@@ -279,6 +279,14 @@ describe('OpenAPI', () => {
     expect(responseSchema('/v1/me/reading-privacy', 'put', '200')).toEqual({
       $ref: '#/components/schemas/ReadingPrivacy',
     });
+    expect(Object.keys(document.components.schemas.ReadingPrivacy?.properties ?? {})).toEqual([
+      'liveSessions',
+      'readingActivity',
+      'forest',
+    ]);
+    expect(Object.keys(document.components.schemas.UpdateReadingPrivacy?.properties ?? {})).toEqual(
+      ['liveSessions', 'readingActivity', 'forest'],
+    );
     expect(Object.keys(document.components.schemas.LiveReadingSession?.properties ?? {})).toEqual([
       'sessionId',
       'readingId',
@@ -308,7 +316,12 @@ describe('OpenAPI', () => {
     });
     expect(okSchema('/v1/me/forest')).toEqual(page);
     expect(okSchema('/v1/me/growing-trees')).toEqual(page);
+    expect(okSchema('/v1/profiles/{userId}/forest')).toEqual(page);
+    expect(okSchema('/v1/profiles/{userId}/readings/{readingId}/tree')).toEqual({
+      $ref: '#/components/schemas/ReadingTree',
+    });
     expect(queryNames('/v1/me/forest')).toEqual(['limit', 'offset']);
+    expect(queryNames('/v1/profiles/{userId}/forest')).toEqual(['limit', 'offset']);
     expect(queryNames('/v1/me/growing-trees')).toEqual(['limit', 'offset']);
     expect(Object.keys(document.components.schemas.ReadingTree?.properties ?? {})).toEqual([
       'readingId',
@@ -697,6 +710,8 @@ describe('OpenAPI', () => {
         operation('/v1/readings/{readingId}/tree', 'get'),
         operation('/v1/me/forest', 'get'),
         operation('/v1/me/growing-trees', 'get'),
+        operation('/v1/profiles/{userId}/forest', 'get'),
+        operation('/v1/profiles/{userId}/readings/{readingId}/tree', 'get'),
         operation('/v1/media', 'post'),
         operation('/v1/media/{mediaId}', 'get'),
         operation('/v1/media/{mediaId}', 'delete'),
@@ -736,7 +751,7 @@ describe('OpenAPI', () => {
         operation('/v1/readings/{readingId}/encouragements', 'get'),
         operation('/v1/probe/protected', 'get'),
       ].map((protectedOperation) => protectedOperation?.security),
-    ).toEqual(Array.from({ length: 54 }, () => undefined));
+    ).toEqual(Array.from({ length: 56 }, () => undefined));
     expect(
       [
         operation('/health', 'get'),

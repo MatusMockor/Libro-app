@@ -1,5 +1,6 @@
 export { ReadingNotFoundException } from './application/reading-not-found.exception.js';
 export { BookFinished, type BookFinishedPayload } from './events/book-finished.event.js';
+export { FOREST_SHARING, type ForestSharing } from './forest-sharing.js';
 export {
   MAX_READING_ACTIVITY_SHARING_CHECKS_PER_CALL,
   READING_ACTIVITY_SHARING,

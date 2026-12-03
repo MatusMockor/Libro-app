@@ -21,7 +21,7 @@ export class ReadingPrivacyController {
   @Get()
   @ApiOkResponse({
     description:
-      'Who sees your open reading session and your reading activity in the feed; followers until you change it',
+      'Who sees your open reading session, your reading activity in the feed and your forest; followers until you change it',
     standardSchema: readingPrivacySchema,
   })
   async find(@CurrentUser() { id }: AuthenticatedUser): Promise<ReadingPrivacyResponse> {
@@ -31,7 +31,7 @@ export class ReadingPrivacyController {
   @Put()
   @ApiOkResponse({
     description:
-      'The settings sent were saved, the others kept; they apply at once, also to a session already open and to reading activity already in the feed',
+      'The settings sent were saved, the others kept; they apply at once, also to a session already open, to reading activity already in the feed and to trees already finished',
     standardSchema: readingPrivacySchema,
   })
   async update(

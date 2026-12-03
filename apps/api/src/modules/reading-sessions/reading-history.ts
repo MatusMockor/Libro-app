@@ -29,6 +29,7 @@ export interface ReadingSummary {
 
 export interface ReadingHistory {
   findReading(userId: string, readingId: string): Promise<ReadingWithSessions | undefined>;
+  findFinishedReading(userId: string, readingId: string): Promise<ReadingWithSessions | undefined>;
   findReadingSummary(
     readingId: string,
     ownerIds: readonly string[],
