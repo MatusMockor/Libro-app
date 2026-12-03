@@ -29,6 +29,8 @@ export interface ReadingTreePage {
   readonly nextOffset: number | null;
 }
 
+export const EMPTY_TREE_PAGE: ReadingTreePage = { items: [], nextOffset: null };
+
 export function growReadingTree(
   { id, workId, finishedAt, sessions }: ReadingWithSessions,
   version: TreeEngineVersion,

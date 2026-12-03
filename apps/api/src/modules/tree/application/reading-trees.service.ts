@@ -24,13 +24,11 @@ export class ReadingTreesService {
   ) {}
 
   async treeOf(userId: string, readingId: string): Promise<ReadingTree> {
-    const reading = await this.history.findReading(userId, readingId);
-    if (!reading) {
-      throw new ReadingNotFoundException();
-    }
+    return this.grow(userId, await this.history.findReading(userId, readingId));
+  }
 
-    const grow = await this.growerFor(userId, [reading]);
-    return grow(reading);
+  async finishedTreeOf(userId: string, readingId: string): Promise<ReadingTree> {
+    return this.grow(userId, await this.history.findFinishedReading(userId, readingId));
   }
 
   forest(userId: string, page: TreePageQuery): Promise<ReadingTreePage> {
@@ -55,6 +53,18 @@ export class ReadingTreesService {
       items: readings.map(await this.growerFor(userId, readings)),
       nextOffset: hasNextPage ? nextOffset : null,
     };
+  }
+
+  private async grow(
+    userId: string,
+    reading: ReadingWithSessions | undefined,
+  ): Promise<ReadingTree> {
+    if (!reading) {
+      throw new ReadingNotFoundException();
+    }
+
+    const grow = await this.growerFor(userId, [reading]);
+    return grow(reading);
   }
 
   private async growerFor(

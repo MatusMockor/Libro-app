@@ -109,6 +109,7 @@ describe('account deletion of a group member', () => {
     expect((await ben.get(PRIVACY_ROUTE)).body).toStrictEqual({
       liveSessions: 'nobody',
       readingActivity: 'followers',
+      forest: 'followers',
     });
   });
 });
