@@ -14,6 +14,7 @@ const EMPTY_PROFILE = {
   favouriteGenres: [],
   topBooks: [],
   avatar: null,
+  avatarPreset: null,
   official: false,
   followerCount: 0,
   followingCount: 0,

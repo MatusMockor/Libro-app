@@ -19,6 +19,7 @@ export const PROFILES_HANDLE_KEY = 'profiles_handle_key';
   'profiles_follow_lists_visibility_check',
   `"follow_lists_visibility" IN ('everyone', 'nobody')`,
 )
+@Check('profiles_avatar_check', '"avatar_preset" IS NULL OR "avatar_media_id" IS NULL')
 @Check('profiles_favourite_genres_check', 'cardinality("favourite_genres") <= 10')
 export class ProfileEntity {
   @PrimaryColumn({ name: 'user_id', type: 'uuid', primaryKeyConstraintName: 'profiles_pkey' })
@@ -44,6 +45,9 @@ export class ProfileEntity {
 
   @Column({ name: 'avatar_media_id', type: 'uuid', nullable: true })
   avatarMediaId: string | null;
+
+  @Column({ name: 'avatar_preset', type: 'text', nullable: true })
+  avatarPreset: string | null;
 
   @Column({ type: 'boolean', default: false })
   official: boolean;

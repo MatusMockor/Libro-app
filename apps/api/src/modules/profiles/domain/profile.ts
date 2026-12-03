@@ -1,5 +1,6 @@
 import type { WorkSummary } from '../../books/index.js';
 import type { MediaWithUrls } from '../../media/index.js';
+import type { AvatarPreset } from './avatar-presets.js';
 import type { FollowListsVisibility } from './follow-lists-visibility.js';
 import type { Genre } from './genres.js';
 
@@ -10,6 +11,7 @@ export interface StoredProfileSummary {
   readonly handle: string;
   readonly displayName: string | null;
   readonly avatarMediaId: string | null;
+  readonly avatarPreset: string | null;
   readonly official: boolean;
   readonly followedByMe: boolean;
 }
@@ -30,6 +32,7 @@ export interface ProfileSummary {
   readonly handle: string;
   readonly displayName: string | null;
   readonly avatar: Avatar | null;
+  readonly avatarPreset: AvatarPreset | null;
   readonly official: boolean;
   readonly followedByMe: boolean;
 }
@@ -56,7 +59,20 @@ export interface ProfileChanges {
   readonly favouriteGenres?: readonly Genre[] | undefined;
   readonly topBookIds?: readonly string[] | undefined;
   readonly avatarMediaId?: string | null | undefined;
+  readonly avatarPreset?: AvatarPreset | null | undefined;
   readonly followListsVisibility?: FollowListsVisibility | undefined;
+}
+
+export function withExclusiveAvatar(changes: ProfileChanges): ProfileChanges {
+  if (typeof changes.avatarPreset === 'string') {
+    return { ...changes, avatarMediaId: null };
+  }
+
+  if (typeof changes.avatarMediaId === 'string') {
+    return { ...changes, avatarPreset: null };
+  }
+
+  return changes;
 }
 
 export interface ProfileSearchQuery {

@@ -57,6 +57,7 @@ describe('PROFILE_DIRECTORY public interface', () => {
       handle: 'jana',
       displayName: 'Jana',
       avatar: null,
+      avatarPreset: null,
       official: false,
       followedByMe: true,
     });
@@ -65,6 +66,7 @@ describe('PROFILE_DIRECTORY public interface', () => {
       handle: 'peter',
       displayName: null,
       avatar: null,
+      avatarPreset: null,
       official: false,
       followedByMe: false,
     });

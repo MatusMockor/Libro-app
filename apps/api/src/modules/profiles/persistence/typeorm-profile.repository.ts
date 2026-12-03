@@ -28,6 +28,7 @@ const SELECT_PROFILE = `
          profile.favourite_cafe AS "favouriteCafe",
          profile.favourite_genres AS "favouriteGenres",
          profile.avatar_media_id AS "avatarMediaId",
+         profile.avatar_preset AS "avatarPreset",
          profile.official,
          profile.follow_lists_visibility AS "followListsVisibility",
          coalesce(
@@ -61,6 +62,7 @@ const UPDATE_PROFILE = `
       favourite_cafe = CASE WHEN $14::boolean THEN $15::text ELSE favourite_cafe END,
       follow_lists_visibility =
         CASE WHEN $16::boolean THEN $17::text ELSE follow_lists_visibility END,
+      avatar_preset = CASE WHEN $18::boolean THEN $19::text ELSE avatar_preset END,
       updated_at = now()
   WHERE user_id = $1
 `;
@@ -159,6 +161,7 @@ function columnChanges({
   favouriteQuote,
   favouriteCafe,
   followListsVisibility,
+  avatarPreset,
 }: ProfileChanges): unknown[] {
   return [
     handle,
@@ -169,5 +172,6 @@ function columnChanges({
     favouriteQuote,
     favouriteCafe,
     followListsVisibility,
+    avatarPreset,
   ].flatMap((value) => [value !== undefined, value ?? null]);
 }

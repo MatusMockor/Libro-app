@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Profile, ProfileChanges, StoredProfile } from '../domain/profile.js';
+import {
+  withExclusiveAvatar,
+  type Profile,
+  type ProfileChanges,
+  type StoredProfile,
+} from '../domain/profile.js';
 import { blankToNull } from '../domain/profile-text.js';
 import { ProfileAssemblerService } from './profile-assembler.service.js';
 import { ProfileNotFoundException } from './profile-not-found.exception.js';
@@ -26,7 +31,7 @@ export class OwnProfileService {
     await this.references.verify(userId, changes);
     await this.provisioning.ensure(userId);
     await this.profiles.update(userId, {
-      ...changes,
+      ...withExclusiveAvatar(changes),
       displayName: blankToNull(changes.displayName),
       bio: blankToNull(changes.bio),
       favouriteQuote: blankToNull(changes.favouriteQuote),

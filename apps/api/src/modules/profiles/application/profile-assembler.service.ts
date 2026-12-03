@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { BOOK_CATALOGUE, type BookCatalogue, type WorkSummary } from '../../books/index.js';
 import { MEDIA_LIBRARY, type MediaLibrary, type MediaWithUrls } from '../../media/index.js';
+import { knownAvatarPreset } from '../domain/avatar-presets.js';
 import { isGenre } from '../domain/genres.js';
 import type {
   Profile,
@@ -55,7 +56,15 @@ export class ProfileAssemblerService {
 }
 
 function summaryOf(
-  { userId, handle, displayName, avatarMediaId, official, followedByMe }: StoredProfileSummary,
+  {
+    userId,
+    handle,
+    displayName,
+    avatarMediaId,
+    avatarPreset,
+    official,
+    followedByMe,
+  }: StoredProfileSummary,
   avatars: Avatars,
 ): ProfileSummary {
   const media = avatarMediaId === null ? undefined : avatars.get(avatarMediaId);
@@ -65,6 +74,7 @@ function summaryOf(
     handle,
     displayName,
     avatar: media ? { variants: media.variants, urlsExpireAt: media.urlsExpireAt } : null,
+    avatarPreset: knownAvatarPreset(avatarPreset),
     official,
     followedByMe,
   };

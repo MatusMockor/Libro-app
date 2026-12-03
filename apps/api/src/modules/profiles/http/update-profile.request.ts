@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AVATAR_PRESETS } from '../domain/avatar-presets.js';
 import { GENRES, MAX_FAVOURITE_GENRES } from '../domain/genres.js';
 import { MAX_TOP_BOOKS } from '../domain/profile.js';
 import { FOLLOW_LISTS_VISIBILITIES } from '../domain/follow-lists-visibility.js';
@@ -54,16 +55,26 @@ export const updateProfileSchema = z
         description: `At most ${String(MAX_TOP_BOOKS)} distinct book (work) ids from the catalogue, best first; replaces the current ones`,
       }),
     avatarMediaId: uuidSchema.nullable().optional().meta({
-      description: 'One of your own uploaded photos (POST /v1/media); null removes the avatar',
+      description:
+        'One of your own uploaded photos (POST /v1/media); replaces a preset avatar; null removes the photo avatar',
+    }),
+    avatarPreset: z.enum(AVATAR_PRESETS).nullable().optional().meta({
+      description:
+        'A preset avatar key from GET /v1/profiles/avatar-presets; replaces a photo avatar; null removes the preset avatar',
     }),
     followListsVisibility: z.enum(FOLLOW_LISTS_VISIBILITIES).optional().meta({
       description:
         'Who sees your followers and following lists: everyone, or nobody but you; the counts stay visible',
     }),
   })
+  .refine(({ avatarMediaId, avatarPreset }) => !avatarMediaId || !avatarPreset, {
+    error: 'Set either avatarPreset or avatarMediaId, not both',
+    path: ['avatarPreset'],
+  })
   .meta({
     id: 'UpdateProfile',
-    description: 'Only the fields present change; null clears a nullable field',
+    description:
+      'Only the fields present change; null clears a nullable field. avatarPreset and avatarMediaId exclude each other',
   });
 
 export type UpdateProfileRequest = z.infer<typeof updateProfileSchema>;

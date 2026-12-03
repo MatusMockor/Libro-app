@@ -4,7 +4,7 @@ import {
   toMediaVariantsResponse,
   urlsExpireAtSchema,
 } from '../../media/index.js';
-import type { Avatar, ProfileSummary } from '../../profiles/index.js';
+import { avatarPresetSchema, type Avatar, type ProfileSummary } from '../../profiles/index.js';
 
 const avatarSchema = z
   .object({
@@ -19,6 +19,7 @@ export const reviewReaderSchema = z
     handle: z.string().meta({ example: 'jana.novakova' }),
     displayName: z.string().nullable(),
     avatar: avatarSchema.nullable(),
+    avatarPreset: avatarPresetSchema,
     official: z
       .boolean()
       .meta({ description: 'Whether this is an official Libro account (the app shows a badge)' }),
@@ -39,9 +40,17 @@ export function toReviewReaderResponse(
     return null;
   }
 
-  const { userId, handle, displayName, avatar, official, followedByMe } = summary;
+  const { userId, handle, displayName, avatar, avatarPreset, official, followedByMe } = summary;
 
-  return { userId, handle, displayName, avatar: toAvatarResponse(avatar), official, followedByMe };
+  return {
+    userId,
+    handle,
+    displayName,
+    avatar: toAvatarResponse(avatar),
+    avatarPreset,
+    official,
+    followedByMe,
+  };
 }
 
 function toAvatarResponse(avatar: Avatar | null): AvatarResponse | null {
