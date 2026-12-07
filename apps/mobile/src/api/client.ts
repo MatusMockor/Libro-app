@@ -1,13 +1,15 @@
 import type { paths } from '@libro/contracts';
 import createClient, { type Client } from 'openapi-fetch';
 import type { AppClient } from './app-client';
-import { appClientHeaders, appUpdateRequiredListener, bearerAuthentication } from './middleware';
+import { authenticatedFetch } from './authenticated-fetch';
+import type { Fetch } from './http';
+import { appClientHeaders, appUpdateRequiredListener } from './middleware';
 import { toApiProblem, type ApiProblem } from './problem';
 import type { SessionCredentials } from './session-credentials';
 
 export type ApiClient = Client<paths>;
 
-export type Fetch = (input: Request) => Promise<Response>;
+export type { Fetch } from './http';
 
 export interface ApiClientOptions {
   readonly baseUrl: string;
@@ -18,22 +20,28 @@ export interface ApiClientOptions {
 }
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
+  const apiOrigin = new URL(options.baseUrl).origin;
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     redirect: 'error',
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    fetch: transportFor(options, apiOrigin),
   });
 
-  const apiOrigin = new URL(options.baseUrl).origin;
   client.use(appUpdateRequiredListener(options.onAppUpdateRequired, apiOrigin));
   if (options.appClient !== undefined) {
     client.use(appClientHeaders(options.appClient, apiOrigin));
   }
-  if (options.credentials !== undefined) {
-    client.use(bearerAuthentication(options.credentials, apiOrigin));
-  }
 
   return client;
+}
+
+function transportFor(options: ApiClientOptions, apiOrigin: string): Fetch {
+  const send: Fetch = (request) => (options.fetch ?? globalThis.fetch)(request);
+  if (options.credentials === undefined) {
+    return send;
+  }
+
+  return authenticatedFetch(send, options.credentials, apiOrigin);
 }
 
 export interface FailedApiResult {

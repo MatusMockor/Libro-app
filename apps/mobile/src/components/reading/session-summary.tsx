@@ -4,6 +4,7 @@ import { durationOf } from '../../reading/duration';
 import type { ReadingSession } from '../../reading/reading-types';
 import { growthLines, pagesRead } from '../../reading/session-summary';
 import { loadedTreeOf, type TreeSlot } from '../../reading/tree-slot';
+import type { GrowthBaseline } from '../../reading/use-reading-session';
 import { growthBetween } from '../../tree';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { SectionTitle } from './section-title';
@@ -13,6 +14,7 @@ interface SessionSummaryProps {
   readonly session: ReadingSession;
   readonly treeBefore: TreeSlot;
   readonly treeAfter: TreeSlot;
+  readonly growthBaseline: GrowthBaseline;
   readonly onRetryTree: () => void;
 }
 
@@ -20,14 +22,10 @@ export function SessionSummary({
   session,
   treeBefore,
   treeAfter,
+  growthBaseline,
   onRetryTree,
 }: SessionSummaryProps) {
-  const before = loadedTreeOf(treeBefore);
-  const after = loadedTreeOf(treeAfter);
-  const growth =
-    before === undefined || after === undefined
-      ? []
-      : growthLines(growthBetween(before.tree, after.tree));
+  const growth = growthOf(growthBaseline, treeBefore, treeAfter);
 
   return (
     <View style={styles.summary}>
@@ -53,6 +51,24 @@ export function SessionSummary({
       )}
     </View>
   );
+}
+
+function growthOf(
+  baseline: GrowthBaseline,
+  treeBefore: TreeSlot,
+  treeAfter: TreeSlot,
+): readonly string[] {
+  if (baseline === 'unavailable') {
+    return [t('reading.summary.growthUnavailable')];
+  }
+
+  const before = loadedTreeOf(treeBefore);
+  const after = loadedTreeOf(treeAfter);
+  if (baseline === 'none' || before === undefined || after === undefined) {
+    return [];
+  }
+
+  return growthLines(growthBetween(before.tree, after.tree));
 }
 
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {

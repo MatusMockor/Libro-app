@@ -2,11 +2,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { ApiProblem } from '../api';
+import { succeeded } from '../auth/outcome';
 import { useAppServices } from '../services/app-services-context';
 import { useSubmission } from '../services/use-submission';
 import { isStaleSession } from './reading-problems';
 import type { SessionTransition } from './reading-sessions';
-import type { BookSummary, PartToMark, ReadingSession } from './reading-types';
+import type { BookSummary, PartToMark, ReadingSession, ReadingTree } from './reading-types';
 import { ABSENT_TREE, LOADING_TREE, type TreeSlot } from './tree-slot';
 import { useFeedback } from './use-feedback';
 
@@ -17,6 +18,8 @@ export type BookSlot =
 
 export type TreeMoment = 'treeBefore' | 'treeAfter';
 
+export type GrowthBaseline = 'none' | 'known' | 'unavailable';
+
 export interface LoadedSession {
   readonly kind: 'ready';
   readonly session: ReadingSession;
@@ -24,6 +27,7 @@ export interface LoadedSession {
   readonly book: BookSlot;
   readonly treeBefore: TreeSlot;
   readonly treeAfter: TreeSlot;
+  readonly growthBaseline: GrowthBaseline;
   readonly refreshProblem: ApiProblem | undefined;
 }
 
@@ -53,7 +57,9 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
   const submission = useSubmission();
   const [loadAttempt, setLoadAttempt] = useState(0);
   const latestTree = useRef<Record<TreeMoment, number>>({ treeBefore: 0, treeAfter: 0 });
-  const received = useRef(0);
+  const baseline = useRef<ReadingTree | undefined>(undefined);
+  const written = useRef(0);
+  const latestRead = useRef(0);
   const latestSession = useRef<ReadingSession | undefined>(undefined);
   const mounted = useRef(true);
 
@@ -79,9 +85,14 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
       const request = latestTree.current[moment];
       update(() => slotChange(moment, LOADING_TREE));
       const tree = await trees.treeOf(readingId);
-      if (request === latestTree.current[moment]) {
-        update(() => slotChange(moment, { kind: 'loaded', tree }));
+      if (request !== latestTree.current[moment]) {
+        return;
       }
+
+      if (moment === 'treeBefore') {
+        baseline.current = tree.ok ? tree.value : undefined;
+      }
+      update(() => slotChange(moment, { kind: 'loaded', tree }));
     },
     [trees, update],
   );
@@ -100,7 +111,7 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
       }
 
       const session = outcome.value;
-      received.current += 1;
+      baseline.current = undefined;
       const ready: LoadedSession = {
         kind: 'ready',
         session,
@@ -108,6 +119,7 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
         book: { kind: 'loading' },
         treeBefore: ABSENT_TREE,
         treeAfter: ABSENT_TREE,
+        growthBaseline: 'none',
         refreshProblem: undefined,
       };
       latestSession.current = session;
@@ -128,14 +140,17 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
   }, [sessions, books, clock, sessionId, loadAttempt, update, loadTree]);
 
   const receive = useCallback(
-    (session: ReadingSession) => {
-      received.current += 1;
+    (session: ReadingSession, endedFrom?: ReadingTree) => {
       const endedNow = session.status === 'ended' && latestSession.current?.status !== 'ended';
       latestSession.current = session;
       update(() => ({ session, receivedAt: clock.now(), refreshProblem: undefined }));
-      if (endedNow) {
-        void loadTree('treeAfter', session.readingId);
+      if (!endedNow) {
+        return;
       }
+
+      latestTree.current.treeBefore += 1;
+      update(() => baselineChange(endedFrom));
+      void loadTree('treeAfter', session.readingId);
     },
     [update, clock, loadTree],
   );
@@ -145,9 +160,11 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
       return;
     }
 
-    const before = received.current;
+    latestRead.current += 1;
+    const read = latestRead.current;
+    const writtenBefore = written.current;
     const fresh = await sessions.get(sessionId);
-    if (before !== received.current) {
+    if (read !== latestRead.current || writtenBefore !== written.current) {
       return;
     }
 
@@ -199,6 +216,7 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
     (next: SessionTransition) =>
       submission.run(async () => {
         feedback.clear();
+        const endedFrom = baseline.current;
         const outcome = await sessions.transition(sessionId, next);
         if (!outcome.ok) {
           await fail(outcome.problem);
@@ -206,7 +224,8 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
           return;
         }
 
-        receive(outcome.value);
+        written.current += 1;
+        receive(outcome.value, endedFrom);
       }),
     [submission, feedback, sessions, sessionId, fail, receive],
   );
@@ -234,9 +253,9 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
           return false;
         }
 
-        received.current += 1;
+        written.current += 1;
         update(({ session }) => ({
-          session: { ...session, checkpoints: [...session.checkpoints, outcome.value] },
+          session: { ...session, checkpoints: withItem(session.checkpoints, outcome.value) },
         }));
 
         return true;
@@ -254,9 +273,9 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
           return false;
         }
 
-        received.current += 1;
+        written.current += 1;
         update(({ session }) => ({
-          session: { ...session, markedParts: [...session.markedParts, outcome.value] },
+          session: { ...session, markedParts: withItem(session.markedParts, outcome.value) },
         }));
 
         return true;
@@ -312,6 +331,22 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
     markPart,
     finishBook,
   };
+}
+
+function baselineChange(endedFrom: ReadingTree | undefined): Partial<LoadedSession> {
+  if (endedFrom === undefined) {
+    return { treeBefore: ABSENT_TREE, growthBaseline: 'unavailable' };
+  }
+
+  return { treeBefore: { kind: 'loaded', tree: succeeded(endedFrom) }, growthBaseline: 'known' };
+}
+
+function withItem<T extends { readonly id: string }>(items: T[], item: T): T[] {
+  if (items.some((existing) => existing.id === item.id)) {
+    return items;
+  }
+
+  return [...items, item];
 }
 
 function slotChange(moment: TreeMoment, slot: TreeSlot): Partial<LoadedSession> {

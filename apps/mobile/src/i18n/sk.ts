@@ -160,6 +160,8 @@ export const sk = {
   'reading.summary.notCounted':
     'Strom tentoraz nerástol. Rastie zo sedení, ktoré trvajú aspoň 5 minút a majú zapísanú stranu.',
   'reading.summary.strengthened': 'Strom zosilnel.',
+  'reading.summary.growthUnavailable':
+    'Strom pred sedením sa nepodarilo načítať včas, preto nevieme ukázať, čo pribudlo.',
   'reading.summary.finishBook': 'Knihu mám dočítanú',
   'reading.summary.done': 'Hotovo',
   'reading.growth.branch.one': '{count} vetva',

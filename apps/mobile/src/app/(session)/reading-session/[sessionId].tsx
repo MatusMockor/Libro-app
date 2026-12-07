@@ -78,6 +78,7 @@ function ReadingSessionScreenOf({ sessionId }: { readonly sessionId: string }) {
             session={session}
             treeBefore={view.treeBefore}
             treeAfter={view.treeAfter}
+            growthBaseline={view.growthBaseline}
             onRetryTree={() => {
               screen.retryTree('treeAfter');
             }}

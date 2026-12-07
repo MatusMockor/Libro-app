@@ -18,10 +18,10 @@ export class FakeApi {
     const responders = this.routes.get(routeKey(request.method, request.url));
     const responder = responders?.length === 1 ? responders[0] : responders?.shift();
     if (responder === undefined) {
-      return problem(404, 'not_found');
+      return nativeResponseOf(problem(404, 'not_found'));
     }
 
-    return responder(request);
+    return nativeResponseOf(await responder(request));
   };
 
   requestsTo(method: string, url: string): Request[] {
@@ -115,4 +115,17 @@ export class HeldResponse {
 
     return this.answer;
   }
+}
+
+class NativeFetchResponse {}
+
+function nativeResponseOf(response: Response): Response {
+  return new Proxy(response, {
+    getPrototypeOf: () => NativeFetchResponse.prototype,
+    get: (target, key) => {
+      const value: unknown = Reflect.get(target, key, target);
+
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }

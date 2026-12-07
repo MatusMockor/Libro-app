@@ -1,6 +1,7 @@
-import { describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { router } from 'expo-router';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { AppState, type AppStateStatus } from 'react-native';
 import { bodyOf, HeldResponse, json, networkFailure, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
 import { prepareDevice, renderApp, type Device } from '../support/test-app';
@@ -27,6 +28,48 @@ async function openSession(overrides: Parameters<typeof readingSession>[0] = {})
 
   return device;
 }
+
+type AppStateListener = (state: AppStateStatus) => void;
+
+const addAppStateListener = jest.mocked(AppState.addEventListener);
+const subscribeToAppState = addAppStateListener.getMockImplementation();
+
+afterEach(() => {
+  if (subscribeToAppState !== undefined) {
+    addAppStateListener.mockImplementation(subscribeToAppState);
+  }
+});
+
+function watchForeground(): () => Promise<void> {
+  const listeners = new Set<AppStateListener>();
+  addAppStateListener.mockImplementation((_type, listener) => {
+    const subscribed = listener as AppStateListener;
+    listeners.add(subscribed);
+
+    return {
+      remove: () => {
+        listeners.delete(subscribed);
+      },
+    };
+  });
+
+  return async () => {
+    await act(async () => {
+      listeners.forEach((listener) => {
+        listener('active');
+      });
+      await Promise.resolve();
+    });
+  };
+}
+
+const SLOW_PART = {
+  id: '5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a',
+  kind: 'slow' as const,
+  fromPage: 12,
+  toPage: 30,
+  createdAt: '2026-12-07T08:20:00.000Z',
+};
 
 describe('reading session', () => {
   it('shows the book, the time measured by the server, the page and the tree', async () => {
@@ -412,5 +455,78 @@ describe('reading session', () => {
     expect(screen.getByText('Čítaš')).toBeTruthy();
     expect(screen.queryByText('1:06:40')).toBeNull();
     expect(screen).toHavePathname(`/reading-session/${otherId}`);
+  });
+
+  it('shows the state of the latest re-read when an older one answers later', async () => {
+    const foreground = watchForeground();
+    const device = await openSession();
+    const older = new HeldResponse();
+    const newer = new HeldResponse();
+    device.api.on('GET', API_SESSION, older.respond, newer.respond);
+
+    await foreground();
+    await foreground();
+    await act(async () => {
+      await older.release(json(200, readingSession({ status: 'active', activeSeconds: 30 })));
+    });
+    await act(async () => {
+      await newer.release(json(200, readingSession({ status: 'ended', activeSeconds: 1200 })));
+    });
+
+    expect(await screen.findByText('Sedenie je za tebou')).toBeTruthy();
+    expect(screen.getByText('20 min')).toBeTruthy();
+  });
+
+  it('shows a marked part once when a re-read already brought it', async () => {
+    const foreground = watchForeground();
+    const device = await openSession({ checkpoints: [checkpoint(12)] });
+    const saved = new HeldResponse();
+    device.api.on('POST', `${API_SESSION}/marked-parts`, saved.respond);
+    device.api.on('GET', API_SESSION, () =>
+      json(200, readingSession({ checkpoints: [checkpoint(12)], markedParts: [SLOW_PART] })),
+    );
+
+    await press('Označiť časť');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Pomalá' }));
+    await typeInto('Po stranu', '30');
+    await press('Uložiť označenie');
+    await foreground();
+    expect(await screen.findByText('Pomalá: strany 12 až 30')).toBeTruthy();
+    await act(async () => {
+      await saved.release(json(201, SLOW_PART));
+    });
+
+    expect(screen.getAllByText('Pomalá: strany 12 až 30')).toHaveLength(1);
+  });
+
+  it('says growth is unknown when the tree before the session loaded only after ending', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    const treeBefore = new HeldResponse();
+    const grown = readingTree([COUNTED_SESSION, COUNTED_SESSION]);
+    serveSession(device.api, readingSession(), grown);
+    device.api.on('GET', TREE, treeBefore.respond, () => json(200, grown));
+    device.api.on('POST', `${API_SESSION}/end`, () =>
+      json(200, readingSession({ status: 'ended', activeSeconds: 1800 })),
+    );
+    await renderApp(SESSION_PATH);
+    expect(await screen.findByText(BOOK.title)).toBeTruthy();
+
+    await press('Ukončiť sedenie');
+    await press('Áno, ukončiť');
+    expect(await screen.findByText('Sedenie je za tebou')).toBeTruthy();
+    await act(async () => {
+      await treeBefore.release(json(200, grown));
+    });
+
+    expect(
+      await screen.findByText(
+        'Strom pred sedením sa nepodarilo načítať včas, preto nevieme ukázať, čo pribudlo.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(
+        'Strom tentoraz nerástol. Rastie zo sedení, ktoré trvajú aspoň 5 minút a majú zapísanú stranu.',
+      ),
+    ).toBeNull();
   });
 });
