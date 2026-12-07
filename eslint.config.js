@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import prettier from 'eslint-config-prettier';
 import boundaries from 'eslint-plugin-boundaries';
+import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -248,6 +249,10 @@ export default defineConfig(
       'no-restricted-imports': ['error', RELATIVE_IMPORTS_ONLY],
       'no-restricted-syntax': ['error', NO_ELSE, ...NON_DETERMINISTIC_SYNTAX],
     },
+  },
+  {
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    extends: [reactHooks.configs.flat.recommended],
   },
   {
     files: ['**/test/**/*.ts'],

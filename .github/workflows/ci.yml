@@ -33,6 +33,11 @@ jobs:
 
       - run: pnpm format:check
 
+      - name: Check that the API contracts are up to date
+        run: |
+          pnpm contracts:generate
+          git diff --exit-code -- packages/contracts
+
       - run: pnpm lint
 
       - run: pnpm typecheck

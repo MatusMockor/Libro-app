@@ -5,7 +5,7 @@ import type { Env } from './config/env.schema.js';
 import { setupOpenApi } from './http/openapi/setup-openapi.js';
 
 export function configureApp<T extends INestApplication>(app: T): T {
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  enableUriVersioning(app);
   app.enableShutdownHooks();
 
   const config = app.get<ConfigService<Env, true>>(ConfigService);
@@ -16,6 +16,10 @@ export function configureApp<T extends INestApplication>(app: T): T {
   }
 
   return app;
+}
+
+export function enableUriVersioning<T extends INestApplication>(app: T): T {
+  return app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 }
 
 function trustConfiguredProxies(app: INestApplication, config: ConfigService<Env, true>): void {

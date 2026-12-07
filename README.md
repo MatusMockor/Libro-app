@@ -7,7 +7,9 @@ Monorepo for "read more", a calm, book-only social app for readers, starting fro
 | Path                   | What                                                      |
 | ---------------------- | --------------------------------------------------------- |
 | `apps/api`             | Backend - NestJS modular monolith                         |
+| `apps/mobile`          | Mobile app - Expo / React Native, Expo Router             |
 | `packages/tree-engine` | Deterministic tree engine shared by the API and the app   |
+| `packages/contracts`   | OpenAPI document and generated API types for the app      |
 | `docker/postgres`      | Postgres image (PostGIS + pgvector) for dev, CI and tests |
 | `docker-compose.yml`   | Local dev environment (Postgres + api with hot reload)    |
 | `turbo.json`           | Task pipeline for `lint`, `typecheck`, `test`, `dev`      |

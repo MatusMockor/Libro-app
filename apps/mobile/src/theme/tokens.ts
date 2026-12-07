@@ -1,0 +1,57 @@
+import type { TextStyle } from 'react-native';
+
+export const colors = {
+  paper: '#F8F3EB',
+  line: '#E8DFD2',
+  lineStrong: '#D6CABA',
+  primary: '#9A3E22',
+  primaryPressed: '#7E3119',
+  onPrimary: '#F8F3EB',
+  text: '#2A1F1A',
+  textSecondary: '#5E514A',
+  textMuted: '#6C5F57',
+  saffron: '#D9A23B',
+  saffronDark: '#8A6410',
+  leaf: '#6F7F45',
+  leafLight: '#B3BE86',
+  leafDark: '#5F7A3A',
+} as const;
+
+export const spacing = {
+  none: 0,
+  xxs: 2,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+  xxl: 32,
+  xxxl: 48,
+} as const;
+
+export const radii = {
+  sm: 6,
+  md: 10,
+  lg: 16,
+  xl: 24,
+  full: 999,
+} as const;
+
+export const sizes = {
+  readTabButton: 64,
+} as const;
+
+export const typography = {
+  display: { fontSize: 32, lineHeight: 40, fontWeight: '700' },
+  title: { fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  heading: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
+  label: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+} as const satisfies Record<string, TextStyle>;
+
+export type ColorToken = keyof typeof colors;
+export type SpacingToken = keyof typeof spacing;
+export type RadiusToken = keyof typeof radii;
+export type SizeToken = keyof typeof sizes;
+export type TypographyToken = keyof typeof typography;

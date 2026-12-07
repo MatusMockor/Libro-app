@@ -25,10 +25,10 @@ const PROBLEM_CONTENT = {
 };
 
 export function setupOpenApi(app: INestApplication): void {
-  SwaggerModule.setup(OPENAPI_PATH, app, () => createDocument(app));
+  SwaggerModule.setup(OPENAPI_PATH, app, () => createOpenApiDocument(app));
 }
 
-function createDocument(app: INestApplication): OpenAPIObject {
+export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('read more API')
     .setVersion('1')

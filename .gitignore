@@ -13,3 +13,7 @@ apps/api/storage/
 .idea/
 .vscode/
 .claude/settings.local.json
+expo-env.d.ts
+.metro-health-check*
+apps/mobile/ios/
+apps/mobile/android/
