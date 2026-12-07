@@ -3,6 +3,7 @@ import { MEDIA_URL_TTL_SECONDS } from '../../src/modules/media/domain/media-limi
 
 const SIGNATURE_PARAMS = ['expires', 'signature'] as const;
 const URLS_EXPIRE_AT = 'urlsExpireAt';
+const SIGNED_EXPIRY = 'signed';
 const MILLISECONDS_PER_SECOND = 1000;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -44,9 +45,10 @@ export function withoutUrlSignatures(value: unknown): Json {
   }
   if (isRecord(value)) {
     return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => key !== URLS_EXPIRE_AT)
-        .map(([key, nested]) => [key, withoutUrlSignatures(nested)]),
+      Object.entries(value).map(([key, nested]) => [
+        key,
+        key === URLS_EXPIRE_AT ? SIGNED_EXPIRY : withoutUrlSignatures(nested),
+      ]),
     );
   }
 
