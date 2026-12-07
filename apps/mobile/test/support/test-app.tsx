@@ -2,6 +2,8 @@ import { extractExpoPathFromURL } from 'expo-router/build/fork/extractPathFromUR
 import { renderRouter } from 'expo-router/testing-library';
 import { SecureStoreTokenStore, type SessionTokens } from '../../src/api';
 import { ExpoGoogleIdTokenProvider } from '../../src/auth/google/expo-google-id-token-provider';
+import { ExpoLocalFiles } from '../../src/media/expo-local-files';
+import { ExpoPhotoPicker } from '../../src/media/expo-photo-picker';
 import { createAppServices, type AppServices } from '../../src/services/app-services';
 import { API_URL, FakeApi, json } from './fake-api';
 import {
@@ -34,6 +36,8 @@ export function sessionApp(secureStore = new InMemorySecureStore()): SessionApp 
     googleIdTokens: new ExpoGoogleIdTokenProvider(undefined),
     clock,
     fetch: api.fetch,
+    photoPicker: new ExpoPhotoPicker(),
+    localFiles: new ExpoLocalFiles(),
   });
 
   return { services, api, clock, secureStore, tokens };

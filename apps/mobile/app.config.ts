@@ -1,8 +1,9 @@
 import type { ExpoConfig } from 'expo/config';
 
-const PHOTOS_PERMISSION = 'read more otvorí tvoje fotky, len keď pridávaš fotku knihy k recenzii.';
 const DEVELOPMENT_API_URL = 'http://localhost:3000';
 const APP_SCHEME = 'readmore';
+const PHOTOS_PERMISSION =
+  'read more otvorí tvoje fotky, len keď si vyberáš profilovú fotku alebo pridávaš fotku knihy k recenzii.';
 const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
 const GOOGLE_REDIRECT_SCHEME_PREFIX = 'com.googleusercontent.apps.';
 

@@ -35,8 +35,4 @@ export interface ReviewDraft {
   readonly photoId: string | undefined;
 }
 
-export interface PickedPhoto {
-  readonly uri: string;
-}
-
 export const MARKED_PART_KINDS: readonly MarkedPartKind[] = ['good', 'slow', 'skipped'];

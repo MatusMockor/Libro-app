@@ -1,8 +1,9 @@
 import type { ApiClient } from '../api';
 import type { Clock } from '../auth/clock';
+import type { MediaUploads } from '../media/media-uploads';
+import type { PhotoPickOptions, PhotoPicker } from '../media/photo-picker';
 import { HttpBookFinder, type BookFinder } from './book-finder';
 import { HttpLibrary, type Library } from './library';
-import { HttpPhotoUploads, type PhotoLibrary, type PhotoUploads } from './photos';
 import { HttpReadingCompletion, type ReadingCompletion } from './reading-completion';
 import { HttpReadingSessions, type ReadingSessions } from './reading-sessions';
 import { HttpReadingTrees, type ReadingTrees } from './reading-trees';
@@ -13,24 +14,22 @@ export interface ReadingServices {
   readonly sessions: ReadingSessions;
   readonly trees: ReadingTrees;
   readonly completion: ReadingCompletion;
-  readonly photoLibrary: PhotoLibrary;
-  readonly photoUploads: PhotoUploads;
+  readonly photoPicker: PhotoPicker;
+  readonly photoUploads: MediaUploads;
   readonly clock: Clock;
 }
 
 export interface ReadingServicesDependencies {
   readonly api: ApiClient;
-  readonly photoLibrary: PhotoLibrary;
+  readonly photoPicker: PhotoPicker;
+  readonly photoUploads: MediaUploads;
   readonly clock: Clock;
 }
 
-export const UNAVAILABLE_PHOTO_LIBRARY: PhotoLibrary = {
-  pick: () => Promise.resolve({ kind: 'failed' }),
-  fileOf: () => new Blob([]),
-};
+export const BOOK_PHOTO: PhotoPickOptions = { squareCrop: false, reencodeAsJpeg: false };
 
 export function createReadingServices(dependencies: ReadingServicesDependencies): ReadingServices {
-  const { api, photoLibrary, clock } = dependencies;
+  const { api, photoPicker, photoUploads, clock } = dependencies;
 
   return {
     books: new HttpBookFinder(api),
@@ -38,8 +37,8 @@ export function createReadingServices(dependencies: ReadingServicesDependencies)
     sessions: new HttpReadingSessions(api),
     trees: new HttpReadingTrees(api),
     completion: new HttpReadingCompletion(api),
-    photoLibrary,
-    photoUploads: new HttpPhotoUploads(api, photoLibrary),
+    photoPicker,
+    photoUploads,
     clock,
   };
 }

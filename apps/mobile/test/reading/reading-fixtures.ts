@@ -86,3 +86,15 @@ export function serveSession(
   api.on('GET', `/v1/books/${session.workId}`, () => bookResponse(book));
   api.on('GET', `/v1/readings/${session.readingId}/tree`, () => json(200, tree));
 }
+
+export const PICKED_PHOTO = {
+  uri: 'file:///cache/ImagePicker/3f2a9c51.jpeg',
+  fileName: 'IMG_0042.HEIC',
+  mimeType: 'image/jpeg',
+  width: 1200,
+  height: 1600,
+};
+
+export const PICKED_PHOTO_FILE_NAME = '3f2a9c51.jpeg';
+
+export const PICKED_PHOTO_BYTES = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);

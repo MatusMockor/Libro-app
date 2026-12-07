@@ -1,12 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { router } from 'expo-router';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
-import {
-  fakeImagePicker,
-  PICKED_PHOTO,
-  PICKED_PHOTO_BYTES,
-  PICKED_PHOTO_FILE_NAME,
-} from '../support/fake-image-picker';
+import { fakePhotoLibrary } from '../support/fake-photo-library';
 import {
   bodyOf,
   formFieldOf,
@@ -22,6 +17,9 @@ import {
   BOOK,
   COUNTED_SESSION,
   MEDIA_ID,
+  PICKED_PHOTO,
+  PICKED_PHOTO_BYTES,
+  PICKED_PHOTO_FILE_NAME,
   READING_ID,
   readingSession,
   readingTree,
@@ -67,6 +65,7 @@ async function finishedReading(): Promise<Device> {
   const device = await prepareDevice({ signedIn: true });
   device.api.on('GET', TREE, () => json(200, readingTree([COUNTED_SESSION], true)));
   device.api.on('GET', REVIEW, () => problem(404, 'review_not_found'));
+  fakePhotoLibrary.offer(PICKED_PHOTO, PICKED_PHOTO_BYTES);
 
   return device;
 }
@@ -148,6 +147,10 @@ describe('review', () => {
     expect((file as File).name).toBe(PICKED_PHOTO_FILE_NAME);
     expect((file as File).type).toBe(PICKED_PHOTO.mimeType);
     expect(new Uint8Array(await (file as File).arrayBuffer())).toEqual(PICKED_PHOTO_BYTES);
+    expect(fakePhotoLibrary.launches).toEqual([
+      { mediaTypes: ['images'], quality: 0.85, preferredAssetRepresentationMode: 'compatible' },
+    ]);
+    expect(fakePhotoLibrary.manipulations).toHaveLength(0);
     expect(await bodyOf(device.api.requestsTo('PUT', REVIEW)[0])).toEqual({
       rating: 4,
       text: 'Krásna a smutná.',
@@ -198,7 +201,7 @@ describe('review', () => {
 
   it('tells when the photo library could not be opened', async () => {
     await finishedReading();
-    fakeImagePicker.answer = 'fail';
+    fakePhotoLibrary.failNext = true;
     await renderApp(`/reading-finished/${READING_ID}`);
 
     await press('Pridať fotku knihy');
@@ -267,7 +270,7 @@ describe('review', () => {
     await press('Teraz nie');
     await press('Vybrať inú fotku');
     expect(screen).toHavePathname(`/reading-finished/${READING_ID}`);
-    expect(fakeImagePicker.launches).toHaveLength(1);
+    expect(fakePhotoLibrary.launches).toHaveLength(1);
     await act(async () => {
       await upload.release(json(201, MEDIA));
     });

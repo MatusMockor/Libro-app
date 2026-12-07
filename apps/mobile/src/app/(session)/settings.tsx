@@ -24,6 +24,12 @@ export default function SettingsScreen() {
         }
       />
       <OutlineButton
+        label={t('profile.privacy')}
+        onPress={() => {
+          router.push('/profile-privacy');
+        }}
+      />
+      <OutlineButton
         label={t('settings.deleteAccount')}
         onPress={() => {
           router.push('/delete-account');

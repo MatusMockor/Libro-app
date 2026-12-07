@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Outcome } from '../auth/outcome';
 import type { MessageKey } from '../i18n';
+import type { PickedPhoto } from '../media/photo-picker';
 import type { StillHere } from '../navigation/use-focus-visit';
 import { useAppServices } from '../services/app-services-context';
 import { useSubmission } from '../services/use-submission';
 import { reviewTextProblem } from './reading-rules';
-import type { PickedPhoto, SavedReview } from './reading-types';
+import { BOOK_PHOTO } from './reading-services';
+import type { SavedReview } from './reading-types';
 import { useFeedback } from './use-feedback';
 
 export type DraftPhoto =
@@ -33,7 +35,7 @@ type PhotoId = { readonly ok: true; readonly id: string | undefined } | { readon
 const NO_PHOTO: DraftPhoto = { kind: 'none' };
 
 export function useReview(readingId: string, saved: SavedReview | undefined): ReviewFormState {
-  const { photoLibrary, photoUploads, completion } = useAppServices().reading;
+  const { photoPicker, photoUploads, completion } = useAppServices().reading;
   const feedback = useFeedback();
   const operation = useSubmission();
   const [rating, setRating] = useState(saved?.rating ?? 0);
@@ -89,8 +91,8 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
     () =>
       operation.run(async () => {
         feedback.clear();
-        const pick = await photoLibrary.pick();
-        if (pick.kind === 'failed') {
+        const pick = await photoPicker.pick(BOOK_PHOTO);
+        if (pick.kind === 'failed' || pick.kind === 'unreadable') {
           feedback.show('reading.errors.photoFailed');
 
           return;
@@ -101,7 +103,7 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
           setPhoto({ kind: 'picked', photo: pick.photo, mediaId: undefined });
         }
       }),
-    [operation, feedback, photoLibrary, discard, photo],
+    [operation, feedback, photoPicker, discard, photo],
   );
 
   const removePhoto = useCallback(() => {
@@ -128,11 +130,11 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
         return { ok: false };
       }
 
-      unattached.current.add(outcome.value);
-      const uploaded: DraftPhoto = { ...draft, mediaId: outcome.value };
+      unattached.current.add(outcome.value.id);
+      const uploaded: DraftPhoto = { ...draft, mediaId: outcome.value.id };
       setPhoto((current) => (current === draft ? uploaded : current));
 
-      return { ok: true, id: outcome.value };
+      return { ok: true, id: outcome.value.id };
     },
     [photoUploads, feedback],
   );
