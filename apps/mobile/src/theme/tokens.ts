@@ -54,6 +54,7 @@ export const sizes = {
   profilePhotoThumb: 120,
   profileMultilineHeight: 96,
   profileAvatarRing: 3,
+  treeThumb: 140,
   treePreview: 220,
   treeLarge: 300,
   starButton: 44,

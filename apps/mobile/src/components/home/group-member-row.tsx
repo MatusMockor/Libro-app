@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { joinFacts, readerName, translateWith } from '../../home/format';
+import { joinFacts, readerName, fill } from '../../data/format';
 import type { ReadingGroupMember } from '../../home/live-reading';
 import { t } from '../../i18n';
 import { colors, sizes, spacing, typography } from '../../theme/tokens';
@@ -29,9 +29,7 @@ export function GroupMemberRow({
     host ? t('home.groupHost') : undefined,
     member.status === 'paused' ? t('home.paused') : undefined,
     member.place,
-    member.progressPage === null
-      ? undefined
-      : translateWith('home.onPage', { page: member.progressPage }),
+    member.progressPage === null ? undefined : fill('home.onPage', { page: member.progressPage }),
   ]);
   const encourageable =
     canEncourage &&
@@ -47,7 +45,7 @@ export function GroupMemberRow({
       {encourageable ? (
         <SmallButton
           label={t('feed.addInsight')}
-          accessibilityLabel={translateWith('feed.addInsightFor', {
+          accessibilityLabel={fill('feed.addInsightFor', {
             name: readerName(member.reader),
           })}
           onPress={() => {

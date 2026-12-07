@@ -18,26 +18,27 @@ export interface PagedList<T> {
   readonly loadMore: () => Promise<void>;
   readonly reload: () => Promise<void>;
   readonly refresh: () => Promise<void>;
+  readonly retry: () => void;
 }
 
-interface ListState<T> {
-  readonly loader: PageLoader<T>;
+interface ListState<T, C> {
+  readonly loader: PageLoader<T, C>;
   readonly status: 'loading' | 'loaded' | 'failed';
   readonly items: readonly T[];
-  readonly next: PageCursor | undefined;
+  readonly next: C | undefined;
   readonly pages: number;
   readonly problem: ApiProblem | undefined;
   readonly failure: PagedListFailure | undefined;
   readonly loadingMore: boolean;
 }
 
-interface Loaded<T> {
+interface Loaded<T, C> {
   readonly items: readonly T[];
-  readonly next: PageCursor | undefined;
+  readonly next: C | undefined;
   readonly pages: number;
 }
 
-function initialOf<T>(loader: PageLoader<T>): ListState<T> {
+function initialOf<T, C>(loader: PageLoader<T, C>): ListState<T, C> {
   return {
     loader,
     status: 'loading',
@@ -50,15 +51,18 @@ function initialOf<T>(loader: PageLoader<T>): ListState<T> {
   };
 }
 
-export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string): PagedList<T> {
-  const [stored, setState] = useState<ListState<T>>(() => initialOf(loader));
+export function usePagedList<T, C = PageCursor>(
+  loader: PageLoader<T, C>,
+  idOf: (item: T) => string,
+): PagedList<T> {
+  const [stored, setState] = useState<ListState<T, C>>(() => initialOf(loader));
   const state = stored.loader === loader ? stored : initialOf(loader);
   const latest = useRef(0);
-  const loadedPages = useRef<{ readonly loader: PageLoader<T>; pages: number }>({
+  const loadedPages = useRef<{ readonly loader: PageLoader<T, C>; pages: number }>({
     loader,
     pages: 0,
   });
-  const nextCursor = useRef<PageCursor | undefined>(undefined);
+  const nextCursor = useRef<C | undefined>(undefined);
   const loadingMore = useRef(false);
   const idOfItem = useRef(idOf);
 
@@ -163,6 +167,12 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
     return load(loaded.loader === loader ? Math.max(1, loaded.pages) : 1);
   }, [load, loader]);
 
+  const retry = useCallback(() => {
+    loadedPages.current = { loader, pages: 0 };
+    setState(initialOf(loader));
+    void load(1);
+  }, [load, loader]);
+
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
@@ -192,14 +202,15 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
     loadMore,
     reload,
     refresh,
+    retry,
   };
 }
 
-async function loadRange<T>(
-  loader: PageLoader<T>,
+async function loadRange<T, C>(
+  loader: PageLoader<T, C>,
   pages: number,
   idOf: (item: T) => string,
-): Promise<Outcome<Loaded<T>>> {
+): Promise<Outcome<Loaded<T, C>>> {
   const first = await loader(undefined);
   if (!first.ok) {
     return first;
@@ -208,12 +219,12 @@ async function loadRange<T>(
   return following(loader, pages, idOf, pageOf(first.value));
 }
 
-async function following<T>(
-  loader: PageLoader<T>,
+async function following<T, C>(
+  loader: PageLoader<T, C>,
   pages: number,
   idOf: (item: T) => string,
-  loaded: Loaded<T>,
-): Promise<Outcome<Loaded<T>>> {
+  loaded: Loaded<T, C>,
+): Promise<Outcome<Loaded<T, C>>> {
   if (loaded.pages >= pages || loaded.next === undefined) {
     return succeeded(loaded);
   }
@@ -230,7 +241,7 @@ async function following<T>(
   });
 }
 
-function pageOf<T>(page: Page<T>): Loaded<T> {
+function pageOf<T, C>(page: Page<T, C>): Loaded<T, C> {
   return { items: page.items, next: page.next, pages: 1 };
 }
 
@@ -244,7 +255,7 @@ function appendNew<T>(
   return [...items, ...added.filter((item) => !seen.has(idOf(item)))];
 }
 
-function failedRefresh<T>(current: ListState<T>, problem: ApiProblem): ListState<T> {
+function failedRefresh<T, C>(current: ListState<T, C>, problem: ApiProblem): ListState<T, C> {
   if (current.status === 'loaded' && !isNotFound(problem)) {
     return { ...current, problem, failure: 'refresh', loadingMore: false };
   }

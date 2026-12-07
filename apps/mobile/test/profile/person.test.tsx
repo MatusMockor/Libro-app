@@ -193,7 +193,7 @@ describe('another reader’s profile', () => {
     const device = await viewingJana();
     device.api.on('GET', `/v1/profiles/${JANA_ID}/forest`, () => json(200, page([readingTree()])));
     device.api.on('GET', `/v1/profiles/${JANA_ID}/readings/${READING_ID}/tree`, () =>
-      json(200, readingTree()),
+      json(200, readingTree({ tree: { ...readingTree().tree, stage: 'mature' } })),
     );
     await renderApp(`/people/${JANA_ID}`);
 
@@ -204,6 +204,9 @@ describe('another reader’s profile', () => {
     );
 
     expect(await screen.findByText('2 h 30 min')).toBeTruthy();
+    expect(
+      screen.getByRole('image', { name: 'Malý princ, Košatý strom · Dočítané 20. 11. 2026' }),
+    ).toBeTruthy();
     expect(screen).toHavePathname(`/people/${JANA_ID}/trees/${READING_ID}`);
   });
 

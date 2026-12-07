@@ -6,11 +6,10 @@ import { DetailFrame } from '../../../components/home/detail-frame';
 import { GroupMemberRow } from '../../../components/home/group-member-row';
 import { SmallButton } from '../../../components/home/small-button';
 import { InlineProblem, RemoteView } from '../../../components/home/state-views';
-import { bookAuthors, bookTitle } from '../../../home/format';
+import { bookAuthors, bookTitle } from '../../../data/format';
 import { loadGroupView, type GroupView } from '../../../home/group-view';
 import { useFocusVisit } from '../../../navigation/use-focus-visit';
-import { useRefreshOnReturn } from '../../../home/use-refresh-on-return';
-import { useRemote } from '../../../home/use-remote';
+import { useRemote } from '../../../data/use-remote';
 import { t } from '../../../i18n';
 import { useAppServices } from '../../../services/app-services-context';
 import { useSubmission } from '../../../services/use-submission';
@@ -21,7 +20,6 @@ export default function ReadingGroupScreen() {
   const { home } = useAppServices();
   const load = useCallback(() => loadGroupView(home.liveReading, sessionId), [home, sessionId]);
   const remote = useRemote(load);
-  useRefreshOnReturn(remote.reload);
 
   return (
     <DetailFrame title={t('home.groupTitle')}>

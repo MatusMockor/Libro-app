@@ -1,7 +1,8 @@
 import type { components } from '@libro/contracts';
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { cursorPage, mapOutcome, type Page } from '../home/page';
+import { mapOutcome } from '../data/map-outcome';
+import { cursorPage, type Page } from '../data/paging';
 
 export type Activity = components['schemas']['Activity'];
 export type Post = components['schemas']['Post'];

@@ -1,6 +1,6 @@
 import type { ApiClient } from '../api';
 import { settle, succeeded, type Outcome } from '../auth/outcome';
-import { nextOf, offsetOf, type Page, type PageCursor } from './paging';
+import { nextOf, offsetOf, type Page, type PageCursor } from '../data/paging';
 import type { Forests, TreeOwner } from './profile-services';
 import type { ReadingTree, TreeBook, TreeEntry } from './profile-types';
 

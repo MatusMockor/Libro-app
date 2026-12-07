@@ -1,6 +1,6 @@
 import type { components } from '@libro/contracts';
 import type { Outcome } from '../auth/outcome';
-import type { Page, PageCursor } from '../profile/paging';
+import type { Page, PageCursor } from '../data/paging';
 
 export type LibraryItem = components['schemas']['LibraryItem'];
 

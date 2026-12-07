@@ -7,8 +7,8 @@ import { LoadMore } from '../../../../components/home/load-more';
 import { ReaderLabel } from '../../../../components/home/reader-label';
 import { EmptyState, LoadingState, ProblemState } from '../../../../components/home/state-views';
 import type { AttendanceStatus, ClubEventAttendee } from '../../../../club-events/club-events';
-import { formatDate } from '../../../../home/format';
-import { usePagedList, type PagedList } from '../../../../home/use-paged-list';
+import { formatDate } from '../../../../data/format';
+import { usePagedList, type PagedList } from '../../../../data/use-paged-list';
 import { usePullToRefresh } from '../../../../home/use-pull-to-refresh';
 import { t } from '../../../../i18n';
 import { useAppServices } from '../../../../services/app-services-context';
@@ -75,7 +75,7 @@ function AttendeesState({ list }: { readonly list: PagedList<ClubEventAttendee> 
     return <LoadingState />;
   }
 
-  if (list.status === 'failed' && list.problem !== undefined) {
+  if (list.problem !== undefined && list.items.length === 0) {
     return <ProblemState problem={list.problem} onRetry={list.retry} />;
   }
 

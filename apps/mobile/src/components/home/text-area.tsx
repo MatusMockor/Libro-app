@@ -1,5 +1,5 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { textLength, translateWith } from '../../home/format';
+import { textLength, fill } from '../../data/format';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 
 interface TextAreaProps {
@@ -35,7 +35,7 @@ export function TextArea({
         value={value}
       />
       <Text style={[styles.counter, length > maxLength && styles.over]}>
-        {translateWith('home.characterCount', { count: length, max: maxLength })}
+        {fill('home.characterCount', { count: length, max: maxLength })}
       </Text>
     </View>
   );

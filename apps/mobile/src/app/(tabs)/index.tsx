@@ -19,11 +19,10 @@ import { EmptyState, LoadingState, ProblemState } from '../../components/home/st
 import type { Activity, ActivityFilter, ReactionOption } from '../../feed/activity-feed';
 import { useRefreshGroup, useRefreshMember } from '../../home/refresh-group';
 import { useCongratulations } from '../../home/use-congratulations';
-import { usePagedList, type PagedList } from '../../home/use-paged-list';
+import { usePagedList, type PagedList } from '../../data/use-paged-list';
 import { usePostResponses } from '../../home/use-post-responses';
 import { usePullToRefresh } from '../../home/use-pull-to-refresh';
-import { useRefreshOnReturn } from '../../home/use-refresh-on-return';
-import { useRemote, type Remote } from '../../home/use-remote';
+import { useRemote, type Remote } from '../../data/use-remote';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
 import { colors, spacing, typography } from '../../theme/tokens';
@@ -51,7 +50,6 @@ export default function HomeScreen() {
   useRefreshMember(refreshGroup, reloadFeed);
   useRefreshMember(refreshGroup, reader.reload);
   useRefreshMember(refreshGroup, reactions.reload);
-  useRefreshOnReturn(refreshGroup.refreshAll);
   const pull = usePullToRefresh(refreshGroup.refreshAll);
   const reactionOptions =
     reactions.state.status === 'loaded' ? reactions.state.value : NO_REACTIONS;
@@ -125,7 +123,11 @@ export default function HomeScreen() {
   );
 }
 
-function LookupProblem({ lookups }: { readonly lookups: readonly Remote<unknown>[] }) {
+function LookupProblem({
+  lookups,
+}: {
+  readonly lookups: readonly Pick<Remote<unknown>, 'state' | 'retry'>[];
+}) {
   const failed = lookups.filter((lookup) => lookup.state.status === 'failed');
   if (failed.length === 0) {
     return null;
@@ -153,7 +155,7 @@ function FeedState({ feed }: { readonly feed: PagedList<Activity> }) {
     return <LoadingState />;
   }
 
-  if (feed.status === 'failed' && feed.problem !== undefined) {
+  if (feed.problem !== undefined && feed.items.length === 0) {
     return <ProblemState problem={feed.problem} onRetry={feed.retry} />;
   }
 

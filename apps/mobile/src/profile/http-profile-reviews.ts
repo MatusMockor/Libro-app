@@ -1,7 +1,7 @@
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome } from './map-outcome';
-import { nextOf, textCursorOf, type Page, type PageCursor } from './paging';
+import { mapOutcome } from '../data/map-outcome';
+import { nextOf, textCursorOf, type Page, type PageCursor } from '../data/paging';
 import type { ProfileReviews } from './profile-services';
 import type { Review } from './profile-types';
 

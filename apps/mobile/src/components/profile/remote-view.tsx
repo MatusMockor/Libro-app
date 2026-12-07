@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { t } from '../../i18n';
-import { isNotFound } from '../../profile/not-found';
-import type { Remote } from '../../profile/use-remote';
+import { isNotFound } from '../../data/not-found';
+import type { Remote } from '../../data/use-remote';
 import { LoadingScreen } from '../loading-screen';
 import { StateMessage } from './state-message';
 

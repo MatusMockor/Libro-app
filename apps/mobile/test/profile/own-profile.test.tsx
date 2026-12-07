@@ -161,6 +161,42 @@ describe('own profile', () => {
     expect(screen).toHavePathname(`/forest/${READING_ID}`);
   });
 
+  it('draws the trees of my forest and a tree in detail', async () => {
+    const device = await signedInReader();
+    device.api.on('GET', '/v1/me/forest', () => json(200, page([readingTree()])));
+    device.api.on('GET', `/v1/readings/${READING_ID}/tree`, () =>
+      json(200, readingTree({ tree: { ...readingTree().tree, stage: 'mature' } })),
+    );
+    await renderApp('/profile');
+
+    expect(
+      await screen.findByRole('image', { name: 'Malý princ, Mladý strom · Dočítané 20. 11. 2026' }),
+    ).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Malý princ, Mladý strom · Dočítané 20. 11. 2026' }),
+    );
+
+    expect(
+      await screen.findByRole('image', {
+        name: 'Malý princ, Košatý strom · Dočítané 20. 11. 2026',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Košatý strom · Dočítané 20. 11. 2026')).toBeTruthy();
+  });
+
+  it('asks for a newer app for a tree of an unknown engine version', async () => {
+    const device = await signedInReader();
+    device.api.on('GET', `/v1/readings/${READING_ID}/tree`, () =>
+      json(200, { ...readingTree(), tree: { ...readingTree().tree, treeEngineVersion: 2 } }),
+    );
+    await renderApp(`/forest/${READING_ID}`);
+
+    expect(await screen.findByText('Tento strom zobrazí novšia verzia aplikácie.')).toBeTruthy();
+    expect(screen.getByText('Mladý strom · Dočítané 20. 11. 2026')).toBeTruthy();
+    expect(screen.getByText('2 h 30 min')).toBeTruthy();
+  });
+
   it('loads more trees on request', async () => {
     const device = await signedInReader();
     device.api.on(

@@ -1,7 +1,7 @@
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome } from './map-outcome';
-import { offsetOf, type Page, type PageCursor } from './paging';
+import { mapOutcome } from '../data/map-outcome';
+import { offsetOf, type Page, type PageCursor } from '../data/paging';
 import type { FollowList, Profiles } from './profile-services';
 import type { OwnProfile, Profile, ProfileChanges, ProfileSummary } from './profile-types';
 import { PROFILE_PAGE_SIZE, summaryPageOf } from './summary-pages';

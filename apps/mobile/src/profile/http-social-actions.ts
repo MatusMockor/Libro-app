@@ -1,7 +1,7 @@
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome } from './map-outcome';
-import { offsetOf, type Page, type PageCursor } from './paging';
+import { mapOutcome } from '../data/map-outcome';
+import { offsetOf, type Page, type PageCursor } from '../data/paging';
 import type { SocialActions } from './profile-services';
 import { normaliseText } from './profile-rules';
 import type { ProfileSummary, ReportReason } from './profile-types';

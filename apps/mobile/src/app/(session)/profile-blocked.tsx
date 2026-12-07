@@ -6,12 +6,12 @@ import { ProfileRow } from '../../components/profile/profile-row';
 import { ProfileScreenFrame } from '../../components/profile/profile-screen-frame';
 import { SmallButton } from '../../components/profile/small-button';
 import { t } from '../../i18n';
-import type { PageCursor } from '../../profile/paging';
+import type { PageCursor } from '../../data/paging';
 import { BLOCKED_PARAM } from '../../profile/person';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import type { ProfileSummary } from '../../profile/profile-types';
-import { fill } from '../../profile/text-format';
-import { usePagedList } from '../../profile/use-paged-list';
+import { fill } from '../../data/format';
+import { usePagedList } from '../../data/use-paged-list';
 import { usePendingItems } from '../../profile/use-pending-items';
 import { useAppServices } from '../../services/app-services-context';
 

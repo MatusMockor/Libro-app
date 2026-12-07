@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { DetailFrame } from '../../../../components/home/detail-frame';
 import { EventDetails } from '../../../../components/home/event-details';
 import { RemoteView } from '../../../../components/home/state-views';
-import { useRemote } from '../../../../home/use-remote';
+import { useRemote } from '../../../../data/use-remote';
 import { t } from '../../../../i18n';
 import { useAppServices } from '../../../../services/app-services-context';
 

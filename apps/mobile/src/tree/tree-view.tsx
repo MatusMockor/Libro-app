@@ -27,9 +27,10 @@ export interface TreeViewProps {
   readonly tree: RenderableTree;
   readonly height: number;
   readonly grownFrom?: RenderableTree | undefined;
+  readonly accessibilityLabel?: string | undefined;
 }
 
-export function TreeView({ tree, height, grownFrom }: TreeViewProps) {
+export function TreeView({ tree, height, grownFrom, accessibilityLabel }: TreeViewProps) {
   const layout = useMemo(() => layoutTree(tree), [tree]);
   const fresh = useMemo(() => freshIdsOf(tree, grownFrom), [tree, grownFrom]);
   const opacity = useGrowIn(tree, fresh.size > 0);
@@ -48,7 +49,7 @@ export function TreeView({ tree, height, grownFrom }: TreeViewProps) {
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={describe(tree)}
+      accessibilityLabel={accessibilityLabel ?? describe(tree)}
       style={{ height }}
     >
       <Svg

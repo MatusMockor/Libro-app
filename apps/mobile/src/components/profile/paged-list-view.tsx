@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { t } from '../../i18n';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
-import type { PagedList } from '../../profile/use-paged-list';
+import type { PagedList } from '../../data/use-paged-list';
 import { colors, spacing } from '../../theme/tokens';
 import { FormMessage } from '../form-message';
 import { OutlineButton } from '../outline-button';

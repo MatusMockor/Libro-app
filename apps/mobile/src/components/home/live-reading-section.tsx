@@ -5,8 +5,8 @@ import type { ApiProblem } from '../../api';
 import type { LiveSession } from '../../home/live-reading';
 import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
 import { useFocusVisit } from '../../navigation/use-focus-visit';
-import { usePagedList } from '../../home/use-paged-list';
-import { useRemote } from '../../home/use-remote';
+import { usePagedList } from '../../data/use-paged-list';
+import { useRemote } from '../../data/use-remote';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
 import { useSubmission } from '../../services/use-submission';
@@ -68,10 +68,13 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
   return (
     <Section title={t('home.liveTitle')}>
       {list.status === 'loading' ? <LoadingState /> : null}
-      {list.status === 'failed' && list.problem !== undefined ? (
+      {list.problem !== undefined && list.items.length === 0 ? (
         <ProblemState problem={list.problem} onRetry={list.retry} />
       ) : null}
-      {list.status === 'ready' && list.items.length === 0 && !list.hasMore ? (
+      {list.status === 'loaded' &&
+      list.problem === undefined &&
+      list.items.length === 0 &&
+      !list.hasMore ? (
         <EmptyState message={t('home.liveEmpty')} />
       ) : null}
       <View style={styles.list}>

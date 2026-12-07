@@ -13,6 +13,7 @@ export type RemoteState<T> =
 export interface Remote<T> {
   readonly state: RemoteState<T>;
   readonly reload: () => Promise<void>;
+  readonly retry: () => void;
   readonly replace: (value: T) => void;
   readonly update: (change: (value: T) => T) => void;
 }
@@ -44,6 +45,11 @@ export function useRemote<T>(load: Loader<T>): Remote<T> {
       state: nextState(current.load === load ? current.state : LOADING, outcome),
     }));
   }, [load]);
+
+  const retry = useCallback(() => {
+    setOwned({ load, state: LOADING });
+    void reload();
+  }, [load, reload]);
 
   const replace = useCallback(
     (value: T) => {
@@ -85,7 +91,7 @@ export function useRemote<T>(load: Loader<T>): Remote<T> {
     }
   });
 
-  return { state, reload, replace, update };
+  return { state, reload, retry, replace, update };
 }
 
 function nextState<T>(current: RemoteState<T>, outcome: Outcome<T>): RemoteState<T> {

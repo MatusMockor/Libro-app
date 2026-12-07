@@ -106,6 +106,34 @@ describe('home', () => {
     expect(await screen.findByText('Jana Nováková')).toBeTruthy();
   });
 
+  it('draws my growing tree from the engine output', async () => {
+    const device = await homeDevice();
+    device.api
+      .on('GET', '/v1/me/growing-trees', () =>
+        json(200, { items: [growingTree()], nextOffset: null }),
+      )
+      .on('GET', `/v1/books/${KRAKATIT.id}`, () => json(200, { ...KRAKATIT, editions: [] }));
+
+    await renderApp();
+
+    expect(await screen.findByRole('image', { name: 'Strom: Sadenica, Krakatit' })).toBeTruthy();
+    expect(screen.getByText('Započítané čítania: 3')).toBeTruthy();
+  });
+
+  it('asks for a newer app for a growing tree of an unknown engine version', async () => {
+    const device = await homeDevice();
+    const future = { ...growingTree(), tree: { ...growingTree().tree, treeEngineVersion: 2 } };
+    device.api
+      .on('GET', '/v1/me/growing-trees', () => json(200, { items: [future], nextOffset: null }))
+      .on('GET', `/v1/books/${KRAKATIT.id}`, () => json(200, { ...KRAKATIT, editions: [] }));
+
+    await renderApp();
+
+    expect(await screen.findByText('Tento strom zobrazí novšia verzia aplikácie.')).toBeTruthy();
+    expect(screen.getByText('Krakatit')).toBeTruthy();
+    expect(screen.queryByRole('image', { name: 'Strom: Sadenica, Krakatit' })).toBeNull();
+  });
+
   it('keeps a growing tree retryable when its book cannot be loaded', async () => {
     const device = await homeDevice();
     device.api

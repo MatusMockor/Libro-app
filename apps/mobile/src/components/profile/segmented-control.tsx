@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { fill } from '../../profile/text-format';
+import { fill } from '../../data/format';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 
 export interface Segment<K extends string> {

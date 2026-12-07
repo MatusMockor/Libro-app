@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../api';
 import { homeMessageOf } from '../../home/home-problem-messages';
-import type { Remote } from '../../home/use-remote';
+import type { Remote } from '../../data/use-remote';
 import { t } from '../../i18n';
 import { colors, spacing, typography } from '../../theme/tokens';
 import { SmallButton } from './small-button';

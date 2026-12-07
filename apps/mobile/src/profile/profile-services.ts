@@ -1,6 +1,6 @@
 import type { Unsubscribe } from '../auth/observable-value';
 import type { Outcome } from '../auth/outcome';
-import type { Page, PageCursor } from './paging';
+import type { Page, PageCursor } from '../data/paging';
 import type {
   AvatarPreset,
   BookSummary,

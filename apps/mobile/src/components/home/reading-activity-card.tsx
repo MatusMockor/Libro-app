@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Activity, ActivityReading } from '../../feed/activity-feed';
-import { bookAuthors, bookTitle, formatDate, translateWith } from '../../home/format';
+import { bookAuthors, bookTitle, formatDate, fill } from '../../data/format';
 import type { CongratulationControl } from '../../home/use-congratulations';
 import { t } from '../../i18n';
 import { colors, spacing, typography } from '../../theme/tokens';
@@ -99,7 +99,7 @@ function ReviewSummary({ review, onPhotoFailed }: ReviewSummaryProps) {
 
   return (
     <View style={styles.review}>
-      <Text accessibilityLabel={translateWith('feed.rating', { rating })} style={styles.stars}>
+      <Text accessibilityLabel={fill('feed.rating', { rating })} style={styles.stars}>
         {'★'.repeat(rating) + '☆'.repeat(MAX_STARS - rating)}
       </Text>
       {review.text === null ? null : <Text style={styles.reviewText}>{review.text}</Text>}

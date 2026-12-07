@@ -1,7 +1,7 @@
 import type { ApiProblem } from '../api';
 import type { Outcome } from '../auth/outcome';
 import type { LiveReading, ReadingGroup } from './live-reading';
-import { mapOutcome } from './page';
+import { mapOutcome } from '../data/map-outcome';
 
 export type GroupRole = 'host' | 'participant' | 'outsider' | 'unknown';
 
