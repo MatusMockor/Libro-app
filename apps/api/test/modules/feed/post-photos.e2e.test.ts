@@ -7,6 +7,7 @@ import type { PostResponse } from '../../../src/modules/feed/http/post.response.
 import type { MediaFileFactoryMeta } from '../../../src/modules/media/factories/media-file.factory.js';
 import type { MediaResponse } from '../../../src/modules/media/http/media.response.js';
 import { MediaFileEntity } from '../../../src/modules/media/persistence/media-file.entity.js';
+import { expectFreshUrlSignatures, withoutUrlSignatures } from '../../support/signed-urls.js';
 import { expectedPhoto, fetchFile, pathOf, uploadPhoto } from '../media/media.fixture.js';
 import {
   arrangePosts,
@@ -81,11 +82,14 @@ describe('photos in posts', () => {
     const order = [third, first, second].map((photo) => photo?.id ?? '');
 
     const post = await reader.post({ text: 'Tri fotky', photoIds: order });
+    const signedNotBefore = Date.now();
+    const found = await reader.find(post.id);
 
     expect(post.photos).toStrictEqual(
       [third, first, second].map((photo) => photo && expectedPhoto(photo)),
     );
-    expect(await reader.find(post.id)).toStrictEqual(post);
+    expect(withoutUrlSignatures(found)).toStrictEqual(withoutUrlSignatures(post));
+    expectFreshUrlSignatures(found, signedNotBefore);
     expect(await storedPhotos(dataSource, post.id)).toEqual(
       order.map((mediaId, index) => ({ position: index + 1, mediaId })),
     );

@@ -5,6 +5,7 @@ import type { MediaFileFactoryMeta } from '../../../src/modules/media/factories/
 import type { MediaResponse } from '../../../src/modules/media/http/media.response.js';
 import { MediaFileEntity } from '../../../src/modules/media/persistence/media-file.entity.js';
 import type { ReviewResponse } from '../../../src/modules/reviews/http/review.response.js';
+import { expectFreshUrlSignatures, withoutUrlSignatures } from '../../support/signed-urls.js';
 import { expectedPhoto, fetchFile, pathOf, uploadPhoto } from '../media/media.fixture.js';
 import {
   arrangeReview,
@@ -41,9 +42,12 @@ describe('photo of the finished book', () => {
     const photo = await uploadPhoto(http, reviewer);
 
     const review = await reviewer.review(reading.id, { rating: 5, photoId: photo.id });
+    const signedNotBefore = Date.now();
+    const found: unknown = (await reviewer.get(reviewRoute(reading.id))).body;
 
     expect(review.photo).toStrictEqual(expectedPhoto(photo));
-    expect((await reviewer.get(reviewRoute(reading.id))).body).toStrictEqual(review);
+    expect(withoutUrlSignatures(found)).toStrictEqual(withoutUrlSignatures(review));
+    expectFreshUrlSignatures(found, signedNotBefore);
     expect(await storedPhotos(dataSource)).toEqual([{ photoMediaId: photo.id }]);
   });
 
