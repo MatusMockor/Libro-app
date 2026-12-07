@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import { genreLabel } from '../../profile/labels';
 import type { ProfileView } from '../../profile/profile-types';
-import { authorsOf } from '../../profile/text-format';
+import { authorsOf, fill, handleOf } from '../../profile/text-format';
 import { colors, spacing, typography } from '../../theme/tokens';
 import { Avatar } from './avatar';
 import { Chip } from './chip';
@@ -32,7 +32,7 @@ export function ProfileHeader({ profile, onFollowers, onFollowing }: ProfileHead
           <Text accessibilityRole="header" style={styles.name}>
             {name}
           </Text>
-          <Text style={styles.handle}>@{profile.handle}</Text>
+          <Text style={styles.handle}>{handleOf(profile.handle)}</Text>
           {profile.official ? <OfficialBadge /> : null}
         </View>
       </View>
@@ -46,7 +46,10 @@ export function ProfileHeader({ profile, onFollowers, onFollowing }: ProfileHead
       </View>
       {profile.bio === null ? null : <Text style={styles.body}>{profile.bio}</Text>}
       {profile.favouriteQuote === null ? null : (
-        <Detail label={t('profile.favouriteQuote')} value={`„${profile.favouriteQuote}“`} />
+        <Detail
+          label={t('profile.favouriteQuote')}
+          value={fill('profile.format.quote', { quote: profile.favouriteQuote })}
+        />
       )}
       {profile.favouriteCafe === null ? null : (
         <Detail label={t('profile.favouriteCafe')} value={profile.favouriteCafe} />
@@ -66,8 +69,10 @@ export function ProfileHeader({ profile, onFollowers, onFollowing }: ProfileHead
           <SectionTitle title={t('profile.topBooks')} />
           {profile.topBooks.map((book, index) => (
             <Text key={book.id} style={styles.body}>
-              {`${String(index + 1)}. ${book.title}`}
-              <Text style={styles.authors}>{` · ${authorsOf(book)}`}</Text>
+              {fill('profile.format.rankedBook', { rank: index + 1, title: book.title })}
+              <Text style={styles.authors}>
+                {fill('profile.format.bookAuthors', { authors: authorsOf(book) })}
+              </Text>
             </Text>
           ))}
         </View>
@@ -85,7 +90,7 @@ interface CountProps {
 function Count({ label, value, onPress }: CountProps) {
   return (
     <Pressable
-      accessibilityLabel={`${label}: ${String(value)}`}
+      accessibilityLabel={fill('profile.format.count', { label, count: value })}
       accessibilityRole="button"
       onPress={onPress}
       style={styles.count}

@@ -4,7 +4,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../api';
 import type { Outcome } from '../../auth/outcome';
 import { t } from '../../i18n';
-import { withFollowing } from '../../profile/person';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import type { Profile } from '../../profile/profile-types';
 import { useAppServices } from '../../services/app-services-context';
@@ -18,12 +17,10 @@ import { TextButton } from '../text-button';
 interface FollowButtonProps {
   readonly profile: Profile;
   readonly submission: Submission;
-  readonly onChange: (profile: Profile) => void;
+  readonly onFollowingChange: (following: boolean) => void;
 }
 
-type BlockState = 'none' | 'confirming' | 'blocked';
-
-export function FollowButton({ profile, submission, onChange }: FollowButtonProps) {
+export function FollowButton({ profile, submission, onFollowingChange }: FollowButtonProps) {
   const { profile: services } = useAppServices();
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
 
@@ -40,7 +37,7 @@ export function FollowButton({ profile, submission, onChange }: FollowButtonProp
         return;
       }
 
-      onChange(withFollowing(profile, following));
+      onFollowingChange(following);
     });
 
   return (
@@ -65,17 +62,23 @@ export function FollowButton({ profile, submission, onChange }: FollowButtonProp
 
 interface SafetyActionsProps {
   readonly userId: string;
+  readonly blocked: boolean;
   readonly submission: Submission;
   readonly onBlockedChange: (blocked: boolean) => void;
 }
 
-export function SafetyActions({ userId, submission, onBlockedChange }: SafetyActionsProps) {
+export function SafetyActions({
+  userId,
+  blocked,
+  submission,
+  onBlockedChange,
+}: SafetyActionsProps) {
   const router = useRouter();
   const { profile: services } = useAppServices();
-  const [blockState, setBlockState] = useState<BlockState>('none');
+  const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
 
-  const run = (action: () => Promise<Outcome<void>>, next: BlockState) =>
+  const run = (action: () => Promise<Outcome<void>>, next: boolean) =>
     submission.run(async () => {
       setProblem(undefined);
       const outcome = await action();
@@ -85,43 +88,45 @@ export function SafetyActions({ userId, submission, onBlockedChange }: SafetyAct
         return;
       }
 
-      setBlockState(next);
-      onBlockedChange(next === 'blocked');
+      setConfirming(false);
+      onBlockedChange(next);
     });
 
   return (
     <View style={styles.group}>
-      {blockState === 'blocked' ? (
+      {blocked ? (
         <>
           <FormMessage tone="info" message={t('profile.block.done')} />
           <OutlineButton
             label={t('profile.unblock')}
             disabled={submission.busy}
-            onPress={() => void run(() => services.social.unblock(userId), 'none')}
+            onPress={() => void run(() => services.social.unblock(userId), false)}
           />
         </>
       ) : null}
-      {blockState === 'confirming' ? (
+      {!blocked && confirming ? (
         <>
           <Text style={styles.confirm}>{t('profile.block.confirm')}</Text>
           <PrimaryButton
             label={t('profile.block.confirmAction')}
             disabled={submission.busy}
-            onPress={() => void run(() => services.social.block(userId), 'blocked')}
+            onPress={() => void run(() => services.social.block(userId), true)}
           />
           <TextButton
             label={t('profile.block.cancel')}
+            disabled={submission.busy}
             onPress={() => {
-              setBlockState('none');
+              setConfirming(false);
             }}
           />
         </>
       ) : null}
-      {blockState === 'none' ? (
+      {!blocked && !confirming ? (
         <TextButton
           label={t('profile.block.action')}
+          disabled={submission.busy}
           onPress={() => {
-            setBlockState('confirming');
+            setConfirming(true);
           }}
         />
       ) : null}

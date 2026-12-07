@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import type { ProfileSummary } from '../../profile/profile-types';
+import { handleOf, labelsOf } from '../../profile/text-format';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { Avatar } from './avatar';
 import { OfficialBadge } from './official-badge';
@@ -18,11 +19,11 @@ export function ProfileRow({ profile, onPress, action }: ProfileRowProps) {
   return (
     <View style={styles.row}>
       <Pressable
-        accessibilityLabel={[
+        accessibilityLabel={labelsOf([
           name,
-          `@${profile.handle}`,
+          handleOf(profile.handle),
           ...(profile.official ? [t('profile.official')] : []),
-        ].join(', ')}
+        ])}
         accessibilityRole="button"
         onPress={onPress}
         style={({ pressed }) => [styles.person, pressed && styles.pressed]}
@@ -30,7 +31,7 @@ export function ProfileRow({ profile, onPress, action }: ProfileRowProps) {
         <Avatar avatar={profile.avatar} preset={profile.avatarPreset} name={name} size="small" />
         <View style={styles.names}>
           <Text style={styles.name}>{name}</Text>
-          <Text style={styles.handle}>@{profile.handle}</Text>
+          <Text style={styles.handle}>{handleOf(profile.handle)}</Text>
           {profile.official ? <OfficialBadge /> : null}
         </View>
       </Pressable>

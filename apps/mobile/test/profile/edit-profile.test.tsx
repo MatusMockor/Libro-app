@@ -2,7 +2,8 @@ import { describe, expect, it } from '@jest/globals';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { editedBytesOf, fakePhotoLibrary } from '../support/fake-photo-library';
 import { bodyOf, json, problem } from '../support/fake-api';
-import { press, typeInto } from '../support/screen-actions';
+import { press, settleApp, typeInto } from '../support/screen-actions';
+import { heldResponse } from '../support/held-response';
 import { prepareDevice, renderApp } from '../support/test-app';
 import { BOOK, MEDIA_ID, OTHER_BOOK, ownProfile, page, servesOwnProfile } from './profile-fixtures';
 
@@ -111,6 +112,92 @@ describe('edit profile', () => {
     await press('Uložiť');
 
     expect(await screen.findByText('Názov môže mať najviac 100 znakov.')).toBeTruthy();
+  });
+
+  it('keeps a value changed on another device when saving an untouched field', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api);
+    let loads = 0;
+    device.api.on('GET', '/v1/me/profile', () => {
+      loads += 1;
+
+      return json(200, ownProfile(loads === 1 ? {} : { bio: 'Text z tabletu.' }));
+    });
+    device.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
+    await renderApp('/profile-edit');
+
+    await typeInto('Meno', 'Mária K.');
+    await press('Zmeniť fotku alebo avatar');
+    await press('Späť');
+
+    expect(await screen.findByDisplayValue('Text z tabletu.')).toBeTruthy();
+    expect(screen.getByDisplayValue('Mária K.')).toBeTruthy();
+
+    await press('Uložiť');
+
+    await screen.findByRole('button', { name: 'Upraviť profil' });
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      displayName: 'Mária K.',
+    });
+  });
+
+  it('freezes the form while saving and stays where the reader went meanwhile', async () => {
+    const device = await editingReader();
+    const save = heldResponse();
+    device.api.on('PATCH', '/v1/me/profile', save.responder);
+    await renderApp('/profile');
+
+    await press('Upraviť profil');
+    await typeInto('Meno', 'Mária K.');
+    await press('Uložiť');
+
+    expect(screen.getByLabelText('Meno')).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Fantasy' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Zmeniť fotku alebo avatar' })).toBeDisabled();
+
+    await press('Späť');
+    await press('Hľadať čitateľov');
+    await screen.findByLabelText('Meno alebo prezývka');
+    save.release(json(200, ownProfile({ displayName: 'Mária K.' })));
+    await settleApp();
+
+    expect(screen.getByLabelText('Meno alebo prezývka')).toBeTruthy();
+  });
+
+  it('keeps genres the app does not know when the reader changes the genres', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api, {
+      favouriteGenres: ['classics', 'cozy_mystery'] as ReturnType<
+        typeof ownProfile
+      >['favouriteGenres'],
+    });
+    device.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
+    await renderApp('/profile-edit');
+
+    expect(await screen.findByRole('checkbox', { name: 'Iný žáner' })).toBeChecked();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Fantasy' }));
+    await press('Uložiť');
+
+    await screen.findByRole('button', { name: 'Upraviť profil' });
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      favouriteGenres: ['classics', 'cozy_mystery', 'fantasy'],
+    });
+  });
+
+  it('tells a character the server cannot store from a text that is too long', async () => {
+    const device = await editingReader();
+    device.api.on('PATCH', '/v1/me/profile', () =>
+      problem(400, 'validation_failed', {
+        errors: [{ path: 'bio', message: 'Invalid string', code: 'invalid_format' }],
+      }),
+    );
+    await renderApp('/profile-edit');
+
+    await typeInto('O mne', 'Iný text');
+    await press('Uložiť');
+
+    expect(await screen.findByText('Text obsahuje znak, ktorý nevieme uložiť.')).toBeTruthy();
+    expect(screen.getByLabelText('O mne, Text obsahuje znak, ktorý nevieme uložiť.')).toBeTruthy();
   });
 
   it('replaces a top book through book search', async () => {

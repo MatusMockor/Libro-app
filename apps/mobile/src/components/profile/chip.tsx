@@ -4,10 +4,11 @@ import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 interface ChipProps {
   readonly label: string;
   readonly selected?: boolean;
+  readonly disabled?: boolean;
   readonly onPress?: () => void;
 }
 
-export function Chip({ label, selected = false, onPress }: ChipProps) {
+export function Chip({ label, selected = false, disabled = false, onPress }: ChipProps) {
   if (onPress === undefined) {
     return (
       <View style={styles.chip}>
@@ -19,9 +20,10 @@ export function Chip({ label, selected = false, onPress }: ChipProps) {
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: selected }}
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.chip, selected && styles.selected]}
+      style={[styles.chip, styles.pressable, selected && styles.selected]}
     >
       <Text style={[styles.label, selected && styles.selectedLabel]}>{label}</Text>
     </Pressable>
@@ -30,12 +32,16 @@ export function Chip({ label, selected = false, onPress }: ChipProps) {
 
 const styles = StyleSheet.create({
   chip: {
+    justifyContent: 'center',
     backgroundColor: colors.surface,
     borderColor: colors.lineStrong,
     borderRadius: radii.full,
     borderWidth: sizes.hairline,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
+  },
+  pressable: {
+    minHeight: sizes.minTouchTarget,
   },
   selected: {
     backgroundColor: colors.leafDark,

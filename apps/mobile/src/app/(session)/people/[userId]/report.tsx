@@ -8,7 +8,7 @@ import { ChoiceList } from '../../../../components/profile/choice-list';
 import { CardText } from '../../../../components/profile/card-text';
 import { t } from '../../../../i18n';
 import { profileMessageOf } from '../../../../profile/profile-problem-messages';
-import { REPORT_TEXT_MAX_LENGTH } from '../../../../profile/profile-rules';
+import { exceeds, REPORT_TEXT_MAX_LENGTH } from '../../../../profile/profile-rules';
 import type { ReportReason } from '../../../../profile/profile-types';
 import { useAppServices } from '../../../../services/app-services-context';
 import { useSubmission } from '../../../../services/use-submission';
@@ -29,11 +29,18 @@ export default function ReportProfileScreen() {
   const [reason, setReason] = useState<ReportReason | undefined>(undefined);
   const [text, setText] = useState('');
   const [message, setMessage] = useState<string | undefined>(undefined);
+  const [textError, setTextError] = useState<string | undefined>(undefined);
   const [sent, setSent] = useState(false);
 
   const submit = (chosen: ReportReason) =>
     submission.run(async () => {
       setMessage(undefined);
+      const tooLong = exceeds(text, REPORT_TEXT_MAX_LENGTH);
+      setTextError(tooLong ? t('profile.report.textTooLong') : undefined);
+      if (tooLong) {
+        return;
+      }
+
       const outcome = await profile.social.report(userId, chosen, text);
       if (!outcome.ok) {
         const key = profileMessageOf(outcome.problem);
@@ -66,7 +73,7 @@ export default function ReportProfileScreen() {
         label={t('profile.report.text')}
         value={text}
         onChangeText={setText}
-        maxLength={REPORT_TEXT_MAX_LENGTH}
+        error={textError}
         multiline
       />
       <FormMessage message={message} />

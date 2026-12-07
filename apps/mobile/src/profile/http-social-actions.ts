@@ -3,6 +3,7 @@ import { settle, type Outcome } from '../auth/outcome';
 import { mapOutcome } from './map-outcome';
 import { offsetOf, type Page, type PageCursor } from './paging';
 import type { SocialActions } from './profile-services';
+import { normaliseText } from './profile-rules';
 import type { ProfileSummary, ReportReason } from './profile-types';
 import { PROFILE_PAGE_SIZE, summaryPageOf } from './summary-pages';
 
@@ -48,7 +49,7 @@ export class HttpSocialActions implements SocialActions {
   }
 
   report(userId: string, reason: ReportReason, text: string): Promise<Outcome<void>> {
-    const trimmed = text.trim();
+    const normalised = normaliseText(text);
 
     return settle(() =>
       this.client.POST('/v1/reports', {
@@ -56,7 +57,7 @@ export class HttpSocialActions implements SocialActions {
           targetType: 'user',
           targetId: userId,
           reason,
-          ...(trimmed === '' ? {} : { text: trimmed }),
+          ...(normalised === '' ? {} : { text: normalised }),
         },
       }),
     );

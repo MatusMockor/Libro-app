@@ -2,6 +2,8 @@ import { succeeded, type Outcome } from '../auth/outcome';
 import type { Profiles } from './profile-services';
 import type { Profile } from './profile-types';
 
+export const BLOCKED_PARAM = '1';
+
 export interface Person {
   readonly profile: Profile;
   readonly isMe: boolean;
@@ -13,10 +15,11 @@ export async function loadPerson(profiles: Profiles, userId: string): Promise<Ou
     return profile;
   }
 
-  return succeeded({
-    profile: profile.value,
-    isMe: ownUserId.ok && ownUserId.value === profile.value.userId,
-  });
+  if (!ownUserId.ok) {
+    return ownUserId;
+  }
+
+  return succeeded({ profile: profile.value, isMe: ownUserId.value === profile.value.userId });
 }
 
 export function withFollowing(profile: Profile, following: boolean): Profile {

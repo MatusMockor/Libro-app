@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
 import type { Outcome } from '../auth/outcome';
 import { isNotFound } from './not-found';
+import { useForegroundRefresh } from './use-foreground-refresh';
 
 export type RemoteState<T> =
   | { readonly status: 'loading' }
@@ -13,10 +14,21 @@ export interface Remote<T> {
   readonly state: RemoteState<T>;
   readonly reload: () => Promise<void>;
   readonly replace: (value: T) => void;
+  readonly update: (change: (value: T) => T) => void;
 }
 
-export function useRemote<T>(load: () => Promise<Outcome<T>>): Remote<T> {
-  const [state, setState] = useState<RemoteState<T>>({ status: 'loading' });
+type Loader<T> = () => Promise<Outcome<T>>;
+
+interface OwnedState<T> {
+  readonly load: Loader<T>;
+  readonly state: RemoteState<T>;
+}
+
+const LOADING = { status: 'loading' } as const;
+
+export function useRemote<T>(load: Loader<T>): Remote<T> {
+  const [owned, setOwned] = useState<OwnedState<T>>({ load, state: LOADING });
+  const state = owned.load === load ? owned.state : LOADING;
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
@@ -27,21 +39,53 @@ export function useRemote<T>(load: () => Promise<Outcome<T>>): Remote<T> {
       return;
     }
 
-    setState((current) => nextState(current, outcome));
+    setOwned((current) => ({
+      load,
+      state: nextState(current.load === load ? current.state : LOADING, outcome),
+    }));
   }, [load]);
 
-  const replace = useCallback((value: T) => {
-    latest.current += 1;
-    setState({ status: 'loaded', value });
-  }, []);
+  const replace = useCallback(
+    (value: T) => {
+      latest.current += 1;
+      setOwned({ load, state: { status: 'loaded', value } });
+    },
+    [load],
+  );
+
+  const update = useCallback(
+    (change: (value: T) => T) => {
+      latest.current += 1;
+      setOwned((current) =>
+        current.load === load && current.state.status === 'loaded'
+          ? { load, state: { status: 'loaded', value: change(current.state.value) } }
+          : current,
+      );
+    },
+    [load],
+  );
+
+  const focused = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       void reload();
+
+      return () => {
+        focused.current = false;
+        latest.current += 1;
+      };
     }, [reload]),
   );
 
-  return { state, reload, replace };
+  useForegroundRefresh(() => {
+    if (focused.current) {
+      void reload();
+    }
+  });
+
+  return { state, reload, replace, update };
 }
 
 function nextState<T>(current: RemoteState<T>, outcome: Outcome<T>): RemoteState<T> {

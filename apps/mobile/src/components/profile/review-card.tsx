@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, StyleSheet, Text } from 'react-native';
 import { t } from '../../i18n';
 import type { Review } from '../../profile/profile-types';
@@ -10,6 +11,8 @@ const MAX_STARS = 5;
 
 export function ReviewCard({ review }: { readonly review: Review }) {
   const rating = Math.min(MAX_STARS, Math.max(0, Math.round(review.rating)));
+  const [failedUrl, setFailedUrl] = useState<string | undefined>(undefined);
+  const photoUrl = review.photo?.variants.small.url;
 
   return (
     <Card>
@@ -23,11 +26,15 @@ export function ReviewCard({ review }: { readonly review: Review }) {
         {'★'.repeat(rating) + '☆'.repeat(MAX_STARS - rating)}
       </Text>
       <CardText>{review.text ?? ''}</CardText>
-      {review.photo === null ? null : (
+      {photoUrl === undefined || photoUrl === failedUrl ? null : (
         <Image
           accessibilityIgnoresInvertColors
-          source={{ uri: review.photo.variants.small.url }}
+          onError={() => {
+            setFailedUrl(photoUrl);
+          }}
+          source={{ uri: photoUrl }}
           style={styles.photo}
+          testID="review-photo"
         />
       )}
       <CardText tone="muted">

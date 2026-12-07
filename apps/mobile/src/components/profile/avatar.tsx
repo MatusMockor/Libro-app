@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { presetIndexOf } from '../../profile/labels';
 import type { ProfileAvatar } from '../../profile/profile-types';
@@ -28,15 +29,18 @@ interface AvatarProps {
 }
 
 export function Avatar({ avatar, preset, name, size }: AvatarProps) {
+  const [failedUrl, setFailedUrl] = useState<string | undefined>(undefined);
   const dimension = DIMENSIONS[size];
   const frame = { width: dimension, height: dimension };
-  if (avatar !== null) {
-    const variant = size === 'large' ? avatar.variants.medium : avatar.variants.small;
-
+  const url = (size === 'large' ? avatar?.variants.medium : avatar?.variants.small)?.url;
+  if (url !== undefined && url !== failedUrl) {
     return (
       <Image
         accessibilityIgnoresInvertColors
-        source={{ uri: variant.url }}
+        onError={() => {
+          setFailedUrl(url);
+        }}
+        source={{ uri: url }}
         style={[styles.circle, frame]}
         testID="avatar-photo"
       />

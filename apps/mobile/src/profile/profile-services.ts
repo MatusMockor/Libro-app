@@ -56,7 +56,7 @@ export interface ProfileReviews {
 }
 
 export interface BookFinder {
-  search(query: string): Promise<Outcome<readonly BookSummary[]>>;
+  search(query: string, cursor: PageCursor | undefined): Promise<Outcome<Page<BookSummary>>>;
 }
 
 export interface AvatarChanges {

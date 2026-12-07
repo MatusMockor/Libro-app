@@ -49,7 +49,10 @@ export default function PrivacyScreen() {
     useCallback(() => loadPrivacy(profile.privacy, profile.profiles), [profile]),
   );
 
-  const save = <T,>(change: () => Promise<Outcome<T>>, apply: (value: T) => PrivacyState) =>
+  const save = <T,>(
+    change: () => Promise<Outcome<T>>,
+    apply: (state: PrivacyState, value: T) => PrivacyState,
+  ) =>
     submission.run(async () => {
       setMessage(undefined);
       const outcome = await change();
@@ -60,7 +63,7 @@ export default function PrivacyScreen() {
         return;
       }
 
-      privacy.replace(apply(outcome.value));
+      privacy.update((state) => apply(state, outcome.value));
     });
 
   return (
@@ -82,7 +85,7 @@ export default function PrivacyScreen() {
                   onSelect={(audience) =>
                     void save(
                       () => profile.privacy.updateReadingPrivacy({ [key]: audience }),
-                      (reading) => ({ ...state, reading }),
+                      (latest, reading) => ({ ...latest, reading }),
                     )
                   }
                 />
@@ -99,7 +102,7 @@ export default function PrivacyScreen() {
                 onSelect={(audience) =>
                   void save(
                     () => profile.profiles.update({ followListsVisibility: audience }),
-                    (own) => ({ ...state, followLists: own.followListsVisibility }),
+                    (latest, own) => ({ ...latest, followLists: own.followListsVisibility }),
                   )
                 }
               />

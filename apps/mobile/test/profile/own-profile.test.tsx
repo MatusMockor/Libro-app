@@ -74,6 +74,26 @@ describe('own profile', () => {
     });
   });
 
+  it('falls back to the initial when the signed avatar no longer loads', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api, {
+      avatar: {
+        variants: {
+          small: { url: 'http://api.test/small.webp', width: 256, height: 256 },
+          medium: { url: 'http://api.test/medium.webp', width: 1080, height: 1080 },
+          large: { url: 'http://api.test/large.webp', width: 2048, height: 2048 },
+        },
+        urlsExpireAt: '2026-12-07T13:00:00.000Z',
+      },
+    });
+    await renderApp('/profile');
+
+    await fireEvent(await screen.findByTestId('avatar-photo'), 'error');
+
+    expect(await screen.findByTestId('avatar-initial')).toBeTruthy();
+    expect(screen.queryByTestId('avatar-photo')).toBeNull();
+  });
+
   it('lets me retry when the profile does not load', async () => {
     const device = await prepareDevice({ signedIn: true });
     device.api.on(

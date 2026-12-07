@@ -17,7 +17,7 @@ export function ReviewsSection({ userId, own }: ReviewsSectionProps) {
     (cursor: PageCursor | undefined) => profile.reviews.of(userId, cursor),
     [profile, userId],
   );
-  const list = usePagedList(loader);
+  const list = usePagedList(loader, (review) => review.readingId);
 
   return (
     <PagedListView

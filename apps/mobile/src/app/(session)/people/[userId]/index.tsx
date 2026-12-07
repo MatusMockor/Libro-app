@@ -7,7 +7,7 @@ import { ProfileScreenFrame } from '../../../../components/profile/profile-scree
 import { ProfileSections } from '../../../../components/profile/profile-sections';
 import { RemoteView } from '../../../../components/profile/remote-view';
 import { t } from '../../../../i18n';
-import { loadPerson, type Person } from '../../../../profile/person';
+import { BLOCKED_PARAM, loadPerson, withFollowing, type Person } from '../../../../profile/person';
 import { useRemote } from '../../../../profile/use-remote';
 import { useAppServices } from '../../../../services/app-services-context';
 import { useSubmission } from '../../../../services/use-submission';
@@ -15,9 +15,12 @@ import { spacing } from '../../../../theme/tokens';
 
 export default function PersonScreen() {
   const router = useRouter();
-  const { userId } = useLocalSearchParams<{ userId: string }>();
+  const { userId, blocked: blockedParam } = useLocalSearchParams<{
+    userId: string;
+    blocked?: string;
+  }>();
   const { profile } = useAppServices();
-  const [blocked, setBlocked] = useState(false);
+  const [blocked, setBlocked] = useState(blockedParam === BLOCKED_PARAM);
   const relationship = useSubmission();
   const person = useRemote(
     useCallback(() => loadPerson(profile.profiles, userId), [profile, userId]),
@@ -39,8 +42,11 @@ export default function PersonScreen() {
             return <Redirect href="/profile" />;
           }
 
-          const update = (next: Person['profile']) => {
-            person.replace({ profile: next, isMe });
+          const followingChanged = (following: boolean) => {
+            person.update((latest) => ({
+              ...latest,
+              profile: withFollowing(latest.profile, following),
+            }));
           };
 
           return (
@@ -55,7 +61,11 @@ export default function PersonScreen() {
                 }}
               />
               {blocked ? null : (
-                <FollowButton profile={shown} submission={relationship} onChange={update} />
+                <FollowButton
+                  profile={shown}
+                  submission={relationship}
+                  onFollowingChange={followingChanged}
+                />
               )}
               <ProfileSections
                 accessKey={`${String(shown.followedByMe)}-${String(blocked)}`}
@@ -64,6 +74,7 @@ export default function PersonScreen() {
               />
               <SafetyActions
                 userId={shown.userId}
+                blocked={blocked}
                 submission={relationship}
                 onBlockedChange={(next) => {
                   setBlocked(next);

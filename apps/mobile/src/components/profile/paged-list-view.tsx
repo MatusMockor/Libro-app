@@ -35,6 +35,16 @@ export function PagedListView<T>({
     );
   }
 
+  if (list.items.length === 0 && list.problem !== undefined) {
+    return (
+      <StateMessage
+        message={failedMessage}
+        actionLabel={t('profile.retry')}
+        onAction={() => void list.reload()}
+      />
+    );
+  }
+
   if (list.items.length === 0) {
     return <StateMessage message={emptyMessage} />;
   }
@@ -49,14 +59,18 @@ export function PagedListView<T>({
 
 function PagedListFooter<T>({ list }: { readonly list: PagedList<T> }) {
   const problemKey = list.problem === undefined ? undefined : profileMessageOf(list.problem);
+  const retry = list.failure === 'more' ? list.loadMore : list.reload;
 
   return (
     <>
       <FormMessage message={problemKey === undefined ? undefined : t(problemKey)} />
+      {list.problem === undefined || list.loadingMore ? null : (
+        <OutlineButton label={t('profile.retry')} onPress={() => void retry()} />
+      )}
       {list.loadingMore ? (
         <ActivityIndicator accessibilityLabel={t('common.loading')} color={colors.primary} />
       ) : null}
-      {list.hasMore && !list.loadingMore ? (
+      {list.hasMore && !list.loadingMore && list.problem === undefined ? (
         <OutlineButton label={t('profile.loadMore')} onPress={() => void list.loadMore()} />
       ) : null}
     </>

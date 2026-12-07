@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { bodyOf, json, noContent, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
+import { heldResponse } from '../support/held-response';
 import { prepareDevice, renderApp } from '../support/test-app';
 import {
   BOOK,
@@ -219,6 +220,99 @@ describe('another reader’s profile', () => {
   });
 });
 
+describe('another reader’s profile after review fixes', () => {
+  it('keeps follower counts that arrived while following was saved', async () => {
+    const device = await viewingJana();
+    const follow = heldResponse();
+    let loads = 0;
+    device.api.on('GET', `/v1/profiles/${JANA_ID}`, () => {
+      loads += 1;
+
+      return json(200, profile(loads === 1 ? {} : { followerCount: 20 }));
+    });
+    device.api.on('GET', `/v1/profiles/${JANA_ID}/followers`, () => json(200, page([])));
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/follow`, follow.responder);
+    await renderApp(`/people/${JANA_ID}`);
+
+    await press('Sledovať');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sledujúci: 10' }));
+    await press('Späť');
+    expect(await screen.findByRole('button', { name: 'Sledujúci: 20' })).toBeTruthy();
+    follow.release(noContent());
+
+    expect(await screen.findByRole('button', { name: 'Sledujúci: 21' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Prestať sledovať' })).toBeTruthy();
+  });
+
+  it('knows a reader opened from the blocked list is blocked', async () => {
+    const device = await viewingJana();
+    device.api.on('GET', '/v1/me/blocks', () => json(200, page([summary()])));
+    await renderApp('/profile-blocked');
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Jana Nováková, @jana.novakova' }),
+    );
+
+    expect(await screen.findByRole('button', { name: 'Odblokovať' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sledovať' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zablokovať' })).toBeNull();
+  });
+
+  it('does not offer cancelling a block that is already being saved', async () => {
+    const device = await viewingJana();
+    const block = heldResponse();
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/block`, block.responder);
+    await renderApp(`/people/${JANA_ID}`);
+
+    await press('Zablokovať');
+    await press('Áno, zablokovať');
+
+    expect(screen.getByRole('button', { name: 'Zrušiť' })).toBeDisabled();
+    block.release(noContent());
+    expect(await screen.findByText('Čitateľ je zablokovaný.')).toBeTruthy();
+  });
+
+  it('does not treat my own profile as someone else’s when I cannot be identified', async () => {
+    const device = await viewingJana();
+    device.api.on('GET', '/v1/me', () => problem(503, 'service_unavailable'));
+    await renderApp(`/people/${JANA_ID}`);
+
+    expect(await screen.findByText('Profil sa nepodarilo načítať.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sledovať' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Nahlásiť profil' })).toBeNull();
+  });
+
+  it('checks the report note length the way the server counts it', async () => {
+    const device = await viewingJana();
+    device.api.on('POST', '/v1/reports', () => noContent());
+    await renderApp(`/people/${JANA_ID}/report`);
+
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Spam' }));
+    await typeInto('Poznámka (nepovinné)', `  ${'e\u0301'.repeat(500)}  `);
+    await press('Odoslať nahlásenie');
+
+    expect(await screen.findByText('Ďakujeme. Tím Libro sa na to pozrie.')).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/reports')[0])).toEqual({
+      targetType: 'user',
+      targetId: JANA_ID,
+      reason: 'spam',
+      text: '\u00e9'.repeat(500),
+    });
+  });
+
+  it('refuses a report note longer than the server accepts', async () => {
+    const device = await viewingJana();
+    await renderApp(`/people/${JANA_ID}/report`);
+
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Spam' }));
+    await typeInto('Poznámka (nepovinné)', 'a'.repeat(501));
+    await press('Odoslať nahlásenie');
+
+    expect(await screen.findByText('Text môže mať najviac 500 znakov.')).toBeTruthy();
+    expect(device.api.requestsTo('POST', '/v1/reports')).toHaveLength(0);
+  });
+});
+
 describe('people search', () => {
   it('finds readers by name and opens a profile', async () => {
     const device = await viewingJana();
@@ -243,6 +337,20 @@ describe('people search', () => {
     const searches = device.api.requestsTo('GET', '/v1/profiles');
     expect(searches).toHaveLength(1);
     expect(queryOf(searches[0], 'q')).toBe('jana');
+  });
+
+  it('never offers results of an earlier query while the reader types', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('GET', '/v1/profiles', () => json(200, page([summary()])));
+    await renderApp('/people/search');
+
+    await typeInto('Meno alebo prezývka', 'jana');
+    expect(
+      await screen.findByRole('button', { name: 'Jana Nováková, @jana.novakova' }),
+    ).toBeTruthy();
+    await typeInto('Meno alebo prezývka', 'peter');
+
+    expect(screen.queryByRole('button', { name: 'Jana Nováková, @jana.novakova' })).toBeNull();
   });
 
   it('says when nobody matches', async () => {

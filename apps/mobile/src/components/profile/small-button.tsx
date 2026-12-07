@@ -47,6 +47,9 @@ export function SmallButton({
 const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: sizes.minTouchTarget,
+    minWidth: sizes.minTouchTarget,
     borderRadius: radii.full,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,

@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { FormMessage } from '../../components/form-message';
 import { OutlineButton } from '../../components/outline-button';
@@ -15,19 +15,20 @@ import { ProfileTextField } from '../../components/profile/profile-text-field';
 import { RemoteView } from '../../components/profile/remote-view';
 import { SectionTitle } from '../../components/profile/section-title';
 import { t } from '../../i18n';
-import { GENRES, genreLabel } from '../../profile/labels';
+import { GENRES, genreLabel, isGenre } from '../../profile/labels';
 import {
   changesOf,
   fieldErrorsOf,
   formOf,
   hasErrors,
+  rebase,
   validate,
   type ProfileFieldErrors,
   type ProfileForm,
 } from '../../profile/profile-form';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import { MAX_GENRES, MAX_TOP_BOOKS } from '../../profile/profile-rules';
-import type { Genre, OwnProfile } from '../../profile/profile-types';
+import type { OwnProfile } from '../../profile/profile-types';
 import { goBackOrToProfile } from '../../profile/navigation';
 import { fill } from '../../profile/text-format';
 import { useRemote } from '../../profile/use-remote';
@@ -42,26 +43,43 @@ export default function EditProfileScreen() {
   return (
     <ProfileScreenFrame title={t('profile.edit.title')}>
       <RemoteView remote={own} failedMessage={t('profile.loadFailed')}>
-        {(loaded) => <EditProfileForm profile={loaded} />}
+        {(loaded) => <EditProfileForm profile={loaded} onSaved={own.replace} />}
       </RemoteView>
     </ProfileScreenFrame>
   );
 }
 
-function EditProfileForm({ profile: current }: { readonly profile: OwnProfile }) {
+interface EditProfileFormProps {
+  readonly profile: OwnProfile;
+  readonly onSaved: (profile: OwnProfile) => void;
+}
+
+interface Draft {
+  readonly base: OwnProfile;
+  readonly form: ProfileForm;
+}
+
+function EditProfileForm({ profile: current, onSaved }: EditProfileFormProps) {
   const router = useRouter();
   const { profile } = useAppServices();
   const submission = useSubmission();
-  const [form, setForm] = useState<ProfileForm>(() => formOf(current));
+  const focused = useFocused();
+  const [draft, setDraft] = useState<Draft>(() => ({ base: current, form: formOf(current) }));
   const [errors, setErrors] = useState<ProfileFieldErrors>({});
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [addingBook, setAddingBook] = useState(false);
+  const frozen = submission.busy;
+  const form = draft.form;
+
+  if (draft.base !== current) {
+    setDraft({ base: current, form: rebase(draft.form, draft.base, current) });
+  }
 
   const change = <K extends keyof ProfileForm>(field: K, value: ProfileForm[K]) => {
-    setForm((previous) => ({ ...previous, [field]: value }));
+    setDraft((previous) => ({ ...previous, form: { ...previous.form, [field]: value } }));
   };
 
-  const toggleGenre = (genre: Genre) => {
+  const toggleGenre = (genre: string) => {
     const selected = form.favouriteGenres.includes(genre);
     if (!selected && form.favouriteGenres.length >= MAX_GENRES) {
       return;
@@ -75,6 +93,14 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
     );
   };
 
+  const leave = () => {
+    if (!focused.current) {
+      return;
+    }
+
+    goBackOrToProfile(router);
+  };
+
   const save = () =>
     submission.run(async () => {
       setMessage(undefined);
@@ -84,16 +110,18 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
         return;
       }
 
-      const changes = changesOf(form, current);
+      const changes = changesOf(form, draft.base);
       if (Object.keys(changes).length === 0) {
-        goBackOrToProfile(router);
+        leave();
 
         return;
       }
 
       const outcome = await profile.profiles.update(changes);
       if (outcome.ok) {
-        goBackOrToProfile(router);
+        onSaved(outcome.value);
+        setMessage(focused.current ? undefined : t('profile.edit.savedElsewhere'));
+        leave();
 
         return;
       }
@@ -107,6 +135,8 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
       const key = profileMessageOf(outcome.problem);
       setMessage(key === undefined ? undefined : t(key));
     });
+
+  const unknownGenres = form.favouriteGenres.filter((genre) => !isGenre(genre));
 
   const errorOf = (field: keyof ProfileFieldErrors) => {
     const key = errors[field];
@@ -125,6 +155,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
         />
         <OutlineButton
           label={t('profile.edit.changeAvatar')}
+          disabled={frozen}
           onPress={() => {
             router.push('/profile-avatar');
           }}
@@ -138,6 +169,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
         }}
         autoCapitalize="none"
         error={errorOf('handle')}
+        editable={!frozen}
         hint={t('profile.edit.handleHint')}
       />
       <ProfileTextField
@@ -148,6 +180,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
         }}
         autoCapitalize="words"
         error={errorOf('displayName')}
+        editable={!frozen}
       />
       <ProfileTextField
         label={t('profile.edit.bio')}
@@ -156,6 +189,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
           change('bio', value);
         }}
         error={errorOf('bio')}
+        editable={!frozen}
         multiline
       />
       <ProfileTextField
@@ -165,6 +199,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
           change('favouriteQuote', value);
         }}
         error={errorOf('favouriteQuote')}
+        editable={!frozen}
         multiline
       />
       <ProfileTextField
@@ -174,6 +209,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
           change('favouriteCafe', value);
         }}
         error={errorOf('favouriteCafe')}
+        editable={!frozen}
       />
       <View style={styles.block}>
         <SectionTitle title={t('profile.genres')} />
@@ -187,12 +223,24 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
                 key={genre}
                 label={t(label)}
                 selected={form.favouriteGenres.includes(genre)}
+                disabled={frozen}
                 onPress={() => {
                   toggleGenre(genre);
                 }}
               />
             );
           })}
+          {unknownGenres.map((genre) => (
+            <Chip
+              key={genre}
+              label={t('profile.genre.unknown')}
+              selected
+              disabled={frozen}
+              onPress={() => {
+                toggleGenre(genre);
+              }}
+            />
+          ))}
         </ChipGroup>
       </View>
       <View style={styles.block}>
@@ -205,6 +253,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
             action={{
               label: t('library.removeShort'),
               accessibilityLabel: fill('profile.edit.removeBook', { title: book.title }),
+              disabled: frozen,
               onPress: () => {
                 change(
                   'topBooks',
@@ -220,6 +269,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
         {form.topBooks.length < MAX_TOP_BOOKS && !addingBook ? (
           <OutlineButton
             label={t('profile.edit.addBook')}
+            disabled={frozen}
             onPress={() => {
               setAddingBook(true);
             }}
@@ -231,6 +281,7 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
             actionAccessibilityKey="profile.edit.addBookTitle"
             pickedLabel={t('profile.edit.picked')}
             isPicked={(book) => form.topBooks.some((picked) => picked.id === book.id)}
+            disabled={frozen}
             onPick={(book) => {
               change('topBooks', [...form.topBooks, book]);
               setAddingBook(false);
@@ -246,6 +297,22 @@ function EditProfileForm({ profile: current }: { readonly profile: OwnProfile })
       />
     </View>
   );
+}
+
+function useFocused() {
+  const focused = useRef(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+
+      return () => {
+        focused.current = false;
+      };
+    }, []),
+  );
+
+  return focused;
 }
 
 const styles = StyleSheet.create({

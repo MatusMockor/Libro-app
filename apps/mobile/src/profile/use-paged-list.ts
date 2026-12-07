@@ -1,12 +1,18 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
-import type { PageCursor, PageLoader } from './paging';
+import type { Outcome } from '../auth/outcome';
+import { isNotFound } from './not-found';
+import { useForegroundRefresh } from './use-foreground-refresh';
+import type { Page, PageCursor, PageLoader } from './paging';
+
+export type PagedListFailure = 'refresh' | 'more';
 
 export interface PagedList<T> {
   readonly status: 'loading' | 'loaded' | 'failed';
   readonly items: readonly T[];
   readonly problem: ApiProblem | undefined;
+  readonly failure: PagedListFailure | undefined;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
   readonly loadMore: () => Promise<void>;
@@ -14,58 +20,90 @@ export interface PagedList<T> {
 }
 
 interface ListState<T> {
+  readonly loader: PageLoader<T>;
   readonly status: 'loading' | 'loaded' | 'failed';
   readonly items: readonly T[];
   readonly next: PageCursor | undefined;
+  readonly pages: number;
   readonly problem: ApiProblem | undefined;
+  readonly failure: PagedListFailure | undefined;
   readonly loadingMore: boolean;
 }
 
-const INITIAL = {
-  status: 'loading',
-  items: [],
-  next: undefined,
-  problem: undefined,
-  loadingMore: false,
-} as const;
+interface Loaded<T> {
+  readonly items: readonly T[];
+  readonly next: PageCursor | undefined;
+  readonly pages: number;
+}
 
-export function usePagedList<T>(loader: PageLoader<T>): PagedList<T> {
-  const [state, setState] = useState<ListState<T>>(INITIAL);
+function initialOf<T>(loader: PageLoader<T>): ListState<T> {
+  return {
+    loader,
+    status: 'loading',
+    items: [],
+    next: undefined,
+    pages: 0,
+    problem: undefined,
+    failure: undefined,
+    loadingMore: false,
+  };
+}
+
+export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string): PagedList<T> {
+  const [stored, setState] = useState<ListState<T>>(() => initialOf(loader));
+  const state = stored.loader === loader ? stored : initialOf(loader);
   const latest = useRef(0);
+  const loadedPages = useRef<{ readonly loader: PageLoader<T>; pages: number }>({
+    loader,
+    pages: 0,
+  });
   const nextCursor = useRef<PageCursor | undefined>(undefined);
   const loadingMore = useRef(false);
+  const idOfItem = useRef(idOf);
 
-  const reload = useCallback(async () => {
-    latest.current += 1;
-    const request = latest.current;
-    loadingMore.current = false;
-    nextCursor.current = undefined;
-    setState((current) => ({ ...current, next: undefined, loadingMore: false }));
-    const outcome = await loader(undefined);
-    if (request !== latest.current) {
-      return;
-    }
+  useEffect(() => {
+    idOfItem.current = idOf;
+  }, [idOf]);
 
-    if (!outcome.ok) {
+  const load = useCallback(
+    async (pages: number) => {
+      latest.current += 1;
+      const request = latest.current;
+      loadingMore.current = false;
+      nextCursor.current = undefined;
       setState((current) => ({
-        ...current,
-        status: current.status === 'loaded' ? 'loaded' : 'failed',
-        problem: outcome.problem,
+        ...(current.loader === loader ? current : initialOf(loader)),
+        next: undefined,
         loadingMore: false,
       }));
+      const outcome = await loadRange(loader, pages, (item) => idOfItem.current(item));
+      if (request !== latest.current) {
+        return;
+      }
 
-      return;
-    }
+      if (!outcome.ok) {
+        setState((current) => failedRefresh(current, outcome.problem));
 
-    nextCursor.current = outcome.value.next;
-    setState({
-      status: 'loaded',
-      items: outcome.value.items,
-      next: outcome.value.next,
-      problem: undefined,
-      loadingMore: false,
-    });
-  }, [loader]);
+        return;
+      }
+
+      nextCursor.current = outcome.value.next;
+      loadedPages.current = { loader, pages: outcome.value.pages };
+      setState({
+        loader,
+        status: 'loaded',
+        items: outcome.value.items,
+        next: outcome.value.next,
+        pages: outcome.value.pages,
+        problem: undefined,
+        failure: undefined,
+        loadingMore: false,
+      });
+    },
+    [loader],
+  );
+
+  const reload = useCallback(() => load(1), [load]);
 
   const loadMore = useCallback(async () => {
     const cursor = nextCursor.current;
@@ -75,7 +113,12 @@ export function usePagedList<T>(loader: PageLoader<T>): PagedList<T> {
 
     loadingMore.current = true;
     const request = latest.current;
-    setState((current) => ({ ...current, loadingMore: true, problem: undefined }));
+    setState((current) => ({
+      ...current,
+      loadingMore: true,
+      problem: undefined,
+      failure: undefined,
+    }));
     const outcome = await loader(cursor);
     if (request !== latest.current) {
       return;
@@ -83,33 +126,125 @@ export function usePagedList<T>(loader: PageLoader<T>): PagedList<T> {
 
     loadingMore.current = false;
     if (!outcome.ok) {
-      setState((current) => ({ ...current, loadingMore: false, problem: outcome.problem }));
+      setState((current) => ({
+        ...current,
+        loadingMore: false,
+        problem: outcome.problem,
+        failure: 'more',
+      }));
 
       return;
     }
 
     nextCursor.current = outcome.value.next;
+    loadedPages.current.pages += 1;
     setState((current) => ({
       ...current,
-      items: [...current.items, ...outcome.value.items],
+      items: appendNew(current.items, outcome.value.items, idOfItem.current),
       next: outcome.value.next,
+      pages: current.pages + 1,
       loadingMore: false,
     }));
   }, [loader]);
 
+  const focused = useRef(false);
+  const refresh = useCallback(() => {
+    const loaded = loadedPages.current;
+    void load(loaded.loader === loader ? Math.max(1, loaded.pages) : 1);
+  }, [load, loader]);
+
   useFocusEffect(
     useCallback(() => {
-      void reload();
-    }, [reload]),
+      focused.current = true;
+      refresh();
+
+      return () => {
+        focused.current = false;
+        latest.current += 1;
+        loadingMore.current = false;
+      };
+    }, [refresh]),
   );
+
+  useForegroundRefresh(() => {
+    if (focused.current) {
+      refresh();
+    }
+  });
 
   return {
     status: state.status,
     items: state.items,
     problem: state.problem,
+    failure: state.failure,
     hasMore: state.next !== undefined,
     loadingMore: state.loadingMore,
     loadMore,
     reload,
+  };
+}
+
+async function loadRange<T>(
+  loader: PageLoader<T>,
+  pages: number,
+  idOf: (item: T) => string,
+): Promise<Outcome<Loaded<T>>> {
+  const first = await loader(undefined);
+  if (!first.ok) {
+    return first;
+  }
+
+  return { ok: true, value: await following(loader, pages, idOf, pageOf(first.value)) };
+}
+
+async function following<T>(
+  loader: PageLoader<T>,
+  pages: number,
+  idOf: (item: T) => string,
+  loaded: Loaded<T>,
+): Promise<Loaded<T>> {
+  if (loaded.pages >= pages || loaded.next === undefined) {
+    return loaded;
+  }
+
+  const outcome = await loader(loaded.next);
+  if (!outcome.ok) {
+    return loaded;
+  }
+
+  return following(loader, pages, idOf, {
+    items: appendNew(loaded.items, outcome.value.items, idOf),
+    next: outcome.value.next,
+    pages: loaded.pages + 1,
+  });
+}
+
+function pageOf<T>(page: Page<T>): Loaded<T> {
+  return { items: page.items, next: page.next, pages: 1 };
+}
+
+function appendNew<T>(
+  items: readonly T[],
+  added: readonly T[],
+  idOf: (item: T) => string,
+): readonly T[] {
+  const seen = new Set(items.map(idOf));
+
+  return [...items, ...added.filter((item) => !seen.has(idOf(item)))];
+}
+
+function failedRefresh<T>(current: ListState<T>, problem: ApiProblem): ListState<T> {
+  if (current.status === 'loaded' && !isNotFound(problem)) {
+    return { ...current, problem, failure: 'refresh', loadingMore: false };
+  }
+
+  return {
+    ...current,
+    status: 'failed',
+    items: [],
+    pages: 0,
+    problem,
+    failure: 'refresh',
+    loadingMore: false,
   };
 }

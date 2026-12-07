@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { fireEvent, screen, within } from 'expo-router/testing-library';
+import { fireEvent, screen } from 'expo-router/testing-library';
 import { bodyOf, json, noContent, problem } from '../support/fake-api';
 import { press } from '../support/screen-actions';
 import { prepareDevice, renderApp } from '../support/test-app';
@@ -15,16 +15,6 @@ async function privacyDevice() {
   return device;
 }
 
-const SETTING_IDS: Readonly<Record<string, string>> = {
-  'Kto vidí, že práve čítam, a môže sa pridať': 'privacy-liveSessions',
-  'Kto vidí môj les': 'privacy-forest',
-  'Kto vidí moje zoznamy sledujúcich a sledovaných': 'privacy-followLists',
-};
-
-function setting(label: string) {
-  return within(screen.getByTestId(SETTING_IDS[label] ?? label));
-}
-
 describe('privacy', () => {
   it('opens from settings and shows the current choices', async () => {
     await privacyDevice();
@@ -33,10 +23,10 @@ describe('privacy', () => {
     await press('Súkromie');
 
     expect(await screen.findByText('Kto vidí môj les')).toBeTruthy();
-    expect(setting('Kto vidí môj les').getByRole('radio', { name: 'Sledujúci' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Kto vidí môj les, Sledujúci' })).toBeChecked();
     expect(
-      setting('Kto vidí moje zoznamy sledujúcich a sledovaných').getByRole('radio', {
-        name: 'Všetci',
+      screen.getByRole('radio', {
+        name: 'Kto vidí moje zoznamy sledujúcich a sledovaných, Všetci',
       }),
     ).toBeChecked();
   });
@@ -49,16 +39,14 @@ describe('privacy', () => {
     await renderApp('/profile-privacy');
 
     await screen.findByText('Kto vidí môj les');
-    await fireEvent.press(setting('Kto vidí môj les').getByRole('radio', { name: 'Nikto' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Kto vidí môj les, Nikto' }));
 
     expect(await bodyOf(device.api.requestsTo('PUT', '/v1/me/reading-privacy')[0])).toEqual({
       forest: 'nobody',
     });
-    expect(setting('Kto vidí môj les').getByRole('radio', { name: 'Nikto' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Kto vidí môj les, Nikto' })).toBeChecked();
     expect(
-      setting('Kto vidí, že práve čítam, a môže sa pridať').getByRole('radio', {
-        name: 'Sledujúci',
-      }),
+      screen.getByRole('radio', { name: 'Kto vidí, že práve čítam, a môže sa pridať, Sledujúci' }),
     ).toBeChecked();
   });
 
@@ -71,12 +59,12 @@ describe('privacy', () => {
 
     const label = 'Kto vidí moje zoznamy sledujúcich a sledovaných';
     await screen.findByText(label);
-    await fireEvent.press(setting(label).getByRole('radio', { name: 'Nikto' }));
+    await fireEvent.press(screen.getByRole('radio', { name: `${label}, Nikto` }));
 
     expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
       followListsVisibility: 'nobody',
     });
-    expect(setting(label).getByRole('radio', { name: 'Nikto' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: `${label}, Nikto` })).toBeChecked();
   });
 
   it('keeps the choice when saving fails', async () => {
@@ -85,10 +73,10 @@ describe('privacy', () => {
     await renderApp('/profile-privacy');
 
     await screen.findByText('Kto vidí môj les');
-    await fireEvent.press(setting('Kto vidí môj les').getByRole('radio', { name: 'Nikto' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Kto vidí môj les, Nikto' }));
 
     expect(await screen.findByText('Niečo sa pokazilo. Skús to znova.')).toBeTruthy();
-    expect(setting('Kto vidí môj les').getByRole('radio', { name: 'Sledujúci' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Kto vidí môj les, Sledujúci' })).toBeChecked();
   });
 
   it('tolerates a setting value the app does not know', async () => {
@@ -101,8 +89,8 @@ describe('privacy', () => {
 
     await screen.findByText('Kto vidí môj les');
 
-    expect(setting('Kto vidí môj les').getByRole('radio', { name: 'Sledujúci' })).not.toBeChecked();
-    expect(setting('Kto vidí môj les').getByRole('radio', { name: 'Nikto' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Kto vidí môj les, Sledujúci' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Kto vidí môj les, Nikto' })).not.toBeChecked();
   });
 
   it('lists blocked readers and unblocks one', async () => {

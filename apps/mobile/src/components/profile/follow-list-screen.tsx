@@ -19,7 +19,7 @@ export function FollowListScreen({ list: kind }: { readonly list: FollowList }) 
     (cursor: PageCursor | undefined) => profile.profiles.followList(userId, kind, cursor),
     [profile, userId, kind],
   );
-  const list = usePagedList(loader);
+  const list = usePagedList(loader, (summary) => summary.userId);
 
   return (
     <ProfileScreenFrame title={t(TITLES[kind])}>

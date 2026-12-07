@@ -24,7 +24,7 @@ export function ForestSection({ owner }: { readonly owner: TreeOwner }) {
       ),
     [profile, ownerKey],
   );
-  const list = usePagedList(loader);
+  const list = usePagedList(loader, (entry) => entry.tree.readingId);
 
   const open = (entry: TreeEntry) => {
     const readingId = entry.tree.readingId;

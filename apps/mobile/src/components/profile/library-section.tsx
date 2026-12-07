@@ -8,6 +8,7 @@ import type { PageCursor } from '../../profile/paging';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import { fill } from '../../profile/text-format';
 import { usePagedList } from '../../profile/use-paged-list';
+import { usePendingItems } from '../../profile/use-pending-items';
 import { useAppServices } from '../../services/app-services-context';
 import { spacing } from '../../theme/tokens';
 import { FormMessage } from '../form-message';
@@ -52,20 +53,22 @@ function ShelfList({ shelf }: { readonly shelf: Shelf }) {
     (cursor: PageCursor | undefined) => library.shelf(shelf, cursor),
     [library, shelf],
   );
-  const list = usePagedList(loader);
+  const list = usePagedList(loader, (item) => item.workId);
+  const pending = usePendingItems();
 
-  const remove = async (item: LibraryItem) => {
-    setMessage(undefined);
-    const outcome = await library.removeFromWantToRead(item.workId);
-    if (!outcome.ok) {
-      const key = profileMessageOf(outcome.problem);
-      setMessage(key === undefined ? undefined : t(key));
+  const remove = (item: LibraryItem) =>
+    pending.run(item.workId, async () => {
+      setMessage(undefined);
+      const outcome = await library.removeFromWantToRead(item.workId);
+      if (!outcome.ok) {
+        const key = profileMessageOf(outcome.problem);
+        setMessage(key === undefined ? undefined : t(key));
 
-      return;
-    }
+        return;
+      }
 
-    await list.reload();
-  };
+      await list.reload();
+    });
 
   const openTree = (readingId: string | null) => {
     if (readingId === null) {
@@ -102,6 +105,7 @@ function ShelfList({ shelf }: { readonly shelf: Shelf }) {
                     accessibilityLabel: fill('library.remove', {
                       title: item.book?.title ?? t('profile.unknownBook'),
                     }),
+                    disabled: pending.isPending(item.workId),
                     onPress: () => void remove(item),
                   },
                 }

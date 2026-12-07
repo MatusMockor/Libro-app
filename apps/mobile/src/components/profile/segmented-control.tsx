@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { fill } from '../../profile/text-format';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 
 export interface Segment<K extends string> {
@@ -38,6 +39,11 @@ export function SegmentedControl<K extends string>({
         return (
           <Pressable
             key={segment.key}
+            accessibilityLabel={
+              role === 'radio'
+                ? fill('profile.format.labels', { first: label, second: segment.label })
+                : segment.label
+            }
             accessibilityRole={role}
             accessibilityState={
               role === 'tab' ? { selected: active, disabled } : { checked: active, disabled }
@@ -67,6 +73,8 @@ const styles = StyleSheet.create({
   segment: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: sizes.minTouchTarget,
     borderRadius: radii.full,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs,
