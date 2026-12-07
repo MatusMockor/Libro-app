@@ -15,6 +15,7 @@ export class InMemorySecureStore implements SecureKeyValueStore {
   failReads = false;
   failWrites = false;
   failDeletes = false;
+  readonly failAfterDeleting = new Set<string>();
   private heldWrites: HeldWrite[] = [];
 
   getItemAsync(key: string): Promise<string | null> {
@@ -45,6 +46,9 @@ export class InMemorySecureStore implements SecureKeyValueStore {
     }
 
     this.entries.delete(key);
+    if (this.failAfterDeleting.has(key)) {
+      return Promise.reject(new Error('Secure store delete failed after deleting'));
+    }
 
     return Promise.resolve();
   }
@@ -64,6 +68,7 @@ export class InMemorySecureStore implements SecureKeyValueStore {
     this.failReads = false;
     this.failWrites = false;
     this.failDeletes = false;
+    this.failAfterDeleting.clear();
     this.heldWrites = [];
   }
 }

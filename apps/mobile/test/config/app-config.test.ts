@@ -1,5 +1,10 @@
-import { afterEach, describe, expect, it } from '@jest/globals';
-import appConfig, { appSchemes, resolveApiUrl, resolveGoogleIosClientId } from '../../app.config';
+import { describe, expect, it } from '@jest/globals';
+import {
+  appConfigFor,
+  appSchemes,
+  resolveApiUrl,
+  resolveGoogleIosClientId,
+} from '../../app.config';
 import { googleClientFor } from '../../src/config/google-client';
 
 describe('api url', () => {
@@ -41,17 +46,6 @@ describe('google client id', () => {
   const IOS = '1234-ios.apps.googleusercontent.com';
   const REDIRECT_SCHEME = 'com.googleusercontent.apps.1234-ios';
   const IOS_APP = { platform: 'ios', version: '1.0.0' } as const;
-  const configured = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-
-  afterEach(() => {
-    if (configured === undefined) {
-      delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-
-      return;
-    }
-
-    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = configured;
-  });
 
   it('reads the iOS client id and leaves out a blank one', () => {
     expect(resolveGoogleIosClientId({ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ` ${IOS} ` })).toBe(IOS);
@@ -71,9 +65,7 @@ describe('google client id', () => {
   });
 
   it('passes the client id and its redirect scheme to the app', () => {
-    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = IOS;
-
-    const { extra } = appConfig();
+    const { extra } = appConfigFor({ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: IOS });
 
     expect(extra).toMatchObject({
       googleIosClientId: IOS,

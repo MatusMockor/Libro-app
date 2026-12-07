@@ -22,8 +22,10 @@ export interface GoogleAuthentication {
   signIn(): Promise<Outcome<void>>;
 }
 
+export type LocalSignOut = 'done' | 'failed' | 'skipped';
+
 export interface PasswordResetCompletion {
-  readonly deviceSignedOut: boolean;
+  readonly localSignOut: LocalSignOut;
 }
 
 export interface PasswordRecovery {

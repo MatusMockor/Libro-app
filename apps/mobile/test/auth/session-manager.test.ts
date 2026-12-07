@@ -428,6 +428,28 @@ describe('session storage', () => {
     expect((await app.tokens.read())?.refreshToken).toBe('refresh-1');
   });
 
+  it('offers to finish a sign-out as soon as the tokens cannot be deleted', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    const logout = heldResponse();
+    app.api.on('POST', '/v1/auth/logout', logout.responder, () => noContent());
+    failStorage(secureStore, true);
+
+    const signOut = app.services.session.signOut();
+    await nextTick();
+
+    expect(app.services.session.signOutUnfinished.get()).toBe(true);
+
+    failStorage(secureStore, false);
+    const retried = await app.services.session.retrySignOut();
+    logout.answer(noContent());
+
+    expect(retried.ok).toBe(true);
+    expect(secureStore.entries.size).toBe(0);
+    expect(await signOut).toMatchObject({ ok: false, problem: { code: 'storage_unavailable' } });
+    expect(app.services.session.signOutUnfinished.get()).toBe(false);
+  });
+
   it('keeps the unfinished state of a newer sign-out when an older logout settles late', async () => {
     const secureStore = new InMemorySecureStore();
     const app = await signedInApp(secureStore);
@@ -741,5 +763,40 @@ describe('session storage', () => {
     expect((await second).ok).toBe(true);
     expect(app.services.session.status.get()).toBe('signedIn');
     expect((await app.tokens.read())?.refreshToken).toBe('second-refresh');
+  });
+
+  it('never restores a superseded sign-in when the newer one cannot be saved', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = sessionApp(secureStore);
+    app.api
+      .on('POST', '/v1/auth/login', () =>
+        issuedSession({ accessToken: 'first-access', refreshToken: 'first-refresh' }),
+      )
+      .on('POST', '/v1/auth/register', () =>
+        issuedSession({ accessToken: 'second-access', refreshToken: 'second-refresh' }),
+      )
+      .on('POST', '/v1/auth/logout', () => noContent());
+    await app.services.session.restore();
+    const firstSave = secureStore.holdNextWrite();
+    const nextWrite = secureStore.holdNextWrite();
+
+    const first = app.services.emailAuth.signIn(CREDENTIALS);
+    await firstSave.reached;
+    const second = app.services.emailAuth.register(CREDENTIALS);
+    await nextTick();
+    firstSave.release();
+    await nextWrite.reached;
+    secureStore.failWrites = true;
+    nextWrite.release();
+
+    expect(await first).toMatchObject({ ok: false, problem: { code: 'sign_in_superseded' } });
+    expect(await second).toMatchObject({ ok: false, problem: { code: 'storage_unavailable' } });
+
+    secureStore.failWrites = false;
+    const nextLaunch = sessionApp(secureStore);
+    await nextLaunch.services.session.restore();
+
+    expect(nextLaunch.services.session.status.get()).toBe('signedOut');
+    expect(await nextLaunch.tokens.read()).toBeUndefined();
   });
 });

@@ -8,7 +8,11 @@ const GOOGLE_REDIRECT_SCHEME_PREFIX = 'com.googleusercontent.apps.';
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export default function appConfig(): ExpoConfig {
-  const googleIosClientId = resolveGoogleIosClientId(process.env);
+  return appConfigFor(process.env);
+}
+
+export function appConfigFor(env: Environment): ExpoConfig {
+  const googleIosClientId = resolveGoogleIosClientId(env);
 
   return {
     name: 'read more',
@@ -19,7 +23,7 @@ export default function appConfig(): ExpoConfig {
     userInterfaceStyle: 'light',
     plugins: ['expo-router', 'expo-secure-store', 'expo-web-browser'],
     extra: {
-      apiUrl: resolveApiUrl(process.env),
+      apiUrl: resolveApiUrl(env),
       ...(googleIosClientId === undefined
         ? {}
         : { googleIosClientId, googleIosRedirectScheme: googleRedirectScheme(googleIosClientId) }),

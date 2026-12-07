@@ -77,6 +77,22 @@ describe('secure store token store', () => {
     expect(secureStore.entries.size).toBe(0);
   });
 
+  it('writes no tokens when removing the sign-out marker fails after removing it', async () => {
+    const secureStore = new InMemorySecureStore();
+    const store = new SecureStoreTokenStore(secureStore);
+    await store.save(FIRST);
+    secureStore.failDeletes = true;
+    await expect(store.clear()).rejects.toThrow();
+    secureStore.failDeletes = false;
+    secureStore.failAfterDeleting.add('libro.sessionEnded');
+
+    await expect(store.save(SECOND)).rejects.toThrow();
+
+    secureStore.failAfterDeleting.clear();
+    expect(await new SecureStoreTokenStore(secureStore).read()).toBeUndefined();
+    expect(secureStore.entries.size).toBe(0);
+  });
+
   it('writes no tokens when the sign-out marker cannot be read', async () => {
     const secureStore = new InMemorySecureStore();
     const store = new SecureStoreTokenStore(secureStore);

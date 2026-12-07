@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import type { PasswordResetCompletion } from '../auth/auth-services';
+import type { LocalSignOut } from '../auth/auth-services';
 import { newPasswordProblem } from '../auth/credential-rules';
 import { FormMessage } from '../components/form-message';
 import { FormScreen } from '../components/form-screen';
@@ -12,27 +12,9 @@ import { useAppServices, useAuthStatus } from '../services/app-services-context'
 import { useFormProblems } from '../services/use-form-problems';
 import { useSubmission } from '../services/use-submission';
 
-interface CompletedReset extends PasswordResetCompletion {
-  readonly token: string;
-}
-
 export default function ResetPasswordScreen() {
   const router = useRouter();
   const { token } = useLocalSearchParams<{ token?: string }>();
-  const { passwordRecovery } = useAppServices();
-  const signedIn = useAuthStatus() === 'signedIn';
-  const problems = useFormProblems('new');
-  const submission = useSubmission();
-  const [password, setPassword] = useState('');
-  const [completed, setCompleted] = useState<CompletedReset>();
-
-  const continueToSignIn = () => {
-    router.replace('/sign-in');
-  };
-
-  const leave = () => {
-    router.replace(signedIn ? '/' : '/sign-in');
-  };
 
   if (typeof token !== 'string' || token === '') {
     return (
@@ -48,16 +30,36 @@ export default function ResetPasswordScreen() {
     );
   }
 
-  if (completed?.token === token) {
+  return <ResetPasswordForm key={token} token={token} />;
+}
+
+function ResetPasswordForm({ token }: { readonly token: string }) {
+  const router = useRouter();
+  const { passwordRecovery } = useAppServices();
+  const signedIn = useAuthStatus() === 'signedIn';
+  const problems = useFormProblems('new');
+  const submission = useSubmission();
+  const [password, setPassword] = useState('');
+  const [completed, setCompleted] = useState<LocalSignOut>();
+
+  const leave = () => {
+    router.replace(signedIn ? '/' : '/sign-in');
+  };
+
+  if (completed !== undefined) {
     return (
       <FormScreen title={t('auth.resetPassword.title')}>
-        <FormMessage message={t('auth.resetPassword.done')} tone="info" />
         <FormMessage
-          message={
-            completed.deviceSignedOut ? undefined : t('auth.resetPassword.deviceNotSignedOut')
-          }
+          message={signedIn ? t('auth.resetPassword.doneSignedIn') : t('auth.resetPassword.done')}
+          tone="info"
         />
-        <PrimaryButton label={t('auth.resetPassword.continue')} onPress={continueToSignIn} />
+        <FormMessage
+          message={completed === 'failed' ? t('auth.resetPassword.deviceNotSignedOut') : undefined}
+        />
+        <PrimaryButton
+          label={signedIn ? t('common.back') : t('auth.resetPassword.continue')}
+          onPress={leave}
+        />
       </FormScreen>
     );
   }
@@ -79,7 +81,7 @@ export default function ResetPasswordScreen() {
         return;
       }
 
-      setCompleted({ token, deviceSignedOut: outcome.value.deviceSignedOut });
+      setCompleted(outcome.value.localSignOut);
     });
 
   return (

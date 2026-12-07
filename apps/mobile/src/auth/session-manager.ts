@@ -117,19 +117,15 @@ export class SessionManager
     const ownerAfterClear = this.storage.run(() => Promise.resolve(this.storageOwner));
     const ended = await ending;
     const owner = await ownerAfterClear;
+    const ownsSignOut = () => endings === this.endings && owner === this.storageOwner;
+    if (ownsSignOut()) {
+      this.recordSignOut(ended.ok, refreshToken);
+    }
+
     const revoked = await this.revoke(refreshToken);
-    if (endings !== this.endings || owner !== this.storageOwner) {
-      return ended;
+    if (revoked && ownsSignOut()) {
+      this.unrevokedRefreshToken = undefined;
     }
-
-    if (ended.ok) {
-      this.forgetUnfinishedSignOut();
-
-      return ended;
-    }
-
-    this.unrevokedRefreshToken = revoked ? undefined : refreshToken;
-    this.unfinishedSignOut.set(true);
 
     return ended;
   }
@@ -203,6 +199,17 @@ export class SessionManager
     return (await this.api.logout(refreshToken)).ok;
   }
 
+  private recordSignOut(cleared: boolean, refreshToken: string | undefined): void {
+    if (cleared) {
+      this.forgetUnfinishedSignOut();
+
+      return;
+    }
+
+    this.unrevokedRefreshToken = refreshToken;
+    this.unfinishedSignOut.set(true);
+  }
+
   private forgetRevokedToken(endings: number, revoked: boolean): void {
     if (revoked && endings === this.endings) {
       this.unrevokedRefreshToken = undefined;
@@ -236,16 +243,13 @@ export class SessionManager
     this.forgetTokens();
     const tokens = this.tokensOf(session);
     this.tokens = tokens;
-    const saved = await this.persist(tokens);
-    if (!this.isCurrent(generation)) {
-      return this.discard(session);
+    const ownsSignIn = () => this.isCurrent(generation) && attempt === this.attempts;
+    const owner = await this.saveSignIn(tokens, ownsSignIn);
+    if (!ownsSignIn()) {
+      return this.abandon(generation, session, owner);
     }
 
-    if (attempt !== this.attempts) {
-      return this.supersede(session);
-    }
-
-    if (!saved) {
+    if (owner === undefined) {
       this.generation += 1;
       this.forgetTokens();
       await this.api.logout(session.refreshToken);
@@ -259,10 +263,38 @@ export class SessionManager
     return succeeded(undefined);
   }
 
-  private async supersede(session: IssuedSession): Promise<Outcome<void>> {
-    this.generation += 1;
-    this.forgetTokens();
-    await this.storage.run(() => this.clearStore()).catch(() => undefined);
+  private saveSignIn(tokens: SessionTokens, owns: () => boolean): Promise<number | undefined> {
+    return this.storage
+      .run(async () => {
+        if (!owns()) {
+          return undefined;
+        }
+
+        await this.saveStore(tokens);
+        if (owns()) {
+          return this.storageOwner;
+        }
+
+        await this.clearStore();
+
+        return undefined;
+      })
+      .catch(() => undefined);
+  }
+
+  private async abandon(
+    generation: number,
+    session: IssuedSession,
+    owner: number | undefined,
+  ): Promise<Outcome<void>> {
+    if (this.isCurrent(generation)) {
+      this.generation += 1;
+      this.forgetTokens();
+    }
+
+    if (owner !== undefined) {
+      await this.clearStorage(() => this.clearIfOwner(owner));
+    }
 
     return this.discard(session);
   }

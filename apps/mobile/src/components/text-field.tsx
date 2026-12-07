@@ -1,4 +1,5 @@
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { t } from '../i18n';
 import { colors, radii, sizes, spacing, typography } from '../theme/tokens';
 
 type TextFieldInputProps = Pick<
@@ -21,7 +22,9 @@ export function TextField({ label, value, onChangeText, error, hint, ...input }:
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
-        accessibilityLabel={error === undefined ? label : `${label}, ${error}`}
+        accessibilityLabel={
+          error === undefined ? label : t('common.fieldWithError', { label, error })
+        }
         autoCapitalize="none"
         autoCorrect={false}
         onChangeText={onChangeText}

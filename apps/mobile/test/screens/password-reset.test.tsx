@@ -144,6 +144,22 @@ describe('new password from the link', () => {
     ).toEqual({ token: OTHER_RESET_TOKEN, password: 'another brand new password' });
   });
 
+  it('opens another link with an empty form', async () => {
+    await prepareDevice();
+    await launchFromLink(RESET_LINK);
+    await typeInto('Nové heslo', 'short');
+    await press('Uložiť heslo');
+    expect(await screen.findByText('Heslo musí mať aspoň 10 znakov.')).toBeTruthy();
+
+    await act(async () => {
+      router.setParams({ token: OTHER_RESET_TOKEN });
+      await Promise.resolve();
+    });
+
+    expect((await screen.findByLabelText('Nové heslo')).props.value).toBe('');
+    expect(screen.queryByText('Heslo musí mať aspoň 10 znakov.')).toBeNull();
+  });
+
   it('shows an expired link', async () => {
     const device = await prepareDevice();
     device.api.on('POST', '/v1/auth/password-reset/confirm', () =>

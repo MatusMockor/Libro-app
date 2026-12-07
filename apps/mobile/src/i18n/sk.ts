@@ -14,6 +14,7 @@ export const sk = {
   'placeholder.comingSoon': 'Pripravujeme',
   'common.back': 'Späť',
   'common.loading': 'Načítavam',
+  'common.fieldWithError': '{label}, {error}',
   'auth.fields.email': 'E-mail',
   'auth.fields.password': 'Heslo',
   'auth.fields.newPassword': 'Nové heslo',
@@ -40,6 +41,7 @@ export const sk = {
   'auth.resetPassword.intro': 'Zvoľ si nové heslo. Na všetkých zariadeniach ťa potom odhlásime.',
   'auth.resetPassword.submit': 'Uložiť heslo',
   'auth.resetPassword.done': 'Heslo je zmenené. Prihlás sa novým heslom.',
+  'auth.resetPassword.doneSignedIn': 'Heslo je zmenené.',
   'auth.resetPassword.deviceNotSignedOut':
     'Uložené prihlásenie sa z tohto zariadenia nepodarilo vymazať. Ak ťa aplikácia po spustení prihlási, odhlás sa v nastaveniach.',
   'auth.resetPassword.missingToken': 'Odkaz na obnovu hesla je neúplný. Požiadaj o nový.',

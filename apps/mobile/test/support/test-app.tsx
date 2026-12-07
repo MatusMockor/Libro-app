@@ -1,6 +1,7 @@
 import { extractExpoPathFromURL } from 'expo-router/build/fork/extractPathFromURL';
 import { renderRouter } from 'expo-router/testing-library';
 import { SecureStoreTokenStore, type SessionTokens } from '../../src/api';
+import { ExpoGoogleIdTokenProvider } from '../../src/auth/google/expo-google-id-token-provider';
 import { createAppServices, type AppServices } from '../../src/services/app-services';
 import { API_URL, FakeApi, json } from './fake-api';
 import {
@@ -30,10 +31,7 @@ export function sessionApp(secureStore = new InMemorySecureStore()): SessionApp 
     baseUrl: API_URL,
     appClient: { version: '1.0.0', platform: 'ios' },
     tokenStore: tokens,
-    googleIdTokens: {
-      isAvailable: () => false,
-      idTokenFor: () => Promise.resolve({ kind: 'failed' }),
-    },
+    googleIdTokens: new ExpoGoogleIdTokenProvider(undefined),
     clock,
     fetch: api.fetch,
   });

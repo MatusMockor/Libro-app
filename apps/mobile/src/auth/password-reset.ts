@@ -25,8 +25,12 @@ export class PasswordReset implements PasswordRecovery {
       return outcome;
     }
 
+    if (!this.sessions.isCurrent(generation)) {
+      return succeeded({ localSignOut: 'skipped' });
+    }
+
     const ended = await this.sessions.endIfCurrent(generation);
 
-    return succeeded({ deviceSignedOut: ended.ok });
+    return succeeded({ localSignOut: ended.ok ? 'done' : 'failed' });
   }
 }

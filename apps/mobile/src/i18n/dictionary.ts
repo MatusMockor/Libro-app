@@ -12,6 +12,15 @@ export const DEFAULT_LOCALE: Locale = 'sk';
 
 const DICTIONARIES: Readonly<Record<Locale, Dictionary>> = { sk };
 
-export function translate(key: MessageKey, locale: Locale = DEFAULT_LOCALE): string {
-  return DICTIONARIES[locale][key];
+export type MessageParams = Readonly<Record<string, string>>;
+
+export function translate(
+  key: MessageKey,
+  params: MessageParams = {},
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  return DICTIONARIES[locale][key].replace(
+    /\{(\w+)\}/g,
+    (placeholder, name: string) => params[name] ?? placeholder,
+  );
 }
