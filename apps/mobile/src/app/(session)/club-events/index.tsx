@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { ChipTabs } from '../../../components/home/chip-tabs';
 import { DetailFrame } from '../../../components/home/detail-frame';
 import { EventCard } from '../../../components/home/event-card';
@@ -7,9 +7,11 @@ import { LoadMore } from '../../../components/home/load-more';
 import { EmptyState, LoadingState, ProblemState } from '../../../components/home/state-views';
 import type { ClubEvent, EventPeriod } from '../../../club-events/club-events';
 import { usePagedList, type PagedList } from '../../../home/use-paged-list';
+import { usePullToRefresh } from '../../../home/use-pull-to-refresh';
+import { useRefreshOnReturn } from '../../../home/use-refresh-on-return';
 import { t } from '../../../i18n';
 import { useAppServices } from '../../../services/app-services-context';
-import { spacing } from '../../../theme/tokens';
+import { colors, spacing } from '../../../theme/tokens';
 
 const PERIOD_OPTIONS: readonly { readonly value: EventPeriod; readonly label: string }[] = [
   { value: 'upcoming', label: t('events.upcoming') },
@@ -28,6 +30,8 @@ export default function ClubEventsScreen() {
     [home, period],
   );
   const list = usePagedList(load, eventKey);
+  useRefreshOnReturn(list.reload);
+  const pull = usePullToRefresh(list.reload);
 
   return (
     <DetailFrame title={t('events.listTitle')} scroll={false}>
@@ -44,6 +48,14 @@ export default function ClubEventsScreen() {
         }
         ListEmptyComponent={<EventsState list={list} period={period} />}
         ListFooterComponent={<LoadMore list={list} />}
+        refreshControl={
+          <RefreshControl
+            colors={[colors.primary]}
+            refreshing={pull.refreshing}
+            tintColor={colors.primary}
+            onRefresh={pull.onRefresh}
+          />
+        }
       />
     </DetailFrame>
   );

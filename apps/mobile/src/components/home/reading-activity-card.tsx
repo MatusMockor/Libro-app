@@ -1,14 +1,13 @@
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { ApiProblem } from '../../api';
 import type { Activity, ActivityReading } from '../../feed/activity-feed';
-import { bookAuthors, bookTitle, formatDate } from '../../home/format';
+import { bookAuthors, bookTitle, formatDate, translateWith } from '../../home/format';
+import type { CongratulationControl } from '../../home/use-congratulations';
 import { t } from '../../i18n';
-import { useAppServices } from '../../services/app-services-context';
-import { useSubmission } from '../../services/use-submission';
 import { colors, spacing, typography } from '../../theme/tokens';
 import { Card } from './card';
+import { Photo } from './photo';
 import { ReaderLabel } from './reader-label';
 import { SmallButton } from './small-button';
 import { InlineProblem } from './state-views';
@@ -21,12 +20,16 @@ interface ReadingActivityProps {
   readonly mine: boolean;
 }
 
-export function ReadingStartedCard({ activity, reading, mine }: ReadingActivityProps) {
+interface ReadingStartedProps extends ReadingActivityProps {
+  readonly finished: boolean;
+}
+
+export function ReadingStartedCard({ activity, reading, mine, finished }: ReadingStartedProps) {
   const router = useRouter();
 
   return (
     <ReadingFrame activity={activity} reading={reading} headline={t('feed.readingStarted')}>
-      {mine ? null : (
+      {mine || finished ? null : (
         <SmallButton
           label={t('feed.addInsight')}
           onPress={() => {
@@ -40,11 +43,24 @@ export function ReadingStartedCard({ activity, reading, mine }: ReadingActivityP
   );
 }
 
-export function BookFinishedCard({ activity, reading, mine }: ReadingActivityProps) {
+interface BookFinishedProps extends ReadingActivityProps {
+  readonly congratulations: CongratulationControl;
+  readonly onPhotoFailed: () => void;
+}
+
+export function BookFinishedCard({
+  activity,
+  reading,
+  mine,
+  congratulations,
+  onPhotoFailed,
+}: BookFinishedProps) {
   return (
     <ReadingFrame activity={activity} reading={reading} headline={t('feed.bookFinished')}>
-      {reading.review === null ? null : <ReviewSummary review={reading.review} />}
-      {mine ? null : <Congratulate readingId={reading.readingId} />}
+      {reading.review === null ? null : (
+        <ReviewSummary review={reading.review} onPhotoFailed={onPhotoFailed} />
+      )}
+      {mine ? null : <Congratulate readingId={reading.readingId} control={congratulations} />}
     </ReadingFrame>
   );
 }
@@ -73,29 +89,34 @@ function ReadingFrame({ activity, reading, headline, children }: ReadingFramePro
   );
 }
 
-function ReviewSummary({ review }: { readonly review: NonNullable<ActivityReading['review']> }) {
+interface ReviewSummaryProps {
+  readonly review: NonNullable<ActivityReading['review']>;
+  readonly onPhotoFailed: () => void;
+}
+
+function ReviewSummary({ review, onPhotoFailed }: ReviewSummaryProps) {
   const rating = Math.min(MAX_STARS, Math.max(0, Math.round(review.rating)));
 
   return (
     <View style={styles.review}>
-      <Text
-        accessibilityLabel={t('feed.rating').replace('{rating}', rating.toString())}
-        style={styles.stars}
-      >
+      <Text accessibilityLabel={translateWith('feed.rating', { rating })} style={styles.stars}>
         {'★'.repeat(rating) + '☆'.repeat(MAX_STARS - rating)}
       </Text>
       {review.text === null ? null : <Text style={styles.reviewText}>{review.text}</Text>}
+      {review.photo === null ? null : (
+        <Photo photo={review.photo} label={t('feed.reviewPhoto')} onRetry={onPhotoFailed} />
+      )}
     </View>
   );
 }
 
-function Congratulate({ readingId }: { readonly readingId: string }) {
-  const { home } = useAppServices();
-  const submission = useSubmission();
-  const [done, setDone] = useState(false);
-  const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
+interface CongratulateProps {
+  readonly readingId: string;
+  readonly control: CongratulationControl;
+}
 
-  if (done) {
+function Congratulate({ readingId, control }: CongratulateProps) {
+  if (control.isDone(readingId)) {
     return <Text style={styles.done}>{t('feed.congratulated')}</Text>;
   }
 
@@ -103,21 +124,12 @@ function Congratulate({ readingId }: { readonly readingId: string }) {
     <View style={styles.action}>
       <SmallButton
         label={t('feed.congratulate')}
-        disabled={submission.busy}
-        onPress={() =>
-          void submission.run(async () => {
-            setProblem(undefined);
-            const outcome = await home.encouragements.congratulate(readingId);
-            if (!outcome.ok) {
-              setProblem(outcome.problem);
-              return;
-            }
-
-            setDone(true);
-          })
-        }
+        disabled={control.isPending(readingId)}
+        onPress={() => {
+          control.congratulate(readingId);
+        }}
       />
-      <InlineProblem problem={problem} />
+      <InlineProblem problem={control.problemOf(readingId)} />
     </View>
   );
 }

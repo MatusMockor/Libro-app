@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { bookAuthors, bookTitle } from '../../home/format';
+import { bookAuthors, bookTitle, translateWith } from '../../home/format';
 import type { GrowingTree, TreeStage } from '../../home/growing-trees';
-import { useReloadOn } from '../../home/use-reload-on';
+import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
 import { useRemote, type Remote } from '../../home/use-remote';
 import { t, type MessageKey } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
@@ -14,14 +14,14 @@ import { SmallButton } from './small-button';
 import { EmptyState, RemoteView } from './state-views';
 
 interface GrowingTreeSectionProps {
-  readonly refreshTrigger: number;
+  readonly refreshGroup: RefreshGroup;
 }
 
-export function GrowingTreeSection({ refreshTrigger }: GrowingTreeSectionProps) {
+export function GrowingTreeSection({ refreshGroup }: GrowingTreeSectionProps) {
   const { home } = useAppServices();
   const load = useCallback(() => home.growingTrees.latest(), [home]);
   const remote = useRemote(load);
-  useReloadOn(refreshTrigger, remote.reload);
+  useRefreshMember(refreshGroup, remote.reload);
 
   return (
     <Section title={t('home.treeTitle')}>
@@ -60,10 +60,9 @@ export function GrowingTreeCard({ tree }: { readonly tree: GrowingTree }) {
       <Text style={styles.book}>{bookTitle(tree.book)}</Text>
       {authors === undefined ? null : <Text style={styles.meta}>{authors}</Text>}
       <Text style={styles.meta}>
-        {t('home.countedSessions').replace(
-          '{count}',
-          tree.reading.tree.stats.countedSessions.toString(),
-        )}
+        {translateWith('home.countedSessions', {
+          count: tree.reading.tree.stats.countedSessions,
+        })}
       </Text>
     </Card>
   );

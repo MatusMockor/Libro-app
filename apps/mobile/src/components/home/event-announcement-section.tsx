@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import type { ClubEvent } from '../../club-events/club-events';
 import type { Page } from '../../home/page';
-import { useReloadOn } from '../../home/use-reload-on';
+import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
 import { useRemote, type Remote } from '../../home/use-remote';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
@@ -11,15 +11,15 @@ import { Section } from './section';
 import { EmptyState, RemoteView } from './state-views';
 
 interface EventAnnouncementSectionProps {
-  readonly refreshTrigger: number;
+  readonly refreshGroup: RefreshGroup;
 }
 
-export function EventAnnouncementSection({ refreshTrigger }: EventAnnouncementSectionProps) {
+export function EventAnnouncementSection({ refreshGroup }: EventAnnouncementSectionProps) {
   const router = useRouter();
   const { home } = useAppServices();
   const load = useCallback(() => home.clubEvents.list('upcoming', undefined, 1), [home]);
   const remote = useRemote(load);
-  useReloadOn(refreshTrigger, remote.reload);
+  useRefreshMember(refreshGroup, remote.reload);
 
   return (
     <Section

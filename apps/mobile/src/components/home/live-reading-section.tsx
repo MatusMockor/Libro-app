@@ -3,19 +3,21 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ApiProblem } from '../../api';
 import type { LiveSession } from '../../home/live-reading';
+import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
+import { useFocusVisit } from '../../home/use-focus-visit';
 import { usePagedList } from '../../home/use-paged-list';
-import { useReloadOn } from '../../home/use-reload-on';
+import { useRemote } from '../../home/use-remote';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
 import { useSubmission } from '../../services/use-submission';
 import { spacing } from '../../theme/tokens';
-import { LiveSessionCard } from './live-session-card';
+import { LiveSessionCard, type LiveSessionAction } from './live-session-card';
 import { LoadMore } from './load-more';
 import { Section } from './section';
 import { EmptyState, LoadingState, ProblemState } from './state-views';
 
 interface LiveReadingSectionProps {
-  readonly refreshTrigger: number;
+  readonly refreshGroup: RefreshGroup;
 }
 
 interface JoinProblem {
@@ -27,17 +29,22 @@ function sessionKey(session: LiveSession): string {
   return session.sessionId;
 }
 
-export function LiveReadingSection({ refreshTrigger }: LiveReadingSectionProps) {
+export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
   const router = useRouter();
   const { home } = useAppServices();
   const load = useCallback((offset: number | undefined) => home.liveReading.live(offset), [home]);
   const list = usePagedList(load, sessionKey);
-  useReloadOn(refreshTrigger, list.reload);
+  const current = useRemote(useCallback(() => home.liveReading.current(), [home]));
+  useRefreshMember(refreshGroup, list.reload);
+  useRefreshMember(refreshGroup, current.reload);
   const submission = useSubmission();
+  const beginVisit = useFocusVisit();
   const [joinProblem, setJoinProblem] = useState<JoinProblem | undefined>(undefined);
+  const hasOpenSession = current.state.status === 'loaded' && current.state.value !== undefined;
 
   const join = (sessionId: string) =>
     void submission.run(async () => {
+      const stillHere = beginVisit();
       setJoinProblem(undefined);
       const outcome = await home.liveReading.join(sessionId);
       if (!outcome.ok) {
@@ -45,8 +52,18 @@ export function LiveReadingSection({ refreshTrigger }: LiveReadingSectionProps) 
         return;
       }
 
-      router.push('/reading-session');
+      if (stillHere()) {
+        router.push('/reading-session');
+      }
     });
+
+  const actionOf = (session: LiveSession): LiveSessionAction => {
+    if (session.joinedByMe) {
+      return 'joined';
+    }
+
+    return hasOpenSession ? 'return' : 'join';
+  };
 
   return (
     <Section title={t('home.liveTitle')}>
@@ -54,7 +71,7 @@ export function LiveReadingSection({ refreshTrigger }: LiveReadingSectionProps) 
       {list.status === 'failed' && list.problem !== undefined ? (
         <ProblemState problem={list.problem} onRetry={list.retry} />
       ) : null}
-      {list.status === 'ready' && list.items.length === 0 ? (
+      {list.status === 'ready' && list.items.length === 0 && !list.hasMore ? (
         <EmptyState message={t('home.liveEmpty')} />
       ) : null}
       <View style={styles.list}>
@@ -62,10 +79,14 @@ export function LiveReadingSection({ refreshTrigger }: LiveReadingSectionProps) 
           <LiveSessionCard
             key={session.sessionId}
             session={session}
+            action={actionOf(session)}
             joining={submission.busy}
             problem={joinProblem?.sessionId === session.sessionId ? joinProblem.problem : undefined}
             onJoin={() => {
               join(session.sessionId);
+            }}
+            onReturn={() => {
+              router.push('/reading-session');
             }}
             onOpenGroup={() => {
               router.push(`/reading-groups/${session.sessionId}`);

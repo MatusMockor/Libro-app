@@ -1,7 +1,28 @@
 import type { components } from '@libro/contracts';
-import { json, type FakeApi } from '../support/fake-api';
+import { json, problem, type FakeApi } from '../support/fake-api';
 
 type Schemas = components['schemas'];
+
+export function uuidFor(name: string): string {
+  const hex = [0x811c9dc5, 0x2f2f2f2f, 0x5bd1e995, 0x01000193]
+    .map((seed) => fnv1a(name, seed).toString(16).padStart(8, '0'))
+    .join('');
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `8${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join('-');
+}
+
+function fnv1a(value: string, seed: number): number {
+  return Array.from(value).reduce(
+    (hash, character) => Math.imul(hash ^ (character.codePointAt(0) ?? 0), 0x01000193) >>> 0,
+    seed >>> 0,
+  );
+}
 
 export const MY_USER_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -44,7 +65,7 @@ export function liveSession(
 ): Schemas['LiveReadingSession'] {
   return {
     sessionId,
-    readingId: `reading-of-${sessionId}`,
+    readingId: uuidFor(`reading-of-${sessionId}`),
     place: 'kaviareň Mlyn',
     status: 'active',
     startedAt: '2026-12-07T10:00:00.000Z',
@@ -105,7 +126,7 @@ export function postActivity(
   overrides: Partial<Schemas['Activity']> = {},
 ): Schemas['Activity'] {
   return {
-    id: `activity-${item.id}`,
+    id: uuidFor(`activity-${item.id}`),
     kind: 'post',
     actorId: item.authorId,
     actor: item.author,
@@ -114,6 +135,10 @@ export function postActivity(
     reading: null,
     ...overrides,
   };
+}
+
+export function readingIdOf(activityId: string): string {
+  return uuidFor(`reading-${activityId}`);
 }
 
 export function readingActivity(
@@ -128,7 +153,7 @@ export function readingActivity(
     actor: JANA,
     createdAt: '2026-12-05T09:00:00.000Z',
     post: null,
-    reading: { readingId: `reading-${id}`, book: KRAKATIT, review: null },
+    reading: { readingId: readingIdOf(id), book: KRAKATIT, review: null },
     ...overrides,
   };
 }
@@ -170,9 +195,61 @@ export function quietHome(api: FakeApi): FakeApi {
     .on('GET', '/v1/reading-sessions/live', () => json(200, { items: [], nextOffset: null }))
     .on('GET', '/v1/me/growing-trees', () => json(200, { items: [], nextOffset: null }))
     .on('GET', '/v1/feed/activity', () => json(200, { items: [], nextCursor: null }))
-    .on('GET', '/v1/feed/reactions', () => json(200, { reactions: REACTIONS }));
+    .on('GET', '/v1/feed/reactions', () => json(200, { reactions: REACTIONS }))
+    .on('GET', '/v1/reading-sessions/current', () => problem(404, 'reading_session_not_found'));
+}
+
+export function ownSession(
+  id: string,
+  overrides: Partial<Schemas['ReadingSession']> = {},
+): Schemas['ReadingSession'] {
+  return {
+    id,
+    readingId: uuidFor(`reading-of-${id}`),
+    workId: MALY_PRINC.id,
+    place: null,
+    status: 'active',
+    startedAt: '2026-12-07T10:20:00.000Z',
+    endedAt: null,
+    activeSeconds: 0,
+    checkpoints: [],
+    markedParts: [],
+    groupHostSessionId: null,
+    ...overrides,
+  };
+}
+
+export function insight(readingId: string, text: string): Schemas['Insight'] {
+  const id = uuidFor(`insight-${readingId}-${text}`);
+
+  return {
+    id,
+    readingId,
+    decorationId: `insight:${id}`,
+    authorId: MY_USER_ID,
+    author: ME,
+    text,
+    createdAt: '2026-12-07T11:00:00.000Z',
+  };
 }
 
 export function queryOf(request: Request | undefined): URLSearchParams {
   return new URL(request?.url ?? 'http://invalid').searchParams;
+}
+
+export function mediaPhoto(name: string): Schemas['PostPhoto'] {
+  const url = (variant: string) =>
+    `http://api.test/v1/media/files/${uuidFor(name)}/${variant}.webp`;
+
+  return {
+    mediaId: uuidFor(name),
+    width: 1200,
+    height: 800,
+    variants: {
+      small: { url: url('small'), width: 256, height: 171 },
+      medium: { url: url('medium'), width: 1080, height: 720 },
+      large: { url: url('large'), width: 1200, height: 800 },
+    },
+    urlsExpireAt: '2026-12-07T12:00:00.000Z',
+  };
 }

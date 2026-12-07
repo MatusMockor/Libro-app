@@ -1,6 +1,9 @@
 import type { components } from '@libro/contracts';
 import type { ApiClient } from '../api';
 import { settle, succeeded, type Outcome } from '../auth/outcome';
+import { mapOutcome } from './page';
+
+const BOOK_NOT_FOUND = 'book_not_found';
 
 export type ReadingTree = components['schemas']['ReadingTree'];
 export type TreeStage = ReadingTree['tree']['stage'];
@@ -39,14 +42,19 @@ export class HttpGrowingTrees implements GrowingTrees {
       return succeeded(undefined);
     }
 
-    return succeeded({ reading, book: await this.bookOf(reading.workId) });
+    const book = await this.bookOf(reading.workId);
+
+    return mapOutcome(book, (value) => ({ reading, book: value }));
   }
 
-  private async bookOf(workId: string): Promise<BookSummary | undefined> {
+  private async bookOf(workId: string): Promise<Outcome<BookSummary | undefined>> {
     const outcome = await settle(() =>
       this.client.GET('/v1/books/{workId}', { params: { path: { workId } } }),
     );
+    if (!outcome.ok && outcome.problem.code === BOOK_NOT_FOUND) {
+      return succeeded(undefined);
+    }
 
-    return outcome.ok ? outcome.value : undefined;
+    return outcome;
   }
 }

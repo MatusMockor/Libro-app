@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import type { ApiProblem } from '../../api';
@@ -6,31 +5,37 @@ import { BookPicker } from '../../components/home/book-picker';
 import { DetailFrame } from '../../components/home/detail-frame';
 import { InlineProblem } from '../../components/home/state-views';
 import { TextArea } from '../../components/home/text-area';
+import { FormMessage } from '../../components/form-message';
 import { PrimaryButton } from '../../components/primary-button';
 import { POST_PLACE_MAX_LENGTH, POST_TEXT_MAX_LENGTH, type BookChoice } from '../../feed/posts';
-import { codePointLength } from '../../home/format';
+import { textLength } from '../../home/format';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
 import { useSubmission } from '../../services/use-submission';
 import { colors, typography } from '../../theme/tokens';
 
-function codePoints(value: string): number {
-  return codePointLength(value.trim());
-}
-
 export default function NewPostScreen() {
-  const router = useRouter();
   const { home } = useAppServices();
   const submission = useSubmission();
   const [text, setText] = useState('');
   const [place, setPlace] = useState('');
   const [book, setBook] = useState<BookChoice | undefined>(undefined);
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
-  const textLength = codePoints(text);
+  const [published, setPublished] = useState(false);
+
+  if (published) {
+    return (
+      <DetailFrame title={t('feed.newPostTitle')}>
+        <FormMessage message={t('feed.published')} tone="info" />
+      </DetailFrame>
+    );
+  }
+
+  const textCount = textLength(text);
   const valid =
-    textLength > 0 &&
-    textLength <= POST_TEXT_MAX_LENGTH &&
-    codePoints(place) <= POST_PLACE_MAX_LENGTH;
+    textCount > 0 &&
+    textCount <= POST_TEXT_MAX_LENGTH &&
+    textLength(place) <= POST_PLACE_MAX_LENGTH;
 
   return (
     <DetailFrame title={t('feed.newPostTitle')}>
@@ -62,7 +67,7 @@ export default function NewPostScreen() {
               return;
             }
 
-            router.back();
+            setPublished(true);
           })
         }
       />

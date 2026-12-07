@@ -28,7 +28,6 @@ export function SmallButton({
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
-      hitSlop={spacing.xs}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
@@ -54,6 +53,8 @@ const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
     alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minHeight: sizes.minTouchTarget,
     borderRadius: radii.full,
     borderWidth: sizes.hairline,
     paddingHorizontal: spacing.lg,

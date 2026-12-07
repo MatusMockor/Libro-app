@@ -16,7 +16,7 @@ export default function ClubEventScreen() {
     remote.state.status === 'loaded' ? remote.state.value.title : t('events.detailTitle');
 
   return (
-    <DetailFrame title={title}>
+    <DetailFrame title={title} fallback="/club-events">
       <RemoteView remote={remote}>
         {(event) => <EventDetails event={event} onChanged={remote.reload} />}
       </RemoteView>

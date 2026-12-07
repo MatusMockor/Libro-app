@@ -8,6 +8,8 @@ import { SmallButton } from '../../../components/home/small-button';
 import { InlineProblem, RemoteView } from '../../../components/home/state-views';
 import { bookAuthors, bookTitle } from '../../../home/format';
 import { loadGroupView, type GroupView } from '../../../home/group-view';
+import { useFocusVisit } from '../../../home/use-focus-visit';
+import { useRefreshOnReturn } from '../../../home/use-refresh-on-return';
 import { useRemote } from '../../../home/use-remote';
 import { t } from '../../../i18n';
 import { useAppServices } from '../../../services/app-services-context';
@@ -19,6 +21,7 @@ export default function ReadingGroupScreen() {
   const { home } = useAppServices();
   const load = useCallback(() => loadGroupView(home.liveReading, sessionId), [home, sessionId]);
   const remote = useRemote(load);
+  useRefreshOnReturn(remote.reload);
 
   return (
     <DetailFrame title={t('home.groupTitle')}>
@@ -36,9 +39,10 @@ interface GroupDetailsProps {
 }
 
 function GroupDetails({ view, sessionId, onChanged }: GroupDetailsProps) {
-  const { group } = view;
+  const { group, role, mySessionId } = view;
   const title = bookTitle(group.book);
   const authors = bookAuthors(group.book);
+  const canEncourage = role !== 'unknown';
 
   return (
     <View style={styles.details}>
@@ -51,7 +55,8 @@ function GroupDetails({ view, sessionId, onChanged }: GroupDetailsProps) {
           <GroupMemberRow
             member={group.host}
             host
-            mine={group.host.sessionId === view.mySessionId}
+            mine={group.host.sessionId === mySessionId}
+            canEncourage={canEncourage}
             bookTitle={title}
           />
         )}
@@ -60,13 +65,16 @@ function GroupDetails({ view, sessionId, onChanged }: GroupDetailsProps) {
             key={member.sessionId}
             member={member}
             host={false}
-            mine={member.sessionId === view.mySessionId}
+            mine={member.sessionId === mySessionId}
+            canEncourage={canEncourage}
             bookTitle={title}
           />
         ))}
       </View>
       {group.participants.length === 0 ? (
-        <Text style={styles.meta}>{t('home.groupAlone')}</Text>
+        <Text style={styles.meta}>
+          {t(role === 'host' ? 'home.groupWaiting' : 'home.groupNoOthersVisible')}
+        </Text>
       ) : null}
       <GroupAction view={view} sessionId={sessionId} onChanged={onChanged} />
     </View>
@@ -77,15 +85,64 @@ function GroupAction({ view, sessionId, onChanged }: GroupDetailsProps) {
   const router = useRouter();
   const { home } = useAppServices();
   const submission = useSubmission();
+  const beginVisit = useFocusVisit();
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
   const { role, mySessionId } = view;
+
+  if (role === 'unknown') {
+    return (
+      <View style={styles.action}>
+        <Text style={styles.meta}>{t('home.groupRoleUnknown')}</Text>
+        <InlineProblem problem={view.roleProblem} />
+        <SmallButton
+          label={t('home.retry')}
+          disabled={submission.busy}
+          onPress={() => void submission.run(onChanged)}
+        />
+      </View>
+    );
+  }
 
   if (role === 'host') {
     return <Text style={styles.meta}>{t('home.youHost')}</Text>;
   }
 
+  if (role === 'participant' && mySessionId !== undefined) {
+    const leave = () =>
+      void submission.run(async () => {
+        setProblem(undefined);
+        const outcome = await home.liveReading.leave(mySessionId);
+        if (!outcome.ok) {
+          setProblem(outcome.problem);
+          return;
+        }
+
+        await onChanged();
+      });
+
+    return (
+      <View style={styles.action}>
+        <SmallButton label={t('home.leaveGroup')} disabled={submission.busy} onPress={leave} />
+        <InlineProblem problem={problem} />
+      </View>
+    );
+  }
+
+  if (mySessionId !== undefined) {
+    return (
+      <SmallButton
+        label={t('home.returnToReading')}
+        tone="primary"
+        onPress={() => {
+          router.push('/reading-session');
+        }}
+      />
+    );
+  }
+
   const join = () =>
     void submission.run(async () => {
+      const stillHere = beginVisit();
       setProblem(undefined);
       const outcome = await home.liveReading.join(sessionId);
       if (!outcome.ok) {
@@ -93,39 +150,19 @@ function GroupAction({ view, sessionId, onChanged }: GroupDetailsProps) {
         return;
       }
 
-      router.push('/reading-session');
-    });
-
-  const leave = (ownSessionId: string) =>
-    void submission.run(async () => {
-      setProblem(undefined);
-      const outcome = await home.liveReading.leave(ownSessionId);
-      if (!outcome.ok) {
-        setProblem(outcome.problem);
-        return;
+      if (stillHere()) {
+        router.push('/reading-session');
       }
-
-      await onChanged();
     });
 
   return (
     <View style={styles.action}>
-      {role === 'participant' && mySessionId !== undefined ? (
-        <SmallButton
-          label={t('home.leaveGroup')}
-          disabled={submission.busy}
-          onPress={() => {
-            leave(mySessionId);
-          }}
-        />
-      ) : (
-        <SmallButton
-          label={t('home.join')}
-          tone="primary"
-          disabled={submission.busy}
-          onPress={join}
-        />
-      )}
+      <SmallButton
+        label={t('home.join')}
+        tone="primary"
+        disabled={submission.busy}
+        onPress={join}
+      />
       <InlineProblem problem={problem} />
     </View>
   );

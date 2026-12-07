@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../../api';
@@ -8,13 +8,12 @@ import { InlineProblem } from '../../../components/home/state-views';
 import { TextArea } from '../../../components/home/text-area';
 import { FormMessage } from '../../../components/form-message';
 import { PrimaryButton } from '../../../components/primary-button';
-import { TextButton } from '../../../components/text-button';
 import {
   REPORT_REASONS,
   REPORT_TEXT_MAX_LENGTH,
   type ReportReason,
 } from '../../../feed/post-reports';
-import { codePointLength } from '../../../home/format';
+import { textLength } from '../../../home/format';
 import { t, type MessageKey } from '../../../i18n';
 import { useAppServices } from '../../../services/app-services-context';
 import { useSubmission } from '../../../services/use-submission';
@@ -31,27 +30,22 @@ const REASON_OPTIONS = REPORT_REASONS.map((value) => ({ value, label: t(REASON_L
 
 export default function ReportPostScreen() {
   const { postId } = useLocalSearchParams<{ postId: string }>();
-  const router = useRouter();
   const { home } = useAppServices();
   const submission = useSubmission();
   const [reason, setReason] = useState<ReportReason | undefined>(undefined);
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
   const [sent, setSent] = useState(false);
-  const back = () => {
-    router.back();
-  };
 
   if (sent) {
     return (
       <DetailFrame title={t('feed.reportTitle')}>
         <FormMessage message={t('feed.reportSent')} tone="info" />
-        <TextButton label={t('common.back')} onPress={back} />
       </DetailFrame>
     );
   }
 
-  const valid = reason !== undefined && codePointLength(text.trim()) <= REPORT_TEXT_MAX_LENGTH;
+  const valid = reason !== undefined && textLength(text) <= REPORT_TEXT_MAX_LENGTH;
 
   return (
     <DetailFrame title={t('feed.reportTitle')}>

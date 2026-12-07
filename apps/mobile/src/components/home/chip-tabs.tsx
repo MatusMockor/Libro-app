@@ -50,6 +50,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
+    justifyContent: 'center',
+    minHeight: sizes.minTouchTarget,
     borderColor: colors.lineStrong,
     borderRadius: radii.full,
     borderWidth: sizes.hairline,

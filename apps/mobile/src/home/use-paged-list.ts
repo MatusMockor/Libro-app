@@ -17,11 +17,11 @@ export interface PagedList<T> {
   readonly loadMore: () => void;
   readonly reload: () => Promise<void>;
   readonly retry: () => void;
-  readonly update: (change: (item: T) => T) => void;
 }
 
 interface ListState<T, C> {
   readonly source: PageLoader<T, C>;
+  readonly generation: number;
   readonly status: PagedListStatus;
   readonly items: readonly T[];
   readonly next: C | undefined;
@@ -30,9 +30,10 @@ interface ListState<T, C> {
   readonly loadingMore: boolean;
 }
 
-function initialState<T, C>(source: PageLoader<T, C>): ListState<T, C> {
+function initialState<T, C>(source: PageLoader<T, C>, generation = 0): ListState<T, C> {
   return {
     source,
+    generation,
     status: 'loading',
     items: [],
     next: undefined,
@@ -62,8 +63,8 @@ export function usePagedList<T, C>(
     loadingMore.current = false;
     setStored(
       outcome.ok
-        ? { ...initialState(loadPage), status: 'ready', ...firstPage(outcome.value) }
-        : { ...initialState(loadPage), status: 'failed', problem: outcome.problem },
+        ? { ...initialState(loadPage, request), status: 'ready', ...firstPage(outcome.value) }
+        : { ...initialState(loadPage, request), status: 'failed', problem: outcome.problem },
     );
   }, [loadPage]);
 
@@ -76,12 +77,17 @@ export function usePagedList<T, C>(
   }, [reload]);
 
   const loadMore = useCallback(() => {
-    if (loadingMore.current || state.status !== 'ready' || state.next === undefined) {
+    const request = latest.current;
+    const cursor = state.next;
+    if (
+      loadingMore.current ||
+      state.status !== 'ready' ||
+      cursor === undefined ||
+      state.generation !== request
+    ) {
       return;
     }
 
-    const request = latest.current;
-    const cursor = state.next;
     loadingMore.current = true;
     setStored((current) => ({ ...current, loadingMore: true, moreProblem: undefined }));
     void loadPage(cursor).then((outcome) => {
@@ -90,23 +96,16 @@ export function usePagedList<T, C>(
       }
 
       loadingMore.current = false;
-      setStored((current) => appended(current, outcome, keyOf));
+      setStored((current) =>
+        continues(current, loadPage, request, cursor) ? appended(current, outcome, keyOf) : current,
+      );
     });
-  }, [loadPage, keyOf, state.status, state.next]);
+  }, [loadPage, keyOf, state.status, state.next, state.generation]);
 
   const retry = useCallback(() => {
     setStored(initialState(loadPage));
     void reload();
   }, [loadPage, reload]);
-
-  const update = useCallback(
-    (change: (item: T) => T) => {
-      setStored((current) =>
-        current.source === loadPage ? { ...current, items: current.items.map(change) } : current,
-      );
-    },
-    [loadPage],
-  );
 
   return {
     status: state.status,
@@ -118,12 +117,20 @@ export function usePagedList<T, C>(
     loadMore,
     reload,
     retry,
-    update,
   };
 }
 
 function firstPage<T, C>(page: Page<T, C>): Pick<ListState<T, C>, 'items' | 'next'> {
   return { items: page.items, next: page.next };
+}
+
+function continues<T, C>(
+  current: ListState<T, C>,
+  source: PageLoader<T, C>,
+  generation: number,
+  cursor: C,
+): boolean {
+  return current.source === source && current.generation === generation && current.next === cursor;
 }
 
 function appended<T, C>(

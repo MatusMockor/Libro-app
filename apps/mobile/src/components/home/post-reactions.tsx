@@ -1,87 +1,60 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { ApiProblem } from '../../api';
-import type { Outcome } from '../../auth/outcome';
 import type { Post, ReactionOption } from '../../feed/activity-feed';
-import { withLike, withReaction } from '../../feed/post-changes';
+import { translateWith } from '../../home/format';
+import { reactedByMe, type PostResponseControl } from '../../home/use-post-responses';
 import { t } from '../../i18n';
-import { useAppServices } from '../../services/app-services-context';
-import { useSubmission } from '../../services/use-submission';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { InlineProblem } from './state-views';
 
 interface PostReactionsProps {
   readonly post: Post;
   readonly reactionOptions: readonly ReactionOption[];
-  readonly onPostChanged: (post: Post) => void;
+  readonly control: PostResponseControl;
 }
 
-export function PostReactions({ post, reactionOptions, onPostChanged }: PostReactionsProps) {
-  const { home } = useAppServices();
-  const submission = useSubmission();
-  const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
+export function PostReactions({ post, reactionOptions, control }: PostReactionsProps) {
   const [picking, setPicking] = useState(false);
-
-  const send = (request: () => Promise<Outcome<void>>, changed: Post) =>
-    void submission.run(async () => {
-      setProblem(undefined);
-      const outcome = await request();
-      if (!outcome.ok) {
-        setProblem(outcome.problem);
-        return;
-      }
-
-      onPostChanged(changed);
-    });
-
-  const toggleLike = () => {
-    const liked = !post.likedByMe;
-    send(
-      () => (liked ? home.postResponses.like(post.id) : home.postResponses.unlike(post.id)),
-      withLike(post, liked),
-    );
-  };
-
-  const toggleReaction = (option: ReactionOption) => {
-    const reacted = !reactedByMe(post, option.key);
-    setPicking(false);
-    send(
-      () =>
-        reacted
-          ? home.postResponses.react(post.id, option.key)
-          : home.postResponses.unreact(post.id, option.key),
-      withReaction(post, option, reacted, reactionOptions),
-    );
-  };
+  const busy = control.isPending(post.id);
+  const likes = translateWith('feed.likeCount', { count: post.likeCount });
 
   return (
     <View style={styles.box}>
       <View style={styles.row}>
         <Chip
-          label={`${t('feed.like')} ${post.likeCount.toString()}`}
-          accessibilityLabel={t('feed.like')}
+          label={likes}
+          accessibilityLabel={likes}
           selected={post.likedByMe}
-          disabled={submission.busy}
-          onPress={toggleLike}
+          disabled={busy}
+          onPress={() => {
+            control.toggleLike(post);
+          }}
         />
-        {post.reactions.map((reaction) => (
-          <Chip
-            key={reaction.key}
-            label={`${reaction.emoji} ${reaction.count.toString()}`}
-            accessibilityLabel={`${reaction.emoji} ${reaction.count.toString()}`}
-            selected={reaction.reactedByMe}
-            disabled={submission.busy}
-            onPress={() => {
-              toggleReaction(reaction);
-            }}
-          />
-        ))}
+        {post.reactions.map((reaction) => {
+          const label = translateWith('feed.reactionCount', {
+            emoji: reaction.emoji,
+            count: reaction.count,
+          });
+
+          return (
+            <Chip
+              key={reaction.key}
+              label={label}
+              accessibilityLabel={label}
+              selected={reaction.reactedByMe}
+              disabled={busy}
+              onPress={() => {
+                control.toggleReaction(post, reaction);
+              }}
+            />
+          );
+        })}
         {reactionOptions.length === 0 ? null : (
           <Chip
             label={t('feed.react')}
             accessibilityLabel={t('feed.react')}
             selected={picking}
-            disabled={submission.busy}
+            disabled={busy}
             onPress={() => {
               setPicking((open) => !open);
             }}
@@ -94,23 +67,20 @@ export function PostReactions({ post, reactionOptions, onPostChanged }: PostReac
             <Chip
               key={option.key}
               label={option.emoji}
-              accessibilityLabel={t('feed.reactWith').replace('{emoji}', option.emoji)}
+              accessibilityLabel={translateWith('feed.reactWith', { emoji: option.emoji })}
               selected={reactedByMe(post, option.key)}
-              disabled={submission.busy}
+              disabled={busy}
               onPress={() => {
-                toggleReaction(option);
+                setPicking(false);
+                control.toggleReaction(post, option);
               }}
             />
           ))}
         </View>
       ) : null}
-      <InlineProblem problem={problem} />
+      <InlineProblem problem={control.problemOf(post.id)} />
     </View>
   );
-}
-
-function reactedByMe(post: Post, key: string): boolean {
-  return post.reactions.some((reaction) => reaction.key === key && reaction.reactedByMe);
 }
 
 interface ChipProps {
@@ -128,7 +98,6 @@ function Chip({ label, accessibilityLabel, selected, disabled, onPress }: ChipPr
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
-      hitSlop={spacing.xs}
       onPress={onPress}
       style={({ pressed }) => [styles.chip, selected && styles.selected, pressed && styles.pressed]}
     >
@@ -147,6 +116,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
+    justifyContent: 'center',
+    minHeight: sizes.minTouchTarget,
     borderColor: colors.line,
     borderRadius: radii.full,
     borderWidth: sizes.hairline,

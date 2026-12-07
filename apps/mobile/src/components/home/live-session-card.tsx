@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../api';
-import { bookAuthors, bookTitle, readerName } from '../../home/format';
+import { bookAuthors, bookTitle, joinFacts, readerName, translateWith } from '../../home/format';
 import type { LiveSession } from '../../home/live-reading';
 import { t } from '../../i18n';
 import { colors, spacing, typography } from '../../theme/tokens';
@@ -9,22 +9,29 @@ import { ReaderLabel } from './reader-label';
 import { SmallButton } from './small-button';
 import { InlineProblem } from './state-views';
 
+export type LiveSessionAction = 'join' | 'return' | 'joined';
+
 interface LiveSessionCardProps {
   readonly session: LiveSession;
+  readonly action: LiveSessionAction;
   readonly joining: boolean;
   readonly problem: ApiProblem | undefined;
   readonly onJoin: () => void;
+  readonly onReturn: () => void;
   readonly onOpenGroup: () => void;
 }
 
 export function LiveSessionCard({
   session,
+  action,
   joining,
   problem,
   onJoin,
+  onReturn,
   onOpenGroup,
 }: LiveSessionCardProps) {
   const authors = bookAuthors(session.book);
+  const name = readerName(session.host);
 
   return (
     <Card>
@@ -36,21 +43,22 @@ export function LiveSessionCard({
       {authors === undefined ? null : <Text style={styles.meta}>{authors}</Text>}
       <SessionFacts session={session} />
       <View style={styles.actions}>
-        {session.joinedByMe ? (
-          <Text style={styles.joined}>{t('home.joinedByMe')}</Text>
-        ) : (
+        {action === 'joined' ? <Text style={styles.joined}>{t('home.joinedByMe')}</Text> : null}
+        {action === 'join' ? (
           <SmallButton
             label={t('home.join')}
             tone="primary"
             disabled={joining}
             onPress={onJoin}
-            accessibilityLabel={t('home.joinReader').replace('{name}', readerName(session.host))}
+            accessibilityLabel={translateWith('home.joinReader', { name })}
           />
+        ) : (
+          <SmallButton label={t('home.returnToReading')} tone="primary" onPress={onReturn} />
         )}
         <SmallButton
           label={t('home.showGroup')}
           onPress={onOpenGroup}
-          accessibilityLabel={t('home.showGroupOf').replace('{name}', readerName(session.host))}
+          accessibilityLabel={translateWith('home.showGroupOf', { name })}
         />
       </View>
       <InlineProblem problem={problem} />
@@ -59,20 +67,20 @@ export function LiveSessionCard({
 }
 
 function SessionFacts({ session }: { readonly session: LiveSession }) {
-  const facts = [
+  const facts = joinFacts([
     session.place,
     session.progressPage === null
       ? undefined
-      : t('home.onPage').replace('{page}', session.progressPage.toString()),
+      : translateWith('home.onPage', { page: session.progressPage }),
     session.participantCount > 0
-      ? t('home.participants').replace('{count}', session.participantCount.toString())
+      ? translateWith('home.participants', { count: session.participantCount })
       : undefined,
-  ].filter((fact): fact is string => fact !== undefined && fact !== null);
-  if (facts.length === 0) {
+  ]);
+  if (facts === '') {
     return null;
   }
 
-  return <Text style={styles.meta}>{facts.join(' · ')}</Text>;
+  return <Text style={styles.meta}>{facts}</Text>;
 }
 
 const styles = StyleSheet.create({

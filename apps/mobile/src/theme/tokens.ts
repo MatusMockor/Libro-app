@@ -45,6 +45,8 @@ export const sizes = {
   inputHeight: 48,
   hairline: 1,
   formMaxWidth: 480,
+  minTouchTarget: 44,
+  multilineInputHeight: 144,
 } as const;
 
 export const typography = {

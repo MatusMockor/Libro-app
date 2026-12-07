@@ -1,6 +1,5 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { codePointLength } from '../../home/format';
-import { t } from '../../i18n';
+import { textLength, translateWith } from '../../home/format';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 
 interface TextAreaProps {
@@ -20,7 +19,7 @@ export function TextArea({
   placeholder,
   multiline = true,
 }: TextAreaProps) {
-  const length = codePointLength(value);
+  const length = textLength(value);
 
   return (
     <View style={styles.field}>
@@ -36,9 +35,7 @@ export function TextArea({
         value={value}
       />
       <Text style={[styles.counter, length > maxLength && styles.over]}>
-        {t('home.characterCount')
-          .replace('{count}', length.toString())
-          .replace('{max}', maxLength.toString())}
+        {translateWith('home.characterCount', { count: length, max: maxLength })}
       </Text>
     </View>
   );
@@ -64,7 +61,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   multiline: {
-    minHeight: sizes.inputHeight * 3,
+    minHeight: sizes.multilineInputHeight,
   },
   counter: {
     ...typography.caption,

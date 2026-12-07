@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ChipTabs } from '../../../../components/home/chip-tabs';
 import { DetailFrame } from '../../../../components/home/detail-frame';
 import { LoadMore } from '../../../../components/home/load-more';
@@ -9,6 +9,7 @@ import { EmptyState, LoadingState, ProblemState } from '../../../../components/h
 import type { AttendanceStatus, ClubEventAttendee } from '../../../../club-events/club-events';
 import { formatDate } from '../../../../home/format';
 import { usePagedList, type PagedList } from '../../../../home/use-paged-list';
+import { usePullToRefresh } from '../../../../home/use-pull-to-refresh';
 import { t } from '../../../../i18n';
 import { useAppServices } from '../../../../services/app-services-context';
 import { colors, sizes, spacing, typography } from '../../../../theme/tokens';
@@ -31,9 +32,14 @@ export default function ClubEventAttendeesScreen() {
     [home, eventId, status],
   );
   const list = usePagedList(load, attendeeKey);
+  const pull = usePullToRefresh(list.reload);
 
   return (
-    <DetailFrame title={t('events.attendeesTitle')} scroll={false}>
+    <DetailFrame
+      title={t('events.attendeesTitle')}
+      scroll={false}
+      fallback={`/club-events/${eventId}`}
+    >
       <FlatList
         contentContainerStyle={styles.content}
         data={list.items}
@@ -51,6 +57,14 @@ export default function ClubEventAttendeesScreen() {
         }
         ListEmptyComponent={<AttendeesState list={list} />}
         ListFooterComponent={<LoadMore list={list} />}
+        refreshControl={
+          <RefreshControl
+            colors={[colors.primary]}
+            refreshing={pull.refreshing}
+            tintColor={colors.primary}
+            onRefresh={pull.onRefresh}
+          />
+        }
       />
     </DetailFrame>
   );
