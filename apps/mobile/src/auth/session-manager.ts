@@ -38,6 +38,7 @@ export class SessionManager
   private generation = 0;
   private attempts = 0;
   private endings = 0;
+  private storageOwner = 0;
 
   constructor(options: SessionManagerOptions) {
     this.store = options.store;
@@ -112,10 +113,12 @@ export class SessionManager
   async signOut(): Promise<Outcome<void>> {
     const refreshToken = this.tokens?.refreshToken;
     const ending = this.end();
-    const generation = this.generation;
+    const endings = this.endings;
+    const ownerAfterClear = this.storage.run(() => Promise.resolve(this.storageOwner));
     const ended = await ending;
+    const owner = await ownerAfterClear;
     const revoked = await this.revoke(refreshToken);
-    if (!this.isCurrent(generation)) {
+    if (endings !== this.endings || owner !== this.storageOwner) {
       return ended;
     }
 
@@ -136,17 +139,18 @@ export class SessionManager
       return succeeded(undefined);
     }
 
-    const generation = this.generation;
+    const endings = this.endings;
+    const owner = this.storageOwner;
     const refreshToken = this.unrevokedRefreshToken;
-    const cleared = await this.clearStorage(() => this.clearIfCurrent(generation));
+    const cleared = await this.clearStorage(() => this.clearIfOwner(owner));
     const revoked = await this.revoke(refreshToken);
     if (!cleared) {
-      this.forgetRevokedToken(generation, revoked);
+      this.forgetRevokedToken(endings, revoked);
 
       return failed(clientProblem(STORAGE_UNAVAILABLE));
     }
 
-    if (this.isCurrent(generation)) {
+    if (endings === this.endings) {
       this.forgetUnfinishedSignOut();
     }
 
@@ -158,7 +162,7 @@ export class SessionManager
     this.endings += 1;
     this.forgetTokens();
     this.authStatus.set('signedOut');
-    const cleared = await this.clearStorage(() => this.store.clear());
+    const cleared = await this.clearStorage(() => this.clearStore());
     if (!cleared) {
       return failed(clientProblem(STORAGE_UNAVAILABLE));
     }
@@ -173,12 +177,22 @@ export class SessionManager
     );
   }
 
-  private clearIfCurrent(generation: number): Promise<void> {
-    if (!this.isCurrent(generation)) {
+  private clearIfOwner(owner: number): Promise<void> {
+    if (owner !== this.storageOwner) {
       return Promise.resolve();
     }
 
-    return this.store.clear();
+    return this.clearStore();
+  }
+
+  private async clearStore(): Promise<void> {
+    await this.store.clear();
+    this.storageOwner += 1;
+  }
+
+  private async saveStore(tokens: SessionTokens): Promise<void> {
+    await this.store.save(tokens);
+    this.storageOwner += 1;
   }
 
   private async revoke(refreshToken: string | undefined): Promise<boolean> {
@@ -189,8 +203,8 @@ export class SessionManager
     return (await this.api.logout(refreshToken)).ok;
   }
 
-  private forgetRevokedToken(generation: number, revoked: boolean): void {
-    if (revoked && this.isCurrent(generation)) {
+  private forgetRevokedToken(endings: number, revoked: boolean): void {
+    if (revoked && endings === this.endings) {
       this.unrevokedRefreshToken = undefined;
     }
   }
@@ -248,7 +262,7 @@ export class SessionManager
   private async supersede(session: IssuedSession): Promise<Outcome<void>> {
     this.generation += 1;
     this.forgetTokens();
-    await this.storage.run(() => this.store.clear()).catch(() => undefined);
+    await this.storage.run(() => this.clearStore()).catch(() => undefined);
 
     return this.discard(session);
   }
@@ -326,7 +340,7 @@ export class SessionManager
 
   private persist(tokens: SessionTokens): Promise<boolean> {
     return this.storage
-      .run(() => this.store.save(tokens))
+      .run(() => this.saveStore(tokens))
       .then(
         () => true,
         () => false,
