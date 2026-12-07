@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { t } from '../../i18n';
 import { goBackOrToProfile } from '../../profile/navigation';
 import { colors, sizes, spacing, typography } from '../../theme/tokens';
@@ -11,19 +11,24 @@ interface ProfileScreenFrameProps {
   readonly title?: string;
   readonly showBack?: boolean;
   readonly headerAction?: ReactNode;
+  readonly aboveTabBar?: boolean;
   readonly children: ReactNode;
 }
+
+const STACK_EDGES: readonly Edge[] = ['top', 'left', 'right', 'bottom'];
+const TAB_EDGES: readonly Edge[] = ['top', 'left', 'right'];
 
 export function ProfileScreenFrame({
   title,
   showBack = true,
   headerAction,
+  aboveTabBar = false,
   children,
 }: ProfileScreenFrameProps) {
   const router = useRouter();
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+    <SafeAreaView edges={aboveTabBar ? TAB_EDGES : STACK_EDGES} style={styles.screen}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.screen}

@@ -78,6 +78,10 @@ export default function PersonScreen() {
                 submission={relationship}
                 onBlockedChange={(next) => {
                   setBlocked(next);
+                  if (next) {
+                    followingChanged(false);
+                  }
+
                   void person.reload();
                 }}
               />

@@ -8,12 +8,14 @@ export const LIBRARY_PAGE_SIZE = 20;
 
 export class HttpLibraryShelves implements LibraryShelves {
   private readonly client: ApiClient;
+  private readonly runningChanges = new Set<Promise<unknown>>();
 
   constructor(client: ApiClient) {
     this.client = client;
   }
 
   async shelf(shelf: Shelf, cursor: PageCursor | undefined): Promise<Outcome<Page<LibraryItem>>> {
+    await Promise.allSettled([...this.runningChanges]);
     const outcome = await settle(() =>
       this.client.GET('/v1/me/library', {
         params: { query: { shelf, limit: LIBRARY_PAGE_SIZE, offset: offsetOf(cursor) } },
@@ -24,16 +26,30 @@ export class HttpLibraryShelves implements LibraryShelves {
   }
 
   wantToRead(workId: string): Promise<Outcome<void>> {
-    return settle(() =>
-      this.client.PUT('/v1/me/library/want-to-read/{workId}', { params: { path: { workId } } }),
+    return this.change(
+      settle(() =>
+        this.client.PUT('/v1/me/library/want-to-read/{workId}', { params: { path: { workId } } }),
+      ),
     );
   }
 
   removeFromWantToRead(workId: string): Promise<Outcome<void>> {
-    return settle(() =>
-      this.client.DELETE('/v1/me/library/want-to-read/{workId}', {
-        params: { path: { workId } },
-      }),
+    return this.change(
+      settle(() =>
+        this.client.DELETE('/v1/me/library/want-to-read/{workId}', {
+          params: { path: { workId } },
+        }),
+      ),
     );
+  }
+
+  private change<T>(running: Promise<T>): Promise<T> {
+    const forget = () => {
+      this.runningChanges.delete(running);
+    };
+    this.runningChanges.add(running);
+    void running.then(forget, forget);
+
+    return running;
   }
 }

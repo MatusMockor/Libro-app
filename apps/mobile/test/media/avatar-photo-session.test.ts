@@ -1,10 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
-import { issuedSession, json, noContent } from '../support/fake-api';
+import { bodyOf, issuedSession, json, noContent, problem } from '../support/fake-api';
+import { heldResponse } from '../support/held-response';
 import { fakePhotoLibrary } from '../support/fake-photo-library';
+import { ownProfile } from '../profile/profile-fixtures';
 import { sessionApp, type SessionApp } from '../support/test-app';
 
 const CREDENTIALS = { email: 'reader@example.com', password: 'correct horse battery' };
 const MEDIA_ID = 'f0e1d2c3-b4a5-4968-8776-655443322110';
+const OTHER_MEDIA_ID = 'a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d';
 
 async function signedInApp(): Promise<SessionApp> {
   const app = sessionApp();
@@ -58,6 +61,72 @@ describe('avatar photo across sessions', () => {
     });
     expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
     expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(false);
+  });
+});
+
+describe('avatar changes outliving the avatar screen', () => {
+  it('keeps the photo waiting for a retry when an upload of the previous account finishes', async () => {
+    const app = await signedInApp();
+    const staleUpload = heldResponse();
+    app.api.on('POST', '/v1/media', staleUpload.responder, () => json(201, { id: MEDIA_ID }));
+    app.api.on('PATCH', '/v1/me/profile', () => problem(503, 'service_unavailable'));
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+
+    const stale = app.services.profile.avatar.choosePhoto();
+    await waitFor(() => app.api.requestsTo('POST', '/v1/media').length === 1);
+    await app.services.session.signOut();
+    await app.services.emailAuth.signIn(CREDENTIALS);
+    await app.services.profile.avatar.choosePhoto();
+    staleUpload.release(json(201, { id: OTHER_MEDIA_ID }));
+
+    expect(await stale).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(true);
+  });
+
+  it('does not set a photo whose upload finished after a preset was chosen', async () => {
+    const app = await signedInApp();
+    const upload = heldResponse();
+    app.api.on('POST', '/v1/media', upload.responder);
+    app.api.on('PATCH', '/v1/me/profile', () =>
+      json(200, ownProfile({ avatarPreset: 'avatar_02' })),
+    );
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+
+    const choosing = app.services.profile.avatar.choosePhoto();
+    await waitFor(() => app.api.requestsTo('POST', '/v1/media').length === 1);
+    expect((await app.services.profile.avatar.choosePreset('avatar_02')).ok).toBe(true);
+    upload.release(json(201, { id: MEDIA_ID }));
+
+    expect(await choosing).toEqual({ ok: true, value: undefined });
+    const saves = app.api.requestsTo('PATCH', '/v1/me/profile');
+    expect(saves).toHaveLength(1);
+    expect(await bodyOf(saves[0])).toEqual({ avatarPreset: 'avatar_02' });
+    expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(false);
+  });
+
+  it('keeps a photo a newer retry kept when an earlier preset succeeds', async () => {
+    const app = await signedInApp();
+    const preset = heldResponse();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    app.api.on(
+      'PATCH',
+      '/v1/me/profile',
+      () => problem(503, 'service_unavailable'),
+      preset.responder,
+      () => problem(503, 'service_unavailable'),
+    );
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+
+    await app.services.profile.avatar.choosePhoto();
+    const choosingPreset = app.services.profile.avatar.choosePreset('avatar_02');
+    await app.services.profile.avatar.retryPhoto();
+    preset.release(json(200, ownProfile({ avatarPreset: 'avatar_02' })));
+
+    expect((await choosingPreset).ok).toBe(true);
+    expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(true);
   });
 });
 

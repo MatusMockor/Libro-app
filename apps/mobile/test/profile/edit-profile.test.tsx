@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { editedBytesOf, fakePhotoLibrary } from '../support/fake-photo-library';
 import { bodyOf, json, problem } from '../support/fake-api';
+import { returnToForeground } from '../support/app-state';
 import { press, settleApp, typeInto } from '../support/screen-actions';
 import { heldResponse } from '../support/held-response';
 import { prepareDevice, renderApp } from '../support/test-app';
@@ -138,6 +139,35 @@ describe('edit profile', () => {
     await screen.findByRole('button', { name: 'Upraviť profil' });
     expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
       displayName: 'Mária K.',
+    });
+  });
+
+  it('keeps an edited field through refreshes that change it on the server', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api);
+    device.api.on(
+      'GET',
+      '/v1/me/profile',
+      () => json(200, ownProfile()),
+      () => json(200, ownProfile({ bio: 'Nový text.' })),
+      () => json(200, ownProfile({ bio: 'Text z tabletu.', displayName: 'Mária z tabletu' })),
+    );
+    device.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile({ bio: 'Nový text.' })));
+    await renderApp('/profile-edit');
+
+    await typeInto('O mne', 'Nový text.');
+    await returnToForeground();
+    await settleApp();
+    await returnToForeground();
+
+    expect(await screen.findByDisplayValue('Mária z tabletu')).toBeTruthy();
+    expect(screen.getByDisplayValue('Nový text.')).toBeTruthy();
+
+    await press('Uložiť');
+
+    await screen.findByRole('button', { name: 'Upraviť profil' });
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      bio: 'Nový text.',
     });
   });
 
@@ -332,6 +362,22 @@ describe('avatar', () => {
     expect(saves).toHaveLength(2);
     expect(await bodyOf(saves[1])).toEqual({ avatarMediaId: MEDIA_ID });
     expect(screen.queryByRole('button', { name: 'Skúsiť znova nastaviť fotku' })).toBeNull();
+  });
+
+  it('offers setting the uploaded photo again when the avatar screen is reopened', async () => {
+    const device = await editingReader();
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+    device.api.on('POST', '/v1/media', () => json(201, MEDIA));
+    device.api.on('PATCH', '/v1/me/profile', () => problem(503, 'service_unavailable'));
+    await renderApp('/profile-edit');
+
+    await press('Zmeniť fotku alebo avatar');
+    await press('Vybrať fotku z galérie');
+    await screen.findByRole('button', { name: 'Skúsiť znova nastaviť fotku' });
+    await press('Späť');
+    await press('Zmeniť fotku alebo avatar');
+
+    expect(await screen.findByRole('button', { name: 'Skúsiť znova nastaviť fotku' })).toBeTruthy();
   });
 
   it('does nothing when picking is cancelled', async () => {

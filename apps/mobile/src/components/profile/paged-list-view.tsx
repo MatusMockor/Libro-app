@@ -45,7 +45,7 @@ export function PagedListView<T>({
     );
   }
 
-  if (list.items.length === 0) {
+  if (list.items.length === 0 && !list.hasMore) {
     return <StateMessage message={emptyMessage} />;
   }
 

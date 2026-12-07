@@ -22,6 +22,8 @@ export interface ProfileForm {
   readonly topBooks: readonly TopBook[];
 }
 
+export type ProfileFormField = keyof ProfileForm;
+
 export type ProfileTextField =
   'handle' | 'displayName' | 'bio' | 'favouriteQuote' | 'favouriteCafe';
 
@@ -92,11 +94,14 @@ export function changesOf(form: ProfileForm, base: OwnProfile): ProfileChanges {
   };
 }
 
-export function rebase(form: ProfileForm, base: OwnProfile, latest: OwnProfile): ProfileForm {
-  const original = formOf(base);
+export function rebase(
+  form: ProfileForm,
+  touched: ReadonlySet<ProfileFormField>,
+  latest: OwnProfile,
+): ProfileForm {
   const fresh = formOf(latest);
-  const kept = <K extends keyof ProfileForm>(field: K): ProfileForm[K] =>
-    keyOf(form[field]) === keyOf(original[field]) ? fresh[field] : form[field];
+  const kept = <K extends ProfileFormField>(field: K): ProfileForm[K] =>
+    touched.has(field) ? form[field] : fresh[field];
 
   return {
     handle: kept('handle'),
@@ -150,16 +155,6 @@ function optionalText(value: string): string | null {
   const normalised = normaliseText(value);
 
   return normalised === '' ? null : normalised;
-}
-
-function keyOf(value: ProfileForm[keyof ProfileForm]): string {
-  if (typeof value === 'string') {
-    return value;
-  }
-
-  return JSON.stringify(
-    value.map((item: string | TopBook) => (typeof item === 'string' ? item : item.id)),
-  );
 }
 
 function sameList(left: readonly string[], right: readonly string[]): boolean {

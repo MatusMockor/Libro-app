@@ -48,7 +48,7 @@ export function ForestSection({ owner }: { readonly owner: TreeOwner }) {
         <StateMessage
           message={t('profile.tree.bookUnavailable')}
           actionLabel={t('profile.retry')}
-          onAction={() => void list.reload()}
+          onAction={() => void list.refresh()}
         />
       ) : null}
       <PagedListView

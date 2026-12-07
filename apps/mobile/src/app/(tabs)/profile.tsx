@@ -25,6 +25,7 @@ export default function ProfileScreen() {
   return (
     <ProfileScreenFrame
       showBack={false}
+      aboveTabBar
       headerAction={
         <TextButton
           label={t('screens.profile.settings')}

@@ -16,12 +16,17 @@ interface UploadedPhoto {
   readonly mediaId: string;
 }
 
+interface KeptPhoto extends UploadedPhoto {
+  readonly operation: number;
+}
+
 export class HttpAvatarChanges implements AvatarChanges {
   private readonly profiles: Profiles;
   private readonly picker: PhotoPicker;
   private readonly uploads: MediaUploads;
   private readonly sessions: AvatarSessions;
-  private unapplied: UploadedPhoto | undefined = undefined;
+  private unapplied: KeptPhoto | undefined = undefined;
+  private latestOperation = 0;
 
   constructor(
     profiles: Profiles,
@@ -36,6 +41,7 @@ export class HttpAvatarChanges implements AvatarChanges {
   }
 
   async choosePhoto(): Promise<Outcome<OwnProfile | undefined>> {
+    const operation = this.begin();
     const generation = this.sessions.currentGeneration();
     const pick = await this.picker.pick();
     if (pick.kind === 'failed') {
@@ -59,7 +65,7 @@ export class HttpAvatarChanges implements AvatarChanges {
       return media;
     }
 
-    return this.apply({ generation, mediaId: media.value.id });
+    return this.apply({ generation, mediaId: media.value.id }, operation);
   }
 
   hasUnappliedPhoto(): boolean {
@@ -74,35 +80,57 @@ export class HttpAvatarChanges implements AvatarChanges {
       return succeeded(undefined);
     }
 
-    return this.apply(photo);
+    return this.apply(photo, this.begin());
   }
 
-  async choosePreset(preset: AvatarPreset): Promise<Outcome<OwnProfile>> {
-    return this.settled(await this.profiles.update({ avatarPreset: preset }));
+  choosePreset(preset: AvatarPreset): Promise<Outcome<OwnProfile>> {
+    return this.replacePhoto(() => this.profiles.update({ avatarPreset: preset }));
   }
 
-  async remove(): Promise<Outcome<OwnProfile>> {
-    return this.settled(await this.profiles.update({ avatarMediaId: null, avatarPreset: null }));
+  remove(): Promise<Outcome<OwnProfile>> {
+    return this.replacePhoto(() =>
+      this.profiles.update({ avatarMediaId: null, avatarPreset: null }),
+    );
   }
 
-  private async apply(photo: UploadedPhoto): Promise<Outcome<OwnProfile>> {
-    this.unapplied = photo;
+  private begin(): number {
+    this.latestOperation += 1;
+
+    return this.latestOperation;
+  }
+
+  private async apply(
+    photo: UploadedPhoto,
+    operation: number,
+  ): Promise<Outcome<OwnProfile | undefined>> {
     if (!this.sessions.isCurrent(photo.generation)) {
-      this.unapplied = undefined;
-
       return failed(clientProblem(SESSION_CHANGED));
     }
 
+    if (operation !== this.latestOperation) {
+      return succeeded(undefined);
+    }
+
+    const kept = { generation: photo.generation, mediaId: photo.mediaId, operation };
+    this.unapplied = kept;
     const outcome = await this.profiles.update({ avatarMediaId: photo.mediaId });
-    if (this.unapplied === photo && (outcome.ok || !isPassing(outcome.problem))) {
+    if (this.unapplied !== kept) {
+      return outcome;
+    }
+
+    if (outcome.ok || !isPassing(outcome.problem) || operation !== this.latestOperation) {
       this.unapplied = undefined;
     }
 
     return outcome;
   }
 
-  private settled(outcome: Outcome<OwnProfile>): Outcome<OwnProfile> {
-    if (outcome.ok) {
+  private async replacePhoto(
+    change: () => Promise<Outcome<OwnProfile>>,
+  ): Promise<Outcome<OwnProfile>> {
+    const operation = this.begin();
+    const outcome = await change();
+    if (outcome.ok && this.unapplied !== undefined && this.unapplied.operation < operation) {
       this.unapplied = undefined;
     }
 

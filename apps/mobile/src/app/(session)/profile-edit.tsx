@@ -25,6 +25,7 @@ import {
   validate,
   type ProfileFieldErrors,
   type ProfileForm,
+  type ProfileFormField,
 } from '../../profile/profile-form';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import { MAX_GENRES, MAX_TOP_BOOKS } from '../../profile/profile-rules';
@@ -57,6 +58,7 @@ interface EditProfileFormProps {
 interface Draft {
   readonly base: OwnProfile;
   readonly form: ProfileForm;
+  readonly touched: ReadonlySet<ProfileFormField>;
 }
 
 function EditProfileForm({ profile: current, onSaved }: EditProfileFormProps) {
@@ -64,7 +66,11 @@ function EditProfileForm({ profile: current, onSaved }: EditProfileFormProps) {
   const { profile } = useAppServices();
   const submission = useSubmission();
   const focused = useFocused();
-  const [draft, setDraft] = useState<Draft>(() => ({ base: current, form: formOf(current) }));
+  const [draft, setDraft] = useState<Draft>(() => ({
+    base: current,
+    form: formOf(current),
+    touched: new Set(),
+  }));
   const [errors, setErrors] = useState<ProfileFieldErrors>({});
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [addingBook, setAddingBook] = useState(false);
@@ -72,11 +78,15 @@ function EditProfileForm({ profile: current, onSaved }: EditProfileFormProps) {
   const form = draft.form;
 
   if (draft.base !== current) {
-    setDraft({ base: current, form: rebase(draft.form, draft.base, current) });
+    setDraft({ ...draft, base: current, form: rebase(draft.form, draft.touched, current) });
   }
 
-  const change = <K extends keyof ProfileForm>(field: K, value: ProfileForm[K]) => {
-    setDraft((previous) => ({ ...previous, form: { ...previous.form, [field]: value } }));
+  const change = <K extends ProfileFormField>(field: K, value: ProfileForm[K]) => {
+    setDraft((previous) => ({
+      ...previous,
+      form: { ...previous.form, [field]: value },
+      touched: new Set([...previous.touched, field]),
+    }));
   };
 
   const toggleGenre = (genre: string) => {

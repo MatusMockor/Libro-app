@@ -28,7 +28,7 @@ export default function AvatarScreen() {
   const { profile } = useAppServices();
   const submission = useSubmission();
   const [feedback, setFeedback] = useState<Feedback | undefined>(undefined);
-  const [canRetryPhoto, setCanRetryPhoto] = useState(false);
+  const [canRetryPhoto, setCanRetryPhoto] = useState(() => profile.avatar.hasUnappliedPhoto());
   const own = useRemote(useCallback(() => profile.profiles.own(), [profile]));
 
   const apply = (change: () => Promise<Outcome<OwnProfile | undefined>>) =>

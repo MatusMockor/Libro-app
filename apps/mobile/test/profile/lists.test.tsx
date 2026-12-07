@@ -9,6 +9,7 @@ import {
   BOOK,
   catalogueBook,
   JANA_ID,
+  libraryItem,
   OTHER_BOOK,
   OTHER_WORK_ID,
   ownProfile,
@@ -234,5 +235,106 @@ describe('privacy saves', () => {
 
     expect(screen.getByRole('radio', { name: 'Kto vidí môj les, Nikto' })).toBeChecked();
     expect(screen.getByRole('radio', { name: `${followLists}, Nikto` })).toBeChecked();
+  });
+});
+
+describe('paged lists that change between pages', () => {
+  it('keeps every row and offers a retry when a later page fails to refresh', async () => {
+    const device = await signedInReader();
+    servesBooks(device.api);
+    device.api.on(
+      'GET',
+      '/v1/me/forest',
+      () => json(200, page([readingTree()], 20)),
+      () => json(200, page([OTHER_TREE])),
+      () => json(200, page([readingTree()], 20)),
+      () => problem(503, 'service_unavailable'),
+    );
+    await renderApp('/profile');
+
+    await press('Načítať ďalšie');
+    expect(await screen.findByText(OTHER_BOOK.title)).toBeTruthy();
+
+    await returnToForeground();
+
+    expect(await screen.findByText('Niečo sa pokazilo. Skús to znova.')).toBeTruthy();
+    expect(screen.getByText(BOOK.title)).toBeTruthy();
+    expect(screen.getByText(OTHER_BOOK.title)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Skúsiť znova' })).toBeTruthy();
+  });
+
+  it('drops the rows when the next page says the list no longer exists', async () => {
+    const device = await signedInReader();
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}/followers`,
+      () => json(200, page([summary({ userId: OTHER_WORK_ID, displayName: 'Peter' })], 20)),
+      () => problem(404, 'profile_not_found'),
+    );
+    await renderApp(`/people/${JANA_ID}/followers`);
+
+    await press('Načítať ďalšie');
+
+    expect(await screen.findByText('Zoznam sa nepodarilo načítať.')).toBeTruthy();
+    expect(screen.queryByText('Peter')).toBeNull();
+  });
+
+  it('offers the next page after an empty first page', async () => {
+    const device = await signedInReader();
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}/followers`,
+      () => json(200, page([], 20)),
+      () => json(200, page([summary({ userId: OTHER_WORK_ID, displayName: 'Peter' })])),
+    );
+    await renderApp(`/people/${JANA_ID}/followers`);
+
+    await press('Načítať ďalšie');
+
+    expect(await screen.findByText('Peter')).toBeTruthy();
+  });
+
+  it('retries a book of a later page without dropping that page', async () => {
+    const device = await signedInReader();
+    const firstPage = () => json(200, page([readingTree()], 20));
+    const secondPage = () => json(200, page([OTHER_TREE]));
+    device.api.on('GET', '/v1/me/forest', firstPage, secondPage, firstPage, secondPage);
+    device.api.on('GET', `/v1/books/${WORK_ID}`, () => json(200, catalogueBook(BOOK)));
+    device.api.on(
+      'GET',
+      `/v1/books/${OTHER_WORK_ID}`,
+      () => problem(503, 'service_unavailable'),
+      () => json(200, catalogueBook(OTHER_BOOK)),
+    );
+    await renderApp('/profile');
+
+    await press('Načítať ďalšie');
+    expect(await screen.findAllByText('Knihu sa nepodarilo načítať.')).not.toHaveLength(0);
+
+    await press('Skúsiť znova');
+
+    expect(await screen.findByText(OTHER_BOOK.title)).toBeTruthy();
+    expect(screen.getByText(BOOK.title)).toBeTruthy();
+  });
+
+  it('shows a book added just before going back to the shelf', async () => {
+    const device = await signedInReader();
+    const adding = heldResponse();
+    let added = false;
+    device.api.on('GET', '/v1/me/library', () => json(200, page(added ? [libraryItem()] : [])));
+    device.api.on('GET', '/v1/books', () => json(200, { items: [BOOK], nextOffset: null }));
+    device.api.on('PUT', `/v1/me/library/want-to-read/${BOOK.id}`, adding.responder);
+    await renderApp('/profile');
+
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Knižnica' }));
+    await press('Pridať knihu');
+    await searchBooks('princ');
+    await press(`Pridať ${BOOK.title}`);
+    await press('Späť');
+    await settleApp();
+    added = true;
+    adding.release(noContent());
+
+    expect(await screen.findByText(BOOK.title)).toBeTruthy();
   });
 });

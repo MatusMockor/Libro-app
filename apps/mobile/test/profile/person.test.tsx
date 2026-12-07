@@ -244,6 +244,27 @@ describe('another reader’s profile after review fixes', () => {
     expect(screen.getByRole('button', { name: 'Prestať sledovať' })).toBeTruthy();
   });
 
+  it('drops my follow when blocking even if the profile does not reload', async () => {
+    const device = await viewingJana({ followedByMe: true });
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}`,
+      () => json(200, profile({ followedByMe: true })),
+      () => problem(503, 'service_unavailable'),
+    );
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/block`, () => noContent());
+    device.api.on('DELETE', `/v1/profiles/${JANA_ID}/block`, () => noContent());
+    await renderApp(`/people/${JANA_ID}`);
+
+    await press('Zablokovať');
+    await press('Áno, zablokovať');
+    await press('Odblokovať');
+
+    expect(await screen.findByRole('button', { name: 'Sledovať' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Prestať sledovať' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sledujúci: 9' })).toBeTruthy();
+  });
+
   it('knows a reader opened from the blocked list is blocked', async () => {
     const device = await viewingJana();
     device.api.on('GET', '/v1/me/blocks', () => json(200, page([summary()])));

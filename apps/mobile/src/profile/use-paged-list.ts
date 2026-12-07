@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
-import type { Outcome } from '../auth/outcome';
+import { succeeded, type Outcome } from '../auth/outcome';
 import { isNotFound } from './not-found';
 import { useForegroundRefresh } from './use-foreground-refresh';
 import type { Page, PageCursor, PageLoader } from './paging';
@@ -17,6 +17,7 @@ export interface PagedList<T> {
   readonly loadingMore: boolean;
   readonly loadMore: () => Promise<void>;
   readonly reload: () => Promise<void>;
+  readonly refresh: () => Promise<void>;
 }
 
 interface ListState<T> {
@@ -125,6 +126,14 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
     }
 
     loadingMore.current = false;
+    if (!outcome.ok && isNotFound(outcome.problem)) {
+      nextCursor.current = undefined;
+      loadedPages.current = { loader, pages: 0 };
+      setState((current) => failedRefresh({ ...current, next: undefined }, outcome.problem));
+
+      return;
+    }
+
     if (!outcome.ok) {
       setState((current) => ({
         ...current,
@@ -150,13 +159,14 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
   const focused = useRef(false);
   const refresh = useCallback(() => {
     const loaded = loadedPages.current;
-    void load(loaded.loader === loader ? Math.max(1, loaded.pages) : 1);
+
+    return load(loaded.loader === loader ? Math.max(1, loaded.pages) : 1);
   }, [load, loader]);
 
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
-      refresh();
+      void refresh();
 
       return () => {
         focused.current = false;
@@ -168,7 +178,7 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
 
   useForegroundRefresh(() => {
     if (focused.current) {
-      refresh();
+      void refresh();
     }
   });
 
@@ -181,6 +191,7 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
     loadingMore: state.loadingMore,
     loadMore,
     reload,
+    refresh,
   };
 }
 
@@ -194,7 +205,7 @@ async function loadRange<T>(
     return first;
   }
 
-  return { ok: true, value: await following(loader, pages, idOf, pageOf(first.value)) };
+  return following(loader, pages, idOf, pageOf(first.value));
 }
 
 async function following<T>(
@@ -202,14 +213,14 @@ async function following<T>(
   pages: number,
   idOf: (item: T) => string,
   loaded: Loaded<T>,
-): Promise<Loaded<T>> {
+): Promise<Outcome<Loaded<T>>> {
   if (loaded.pages >= pages || loaded.next === undefined) {
-    return loaded;
+    return succeeded(loaded);
   }
 
   const outcome = await loader(loaded.next);
   if (!outcome.ok) {
-    return loaded;
+    return outcome;
   }
 
   return following(loader, pages, idOf, {
