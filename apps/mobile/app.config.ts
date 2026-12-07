@@ -2,6 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 
 const DEVELOPMENT_API_URL = 'http://localhost:3000';
 const APP_SCHEME = 'readmore';
+const PHOTOS_PERMISSION = 'Fotku z galérie použiješ ako svoj profilový obrázok.';
 const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
 const GOOGLE_REDIRECT_SCHEME_PREFIX = 'com.googleusercontent.apps.';
 
@@ -21,7 +22,19 @@ export function appConfigFor(env: Environment): ExpoConfig {
     version: '0.1.0',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
-    plugins: ['expo-router', 'expo-secure-store', 'expo-web-browser'],
+    plugins: [
+      'expo-router',
+      'expo-secure-store',
+      'expo-web-browser',
+      [
+        'expo-image-picker',
+        {
+          photosPermission: PHOTOS_PERMISSION,
+          cameraPermission: false,
+          microphonePermission: false,
+        },
+      ],
+    ],
     extra: {
       apiUrl: resolveApiUrl(env),
       ...(googleIosClientId === undefined

@@ -1,0 +1,70 @@
+import type { ReactNode } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { t } from '../../i18n';
+import { profileMessageOf } from '../../profile/profile-problem-messages';
+import type { PagedList } from '../../profile/use-paged-list';
+import { colors, spacing } from '../../theme/tokens';
+import { FormMessage } from '../form-message';
+import { OutlineButton } from '../outline-button';
+import { StateMessage } from './state-message';
+
+interface PagedListViewProps<T> {
+  readonly list: PagedList<T>;
+  readonly emptyMessage: string;
+  readonly failedMessage: string;
+  readonly renderItem: (item: T) => ReactNode;
+}
+
+export function PagedListView<T>({
+  list,
+  emptyMessage,
+  failedMessage,
+  renderItem,
+}: PagedListViewProps<T>) {
+  if (list.status === 'loading') {
+    return <ActivityIndicator accessibilityLabel={t('common.loading')} color={colors.primary} />;
+  }
+
+  if (list.status === 'failed') {
+    return (
+      <StateMessage
+        message={failedMessage}
+        actionLabel={t('profile.retry')}
+        onAction={() => void list.reload()}
+      />
+    );
+  }
+
+  if (list.items.length === 0) {
+    return <StateMessage message={emptyMessage} />;
+  }
+
+  return (
+    <View style={styles.list}>
+      {list.items.map(renderItem)}
+      <PagedListFooter list={list} />
+    </View>
+  );
+}
+
+function PagedListFooter<T>({ list }: { readonly list: PagedList<T> }) {
+  const problemKey = list.problem === undefined ? undefined : profileMessageOf(list.problem);
+
+  return (
+    <>
+      <FormMessage message={problemKey === undefined ? undefined : t(problemKey)} />
+      {list.loadingMore ? (
+        <ActivityIndicator accessibilityLabel={t('common.loading')} color={colors.primary} />
+      ) : null}
+      {list.hasMore && !list.loadingMore ? (
+        <OutlineButton label={t('profile.loadMore')} onPress={() => void list.loadMore()} />
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: {
+    gap: spacing.md,
+  },
+});

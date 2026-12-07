@@ -21,6 +21,12 @@ import type { GoogleIdTokenProvider } from '../auth/google/google-id-token-provi
 import { ObservableValue, type ReadableValue } from '../auth/observable-value';
 import { PasswordReset } from '../auth/password-reset';
 import { SessionManager } from '../auth/session-manager';
+import { HttpLibraryShelves } from '../library/http-library-shelves';
+import type { LibraryShelves } from '../library/library-shelves';
+import { createProfileServices } from '../profile/create-profile-services';
+import { ExpoPhotoPicker } from '../profile/expo-photo-picker';
+import type { PhotoPicker } from '../profile/photo-picker';
+import type { ProfileServices } from '../profile/profile-services';
 
 export interface AppServices {
   readonly api: ApiClient;
@@ -30,6 +36,8 @@ export interface AppServices {
   readonly googleAuth: GoogleAuthentication;
   readonly passwordRecovery: PasswordRecovery;
   readonly accountRemoval: AccountRemoval;
+  readonly profile: ProfileServices;
+  readonly library: LibraryShelves;
 }
 
 export interface AppServicesDependencies {
@@ -39,6 +47,7 @@ export interface AppServicesDependencies {
   readonly googleIdTokens: GoogleIdTokenProvider;
   readonly clock?: Clock;
   readonly fetch?: Fetch;
+  readonly photoPicker?: PhotoPicker;
 }
 
 export function createAppServices(dependencies: AppServicesDependencies): AppServices {
@@ -68,5 +77,7 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     googleAuth,
     passwordRecovery: new PasswordReset(authApi, sessions),
     accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
+    profile: createProfileServices(api, dependencies.photoPicker ?? new ExpoPhotoPicker()),
+    library: new HttpLibraryShelves(api),
   };
 }

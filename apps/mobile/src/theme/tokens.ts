@@ -45,6 +45,12 @@ export const sizes = {
   inputHeight: 48,
   hairline: 1,
   formMaxWidth: 480,
+  profileAvatarSmall: 40,
+  profileAvatarMedium: 64,
+  profileAvatarLarge: 96,
+  profilePhotoThumb: 120,
+  profileMultilineHeight: 96,
+  profileAvatarRing: 3,
 } as const;
 
 export const typography = {

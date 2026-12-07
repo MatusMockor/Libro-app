@@ -1,0 +1,219 @@
+import { describe, expect, it } from '@jest/globals';
+import { fireEvent, screen } from 'expo-router/testing-library';
+import { bodyOf, json, noContent, problem } from '../support/fake-api';
+import { press, typeInto } from '../support/screen-actions';
+import { prepareDevice, renderApp } from '../support/test-app';
+import {
+  BOOK,
+  JANA_ID,
+  MY_ID,
+  page,
+  profile,
+  queryOf,
+  READING_ID,
+  readingTree,
+  servesBooks,
+  servesOwnProfile,
+  summary,
+} from './profile-fixtures';
+
+async function viewingJana(overrides: Parameters<typeof profile>[0] = {}) {
+  const device = await prepareDevice({ signedIn: true });
+  servesOwnProfile(device.api);
+  servesBooks(device.api);
+  device.api.on('GET', `/v1/profiles/${JANA_ID}`, () => json(200, profile(overrides)));
+  device.api.on('GET', `/v1/profiles/${JANA_ID}/forest`, () => json(200, page([])));
+
+  return device;
+}
+
+describe('another reader’s profile', () => {
+  it('shows the profile with the official badge and preset avatar', async () => {
+    await viewingJana();
+    await renderApp(`/people/${JANA_ID}`);
+
+    expect(await screen.findByText('Jana Nováková')).toBeTruthy();
+    expect(screen.getByText('Oficiálny účet Libro')).toBeTruthy();
+    expect(screen.getByTestId('avatar-preset-avatar_03')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Les je zatiaľ prázdny, alebo ho čitateľ zdieľa len so svojimi sledujúcimi.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Knižnica' })).toBeNull();
+  });
+
+  it('follows and unfollows', async () => {
+    const device = await viewingJana();
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/follow`, () => noContent());
+    device.api.on('DELETE', `/v1/profiles/${JANA_ID}/follow`, () => noContent());
+    await renderApp(`/people/${JANA_ID}`);
+
+    await press('Sledovať');
+
+    expect(await screen.findByRole('button', { name: 'Prestať sledovať' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sledujúci: 11' })).toBeTruthy();
+
+    await press('Prestať sledovať');
+
+    expect(await screen.findByRole('button', { name: 'Sledovať' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sledujúci: 10' })).toBeTruthy();
+    expect(device.api.requestsTo('PUT', `/v1/profiles/${JANA_ID}/follow`)).toHaveLength(1);
+    expect(device.api.requestsTo('DELETE', `/v1/profiles/${JANA_ID}/follow`)).toHaveLength(1);
+  });
+
+  it('explains when following is not possible', async () => {
+    const device = await viewingJana();
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/follow`, () =>
+      problem(409, 'follow_limit_reached'),
+    );
+    await renderApp(`/people/${JANA_ID}`);
+
+    await press('Sledovať');
+
+    expect(await screen.findByText('Sleduješ už najviac čitateľov, koľko sa dá.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sledovať' })).toBeTruthy();
+  });
+
+  it('blocks after a confirmation and can unblock', async () => {
+    const device = await viewingJana({ followedByMe: true });
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/block`, () => noContent());
+    device.api.on('DELETE', `/v1/profiles/${JANA_ID}/block`, () => noContent());
+    await renderApp(`/people/${JANA_ID}`);
+
+    await press('Zablokovať');
+
+    expect(device.api.requestsTo('PUT', `/v1/profiles/${JANA_ID}/block`)).toHaveLength(0);
+
+    await press('Áno, zablokovať');
+
+    expect(await screen.findByText('Čitateľ je zablokovaný.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sledovať' })).toBeTruthy();
+
+    await press('Odblokovať');
+
+    expect(await screen.findByRole('button', { name: 'Zablokovať' })).toBeTruthy();
+    expect(device.api.requestsTo('DELETE', `/v1/profiles/${JANA_ID}/block`)).toHaveLength(1);
+  });
+
+  it('reports the profile with a reason and a note', async () => {
+    const device = await viewingJana();
+    device.api.on('POST', '/v1/reports', () => noContent());
+    await renderApp(`/people/${JANA_ID}`);
+
+    await press('Nahlásiť profil');
+
+    expect(await screen.findByRole('button', { name: 'Odoslať nahlásenie' })).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Spam' }));
+    await typeInto('Poznámka (nepovinné)', '  Ponúka lacné knihy.  ');
+    await press('Odoslať nahlásenie');
+
+    expect(await screen.findByText('Ďakujeme. Tím Libro sa na to pozrie.')).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/reports')[0])).toEqual({
+      targetType: 'user',
+      targetId: JANA_ID,
+      reason: 'spam',
+      text: 'Ponúka lacné knihy.',
+    });
+  });
+
+  it('shows why a report was refused', async () => {
+    const device = await viewingJana();
+    device.api.on('POST', '/v1/reports', () => problem(429, 'too_many_requests'));
+    await renderApp(`/people/${JANA_ID}/report`);
+
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Iné' }));
+    await press('Odoslať nahlásenie');
+
+    expect(
+      await screen.findByText('Príliš veľa pokusov. Počkaj chvíľu a skús to znova.'),
+    ).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/reports')[0])).toEqual({
+      targetType: 'user',
+      targetId: JANA_ID,
+      reason: 'other',
+    });
+  });
+
+  it('opens my own profile tab instead of my profile as a stranger', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api);
+    device.api.on('GET', `/v1/profiles/${MY_ID}`, () => json(200, profile({ userId: MY_ID })));
+    device.api.on('GET', '/v1/me/forest', () => json(200, page([])));
+    await renderApp(`/people/${MY_ID}`);
+
+    expect(await screen.findByRole('button', { name: 'Upraviť profil' })).toBeTruthy();
+    expect(screen).toHavePathname('/profile');
+  });
+
+  it('shows an unknown profile', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api);
+    device.api.on('GET', `/v1/profiles/${JANA_ID}`, () => problem(404, 'profile_not_found'));
+    await renderApp(`/people/${JANA_ID}`);
+
+    expect(await screen.findByText('Tento profil neexistuje.')).toBeTruthy();
+  });
+
+  it('opens a tree from a shared forest', async () => {
+    const device = await viewingJana();
+    device.api.on('GET', `/v1/profiles/${JANA_ID}/forest`, () => json(200, page([readingTree()])));
+    device.api.on('GET', `/v1/profiles/${JANA_ID}/readings/${READING_ID}/tree`, () =>
+      json(200, readingTree()),
+    );
+    await renderApp(`/people/${JANA_ID}`);
+
+    await fireEvent.press(await screen.findByRole('button', { name: BOOK.title }));
+
+    expect(await screen.findByText('2 h 30 min')).toBeTruthy();
+    expect(screen).toHavePathname(`/people/${JANA_ID}/trees/${READING_ID}`);
+  });
+
+  it('shows hidden follow lists calmly', async () => {
+    const device = await viewingJana();
+    device.api.on('GET', `/v1/profiles/${JANA_ID}/following`, () => json(200, page([])));
+    await renderApp(`/people/${JANA_ID}`);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sledovaní: 2' }));
+
+    expect(
+      await screen.findByText('Zatiaľ tu nikto nie je. Čitateľ si tiež mohol tento zoznam skryť.'),
+    ).toBeTruthy();
+  });
+});
+
+describe('people search', () => {
+  it('finds readers by name and opens a profile', async () => {
+    const device = await viewingJana();
+    device.api.on('GET', '/v1/profiles', () => json(200, page([summary()])));
+    device.api.on('GET', '/v1/me/forest', () => json(200, page([])));
+    await renderApp('/profile');
+
+    await press('Hľadať čitateľov');
+
+    expect(await screen.findByText('Napíš aspoň 2 znaky.')).toBeTruthy();
+
+    await typeInto('Meno alebo prezývka', 'j');
+
+    expect(screen.getByText('Napíš aspoň 2 znaky.')).toBeTruthy();
+
+    await typeInto('Meno alebo prezývka', 'jana');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Jana Nováková' }));
+
+    expect(await screen.findByText('Oficiálny účet Libro')).toBeTruthy();
+    const searches = device.api.requestsTo('GET', '/v1/profiles');
+    expect(searches).toHaveLength(1);
+    expect(queryOf(searches[0], 'q')).toBe('jana');
+  });
+
+  it('says when nobody matches', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('GET', '/v1/profiles', () => json(200, page([])));
+    await renderApp('/people/search');
+
+    await typeInto('Meno alebo prezývka', 'nikto taký');
+
+    expect(await screen.findByText('Nikoho takého sme nenašli.')).toBeTruthy();
+  });
+});

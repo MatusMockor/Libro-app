@@ -1,0 +1,211 @@
+import { describe, expect, it } from '@jest/globals';
+import { fireEvent, screen } from 'expo-router/testing-library';
+import { fakePhotoLibrary } from '../support/fake-photo-library';
+import { bodyOf, json, problem } from '../support/fake-api';
+import { press, typeInto } from '../support/screen-actions';
+import { prepareDevice, renderApp } from '../support/test-app';
+import { BOOK, MEDIA_ID, OTHER_BOOK, ownProfile, page, servesOwnProfile } from './profile-fixtures';
+
+const MEDIA = {
+  id: MEDIA_ID,
+  width: 800,
+  height: 800,
+  createdAt: '2026-12-07T12:00:00.000Z',
+  variants: {
+    small: { url: 'http://api.test/small.webp', width: 256, height: 256 },
+    medium: { url: 'http://api.test/medium.webp', width: 800, height: 800 },
+    large: { url: 'http://api.test/large.webp', width: 800, height: 800 },
+  },
+  urlsExpireAt: '2026-12-07T13:00:00.000Z',
+};
+
+async function editingReader() {
+  const device = await prepareDevice({ signedIn: true });
+  servesOwnProfile(device.api);
+  device.api.on('GET', '/v1/me/forest', () => json(200, page([])));
+
+  return device;
+}
+
+describe('edit profile', () => {
+  it('saves only what changed and returns to the profile', async () => {
+    const device = await editingReader();
+    device.api.on('PATCH', '/v1/me/profile', () =>
+      json(200, ownProfile({ displayName: 'Mária K.' })),
+    );
+    await renderApp('/profile');
+
+    await press('Upraviť profil');
+    await typeInto('Meno', '  Mária K.  ');
+    await typeInto('O mne', '');
+    await fireEvent.press(await screen.findByRole('checkbox', { name: 'Poézia' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Fantasy' }));
+    await press('Uložiť');
+
+    expect(await screen.findByRole('button', { name: 'Upraviť profil' })).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      displayName: 'Mária K.',
+      bio: null,
+      favouriteGenres: ['classics', 'fantasy'],
+    });
+  });
+
+  it('checks the handle before sending', async () => {
+    const device = await editingReader();
+    await renderApp('/profile-edit');
+
+    await typeInto('Prezývka', 'a..b');
+    await press('Uložiť');
+
+    expect(
+      await screen.findByText(
+        'Prezývka musí mať 3 až 30 znakov: malé písmená, číslice, bodku alebo podčiarkovník.',
+      ),
+    ).toBeTruthy();
+    expect(device.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
+  });
+
+  it('shows a taken handle at the field', async () => {
+    const device = await editingReader();
+    device.api.on('PATCH', '/v1/me/profile', () => problem(409, 'handle_taken'));
+    await renderApp('/profile-edit');
+
+    await typeInto('Prezývka', ' Jana.Novakova ');
+    await press('Uložiť');
+
+    expect(await screen.findByText('Táto prezývka je už obsadená.')).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      handle: 'jana.novakova',
+    });
+  });
+
+  it('maps server validation to the fields', async () => {
+    const device = await editingReader();
+    device.api.on('PATCH', '/v1/me/profile', () =>
+      problem(400, 'validation_failed', {
+        errors: [{ path: 'favouriteCafe', message: 'Too big', code: 'too_big' }],
+      }),
+    );
+    await renderApp('/profile-edit');
+
+    await typeInto('Obľúbená kaviareň', 'Iná kaviareň');
+    await press('Uložiť');
+
+    expect(await screen.findByText('Názov môže mať najviac 100 znakov.')).toBeTruthy();
+  });
+
+  it('replaces a top book through book search', async () => {
+    const device = await editingReader();
+    device.api.on('GET', '/v1/books', () =>
+      json(200, { items: [BOOK, OTHER_BOOK], nextOffset: null }),
+    );
+    device.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
+    await renderApp('/profile-edit');
+
+    await press('Pridať knihu');
+    await typeInto('Hľadať knihu', 'kafka');
+
+    expect(
+      await screen.findByRole('button', { name: `Pridať ${BOOK.title} medzi obľúbené` }),
+    ).toBeDisabled();
+
+    await press(`Pridať ${OTHER_BOOK.title} medzi obľúbené`);
+    await press(`Odobrať ${BOOK.title}`);
+    await press('Uložiť');
+
+    expect(await screen.findByRole('button', { name: 'Upraviť profil' })).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      topBookIds: [OTHER_BOOK.id],
+    });
+  });
+});
+
+describe('avatar', () => {
+  it('picks a preset avatar', async () => {
+    const device = await editingReader();
+    device.api.on('PATCH', '/v1/me/profile', () =>
+      json(200, ownProfile({ avatarPreset: 'avatar_02' })),
+    );
+    await renderApp('/profile-edit');
+
+    await press('Zmeniť fotku alebo avatar');
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Avatar 2' }));
+
+    expect(await screen.findByText('Uložené.')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Avatar 2' })).toBeChecked();
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      avatarPreset: 'avatar_02',
+    });
+  });
+
+  it('uploads a photo from the gallery and sets it as the avatar', async () => {
+    const device = await editingReader();
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg', mimeType: 'image/jpeg' };
+    device.api.on('POST', '/v1/media', () => json(201, MEDIA));
+    device.api.on('PATCH', '/v1/me/profile', () =>
+      json(
+        200,
+        ownProfile({ avatar: { variants: MEDIA.variants, urlsExpireAt: MEDIA.urlsExpireAt } }),
+      ),
+    );
+    await renderApp('/profile-avatar');
+
+    await press('Vybrať fotku z galérie');
+
+    expect(await screen.findByText('Uložené.')).toBeTruthy();
+    expect(screen.getByTestId('avatar-photo')).toBeTruthy();
+    expect(fakePhotoLibrary.launches[0]).toMatchObject({
+      allowsEditing: true,
+      preferredAssetRepresentationMode: 'compatible',
+    });
+    const [upload] = device.api.requestsTo('POST', '/v1/media');
+    expect(upload?.headers.get('Content-Type')).toMatch(/^multipart\/form-data; boundary=/);
+    expect(await upload?.clone().text()).toContain('name="file"');
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      avatarMediaId: MEDIA_ID,
+    });
+  });
+
+  it('does nothing when picking is cancelled', async () => {
+    const device = await editingReader();
+    await renderApp('/profile-avatar');
+
+    await press('Vybrať fotku z galérie');
+
+    expect(fakePhotoLibrary.launches).toHaveLength(1);
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(0);
+    expect(screen.queryByText('Uložené.')).toBeNull();
+  });
+
+  it('explains a photo the server cannot use', async () => {
+    const device = await editingReader();
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.heic' };
+    device.api.on('POST', '/v1/media', () => problem(415, 'unsupported_media_type'));
+    await renderApp('/profile-avatar');
+
+    await press('Vybrať fotku z galérie');
+
+    expect(
+      await screen.findByText(
+        'Túto fotku nevieme spracovať. Skús fotku vo formáte JPEG, PNG alebo WebP.',
+      ),
+    ).toBeTruthy();
+    expect(device.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
+  });
+
+  it('removes the avatar', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api, { avatarPreset: 'avatar_05' });
+    device.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
+    await renderApp('/profile-avatar');
+
+    await press('Odstrániť fotku aj avatar');
+
+    expect(await screen.findByText('Uložené.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Odstrániť fotku aj avatar' })).toBeNull();
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      avatarMediaId: null,
+      avatarPreset: null,
+    });
+  });
+});
