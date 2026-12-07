@@ -5,6 +5,10 @@ import { describe, expect, onTestFinished } from 'vitest';
 import { retryOnDeadlock } from '../../../src/database/deadlock.js';
 import { EVENT_BUS, type EventBus } from '../../../src/events/event-bus.js';
 import { UserDeleted } from '../../../src/modules/auth/index.js';
+import type { AttendanceFactoryMeta } from '../../../src/modules/club-events/factories/attendance.factory.js';
+import type { ClubEventFactoryMeta } from '../../../src/modules/club-events/factories/club-event.factory.js';
+import { AttendanceEntity } from '../../../src/modules/club-events/persistence/attendance.entity.js';
+import { ClubEventEntity } from '../../../src/modules/club-events/persistence/club-event.entity.js';
 import type { CongratulationFactoryMeta } from '../../../src/modules/encouragements/factories/congratulation.factory.js';
 import type { InsightFactoryMeta } from '../../../src/modules/encouragements/factories/insight.factory.js';
 import { CongratulationEntity } from '../../../src/modules/encouragements/persistence/congratulation.entity.js';
@@ -125,6 +129,15 @@ async function arrangeMutualEncouragements(factories: SeederFactoryManager): Pro
     await insights.save({ readerId, authorId });
     await congratulations.save({ readerId, authorId });
   }
+}
+
+async function arrangeMutualClubEvents(factories: SeederFactoryManager): Promise<void> {
+  const events = factories.get<ClubEventEntity, ClubEventFactoryMeta>(ClubEventEntity);
+  const attendances = factories.get<AttendanceEntity, AttendanceFactoryMeta>(AttendanceEntity);
+  const annsEvent = await events.save({ createdBy: ANN });
+  const bensEvent = await events.save({ createdBy: BEN });
+  await attendances.save({ eventId: annsEvent.id, userId: BEN });
+  await attendances.save({ eventId: bensEvent.id, userId: ANN });
 }
 
 async function rowsOf(dataSource: DataSource, sql: string): Promise<unknown[]> {
@@ -266,6 +279,40 @@ describe('encouragement erasure and deadlocks', () => {
     expect(logger.errors).toEqual([]);
     expect(await rowsOf(dataSource, 'SELECT 1 FROM encouragements.insights')).toEqual([]);
     expect(await rowsOf(dataSource, 'SELECT 1 FROM encouragements.congratulations')).toEqual([]);
+  });
+});
+
+describe('club event erasure and deadlocks', () => {
+  test('erases the club events of a user whose erasure deadlocked with the erasure of a mutual attendee', async ({
+    app,
+    dataSource,
+    factories,
+    logger,
+  }) => {
+    await arrangeMutualClubEvents(factories);
+    const blocker = await blockerHolding(
+      dataSource,
+      'DELETE FROM club_events.attendances WHERE user_id = $1',
+      BEN,
+    );
+
+    const erasure = app.get<EventBus>(EVENT_BUS).publish(UserDeleted.create({ userId: ANN }));
+    const waiting = await requestsWaitingForSessionLock(
+      dataSource,
+      1,
+      '%DELETE FROM club_events.events%',
+    );
+    const crossed = await blocker
+      .query('DELETE FROM club_events.events WHERE created_by = $1', [BEN])
+      .then(() => 'blocker survived');
+    await blocker.commit();
+    await erasure;
+
+    expect(waiting).toBe(1);
+    expect(crossed).toBe('blocker survived');
+    expect(logger.errors).toEqual([]);
+    expect(await rowsOf(dataSource, 'SELECT 1 FROM club_events.events')).toEqual([]);
+    expect(await rowsOf(dataSource, 'SELECT 1 FROM club_events.attendances')).toEqual([]);
   });
 });
 

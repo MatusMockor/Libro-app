@@ -10,6 +10,7 @@ import { AuthenticationModule } from './http/authentication/authentication.modul
 import { HttpApiModule } from './http/http-api.module.js';
 import { AuthModule } from './modules/auth/index.js';
 import { BooksModule } from './modules/books/index.js';
+import { ClubEventsModule } from './modules/club-events/index.js';
 import { EncouragementsModule } from './modules/encouragements/index.js';
 import { FeedModule } from './modules/feed/index.js';
 import { IdentityProvidersModule } from './modules/identity-providers/index.js';
@@ -42,6 +43,7 @@ import { TreeModule } from './modules/tree/index.js';
     EncouragementsModule,
     ModerationModule,
     LibraryModule,
+    ClubEventsModule,
   ],
 })
 export class AppModule {}

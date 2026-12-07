@@ -16,6 +16,8 @@ const MODULE_TABLES = [
   'books.editions',
   'books.work_authors',
   'books.works',
+  'club_events.attendances',
+  'club_events.events',
   'encouragements.congratulations',
   'encouragements.insights',
   'feed.activities',
@@ -43,6 +45,7 @@ const MODULE_TABLES = [
 const MODULE_SCHEMAS = [
   'auth',
   'books',
+  'club_events',
   'encouragements',
   'feed',
   'media',
