@@ -47,7 +47,9 @@ export function withoutUrlSignatures(value: unknown): Json {
     return Object.fromEntries(
       Object.entries(value).map(([key, nested]) => [
         key,
-        key === URLS_EXPIRE_AT ? SIGNED_EXPIRY : withoutUrlSignatures(nested),
+        key === URLS_EXPIRE_AT && typeof nested === 'string'
+          ? SIGNED_EXPIRY
+          : withoutUrlSignatures(nested),
       ]),
     );
   }
