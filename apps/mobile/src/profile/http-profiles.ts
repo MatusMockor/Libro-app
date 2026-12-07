@@ -1,20 +1,10 @@
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
 import { mapOutcome } from './map-outcome';
-import { nextOf, offsetOf, type Page, type PageCursor } from './paging';
+import { offsetOf, type Page, type PageCursor } from './paging';
 import type { FollowList, Profiles } from './profile-services';
 import type { OwnProfile, Profile, ProfileChanges, ProfileSummary } from './profile-types';
-
-export const PROFILE_PAGE_SIZE = 20;
-
-interface SummaryPage {
-  readonly items: ProfileSummary[];
-  readonly nextOffset: number | null;
-}
-
-export function summaryPageOf(page: SummaryPage): Page<ProfileSummary> {
-  return { items: page.items, next: nextOf(page.nextOffset) };
-}
+import { PROFILE_PAGE_SIZE, summaryPageOf } from './summary-pages';
 
 export class HttpProfiles implements Profiles {
   private readonly client: ApiClient;

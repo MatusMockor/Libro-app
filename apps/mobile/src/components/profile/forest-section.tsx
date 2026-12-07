@@ -1,12 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { t } from '../../i18n';
-import type { TreeEntry } from '../../profile/forest';
+import type { TreeEntry } from '../../profile/profile-types';
 import type { PageCursor } from '../../profile/paging';
 import type { TreeOwner } from '../../profile/profile-services';
 import { usePagedList } from '../../profile/use-paged-list';
 import { useAppServices } from '../../services/app-services-context';
+import { StyleSheet, View } from 'react-native';
+import { spacing } from '../../theme/tokens';
 import { PagedListView } from './paged-list-view';
+import { StateMessage } from './state-message';
 import { TreeCard } from './tree-card';
 
 export function ForestSection({ owner }: { readonly owner: TreeOwner }) {
@@ -37,22 +40,39 @@ export function ForestSection({ owner }: { readonly owner: TreeOwner }) {
     });
   };
 
+  const booksUnavailable = list.items.some((entry) => entry.book.kind === 'unavailable');
+
   return (
-    <PagedListView
-      list={list}
-      emptyMessage={t(
-        ownerKey === undefined ? 'profile.forest.emptyOwn' : 'profile.forest.emptyOther',
-      )}
-      failedMessage={t('profile.forest.loadFailed')}
-      renderItem={(entry) => (
-        <TreeCard
-          key={entry.tree.readingId}
-          entry={entry}
-          onPress={() => {
-            open(entry);
-          }}
+    <View style={styles.section}>
+      {booksUnavailable ? (
+        <StateMessage
+          message={t('profile.tree.bookUnavailable')}
+          actionLabel={t('profile.retry')}
+          onAction={() => void list.reload()}
         />
-      )}
-    />
+      ) : null}
+      <PagedListView
+        list={list}
+        emptyMessage={t(
+          ownerKey === undefined ? 'profile.forest.emptyOwn' : 'profile.forest.emptyOther',
+        )}
+        failedMessage={t('profile.forest.loadFailed')}
+        renderItem={(entry) => (
+          <TreeCard
+            key={entry.tree.readingId}
+            entry={entry}
+            onPress={() => {
+              open(entry);
+            }}
+          />
+        )}
+      />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  section: {
+    gap: spacing.md,
+  },
+});

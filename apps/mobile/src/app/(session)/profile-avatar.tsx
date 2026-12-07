@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Outcome } from '../../auth/outcome';
 import { FormMessage } from '../../components/form-message';
+import { OutlineButton } from '../../components/outline-button';
 import { PrimaryButton } from '../../components/primary-button';
 import { Avatar } from '../../components/profile/avatar';
 import { ProfileScreenFrame } from '../../components/profile/profile-screen-frame';
@@ -27,12 +28,14 @@ export default function AvatarScreen() {
   const { profile } = useAppServices();
   const submission = useSubmission();
   const [feedback, setFeedback] = useState<Feedback | undefined>(undefined);
+  const [canRetryPhoto, setCanRetryPhoto] = useState(false);
   const own = useRemote(useCallback(() => profile.profiles.own(), [profile]));
 
   const apply = (change: () => Promise<Outcome<OwnProfile | undefined>>) =>
     submission.run(async () => {
       setFeedback(undefined);
       const outcome = await change();
+      setCanRetryPhoto(profile.avatar.hasUnappliedPhoto());
       if (!outcome.ok) {
         const key = profileMessageOf(outcome.problem);
         setFeedback(key === undefined ? undefined : { tone: 'error', message: t(key) });
@@ -67,6 +70,13 @@ export default function AvatarScreen() {
               onPress={() => void apply(() => profile.avatar.choosePhoto())}
             />
             <FormMessage tone={feedback?.tone ?? 'error'} message={feedback?.message} />
+            {canRetryPhoto ? (
+              <OutlineButton
+                label={t('profile.avatar.retryPhoto')}
+                disabled={submission.busy}
+                onPress={() => void apply(() => profile.avatar.retryPhoto())}
+              />
+            ) : null}
             <SectionTitle title={t('profile.avatar.presets')} />
             <View accessibilityRole="radiogroup" style={styles.presets}>
               {AVATAR_PRESETS.map((preset, index) => {

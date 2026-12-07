@@ -1,6 +1,6 @@
 import { t } from '../../i18n';
-import type { TreeEntry } from '../../profile/forest';
 import { stageLabel } from '../../profile/labels';
+import type { TreeBook, TreeEntry } from '../../profile/profile-types';
 import { authorsOf, fill, formatDate } from '../../profile/text-format';
 import { Card } from './card';
 import { CardText } from './card-text';
@@ -11,22 +11,36 @@ interface TreeCardProps {
 }
 
 export function TreeCard({ entry, onPress }: TreeCardProps) {
-  const title = entry.book?.title ?? t('profile.unknownBook');
+  const title = treeBookTitle(entry.book);
+  const status = treeStatusOf(entry);
 
   return (
-    <Card accessibilityLabel={`${title}, ${treeStatusOf(entry)}`} onPress={onPress}>
+    <Card accessibilityLabel={fill('profile.tree.cardLabel', { title, status })} onPress={onPress}>
       <CardText tone="title">{title}</CardText>
-      <CardText>{entry.book === null ? '' : authorsOf(entry.book)}</CardText>
-      <CardText tone="muted">{treeStatusOf(entry)}</CardText>
+      <CardText>{treeBookAuthors(entry.book)}</CardText>
+      <CardText tone="muted">{status}</CardText>
     </Card>
   );
 }
 
-export function treeStatusOf(entry: TreeEntry): string {
-  const stage = t(stageLabel(entry.tree.tree.stage));
-  if (entry.tree.finishedAt === null) {
-    return `${stage} · ${t('profile.tree.growing')}`;
+export function treeBookTitle(book: TreeBook): string {
+  if (book.kind === 'found') {
+    return book.book.title;
   }
 
-  return `${stage} · ${fill('profile.tree.finishedOn', { date: formatDate(entry.tree.finishedAt) })}`;
+  return t(book.kind === 'missing' ? 'profile.unknownBook' : 'profile.tree.bookUnavailable');
+}
+
+export function treeBookAuthors(book: TreeBook): string {
+  return book.kind === 'found' ? authorsOf(book.book) : '';
+}
+
+export function treeStatusOf(entry: TreeEntry): string {
+  const stage = t(stageLabel(entry.tree.tree.stage));
+  const state =
+    entry.tree.finishedAt === null
+      ? t('profile.tree.growing')
+      : fill('profile.tree.finishedOn', { date: formatDate(entry.tree.finishedAt) });
+
+  return fill('profile.tree.status', { stage, state });
 }

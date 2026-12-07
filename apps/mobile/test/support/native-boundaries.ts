@@ -46,14 +46,23 @@ function mockPhotoLibrary(): FakePhotos['fakePhotoLibrary'] {
 }
 
 jest.mock('expo-image-picker', () => ({
-  UIImagePickerPreferredAssetRepresentationMode: {
-    Automatic: 'automatic',
-    Compatible: 'compatible',
-    Current: 'current',
-  },
   launchImageLibraryAsync: (options: Record<string, unknown>) => mockPhotoLibrary().launch(options),
 }));
 
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' },
+  ImageManipulator: { manipulate: (uri: string) => mockPhotoLibrary().manipulate(uri) },
+}));
+
+type FakeFiles = typeof import('./fake-file-system');
+
+function mockFileSystem(): FakeFiles {
+  return jest.requireActual<FakeFiles>('./fake-file-system');
+}
+
+jest.mock('expo-file-system', () => ({ File: mockFileSystem().FakeExpoFile }));
+
 beforeEach(() => {
   mockPhotoLibrary().reset();
+  mockFileSystem().fakeFileSystem.reset();
 });

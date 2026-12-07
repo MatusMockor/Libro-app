@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import type { TreeOwner } from '../../profile/profile-services';
-import { authorsOf } from '../../profile/text-format';
 import { treeFactsOf } from '../../profile/tree-facts';
 import { useRemote } from '../../profile/use-remote';
 import { useAppServices } from '../../services/app-services-context';
@@ -11,7 +10,8 @@ import { Card } from './card';
 import { CardText } from './card-text';
 import { ProfileScreenFrame } from './profile-screen-frame';
 import { RemoteView } from './remote-view';
-import { treeStatusOf } from './tree-card';
+import { StateMessage } from './state-message';
+import { treeBookAuthors, treeBookTitle, treeStatusOf } from './tree-card';
 
 interface TreeDetailProps {
   readonly owner: TreeOwner;
@@ -42,10 +42,17 @@ export function TreeDetail({ owner, readingId }: TreeDetailProps) {
         {(shown) => (
           <View style={styles.content}>
             <Card>
-              <CardText tone="title">{shown.book?.title ?? t('profile.unknownBook')}</CardText>
-              <CardText>{shown.book === null ? '' : authorsOf(shown.book)}</CardText>
+              <CardText tone="title">{treeBookTitle(shown.book)}</CardText>
+              <CardText>{treeBookAuthors(shown.book)}</CardText>
               <CardText tone="muted">{treeStatusOf(shown)}</CardText>
             </Card>
+            {shown.book.kind === 'unavailable' ? (
+              <StateMessage
+                message={t('profile.tree.bookUnavailable')}
+                actionLabel={t('profile.retry')}
+                onAction={() => void entry.reload()}
+              />
+            ) : null}
             <View style={styles.facts}>
               {treeFactsOf(shown.tree).map((fact) => (
                 <View key={fact.label} style={styles.fact}>

@@ -11,8 +11,8 @@ import type {
   ReadingPrivacyChanges,
   ReportReason,
   Review,
+  TreeEntry,
 } from './profile-types';
-import type { TreeEntry } from './forest';
 
 export type FollowList = 'followers' | 'following';
 
@@ -61,6 +61,8 @@ export interface BookFinder {
 
 export interface AvatarChanges {
   choosePhoto(): Promise<Outcome<OwnProfile | undefined>>;
+  hasUnappliedPhoto(): boolean;
+  retryPhoto(): Promise<Outcome<OwnProfile | undefined>>;
   choosePreset(preset: AvatarPreset): Promise<Outcome<OwnProfile>>;
   remove(): Promise<Outcome<OwnProfile>>;
 }

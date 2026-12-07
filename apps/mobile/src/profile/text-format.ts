@@ -15,7 +15,11 @@ export function formatDate(iso: string): string {
     return '';
   }
 
-  return [date.getDate(), date.getMonth() + 1, date.getFullYear()].join('. ');
+  return fill('profile.format.date', {
+    day: date.getDate(),
+    month: date.getMonth() + 1,
+    year: date.getFullYear(),
+  });
 }
 
 export function formatDuration(seconds: number): string {
@@ -32,5 +36,13 @@ export function formatDuration(seconds: number): string {
 export function authorsOf(book: {
   readonly authors: readonly { readonly name: string }[];
 }): string {
-  return book.authors.map((author) => author.name).join(', ');
+  return book.authors.map((author) => author.name).join(t('profile.format.listSeparator'));
+}
+
+export function handleOf(handle: string): string {
+  return fill('profile.format.handle', { handle });
+}
+
+export function labelsOf(labels: readonly string[]): string {
+  return labels.reduce((first, second) => fill('profile.format.labels', { first, second }));
 }

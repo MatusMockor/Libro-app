@@ -1,10 +1,10 @@
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { summaryPageOf, PROFILE_PAGE_SIZE } from './http-profiles';
 import { mapOutcome } from './map-outcome';
 import { offsetOf, type Page, type PageCursor } from './paging';
 import type { SocialActions } from './profile-services';
 import type { ProfileSummary, ReportReason } from './profile-types';
+import { PROFILE_PAGE_SIZE, summaryPageOf } from './summary-pages';
 
 export class HttpSocialActions implements SocialActions {
   private readonly client: ApiClient;

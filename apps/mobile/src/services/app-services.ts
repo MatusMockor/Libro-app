@@ -24,8 +24,8 @@ import { SessionManager } from '../auth/session-manager';
 import { HttpLibraryShelves } from '../library/http-library-shelves';
 import type { LibraryShelves } from '../library/library-shelves';
 import { createProfileServices } from '../profile/create-profile-services';
-import { ExpoPhotoPicker } from '../profile/expo-photo-picker';
-import type { PhotoPicker } from '../profile/photo-picker';
+import { ExpoPhotoPicker } from '../media/expo-photo-picker';
+import { ExpoLocalFiles } from '../media/expo-local-files';
 import type { ProfileServices } from '../profile/profile-services';
 import { createHomeServices, type HomeServices } from '../home/home-services';
 
@@ -49,7 +49,6 @@ export interface AppServicesDependencies {
   readonly googleIdTokens: GoogleIdTokenProvider;
   readonly clock?: Clock;
   readonly fetch?: Fetch;
-  readonly photoPicker?: PhotoPicker;
 }
 
 export function createAppServices(dependencies: AppServicesDependencies): AppServices {
@@ -79,7 +78,11 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     googleAuth,
     passwordRecovery: new PasswordReset(authApi, sessions),
     accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
-    profile: createProfileServices(api, dependencies.photoPicker ?? new ExpoPhotoPicker()),
+    profile: createProfileServices(api, {
+      picker: new ExpoPhotoPicker(),
+      files: new ExpoLocalFiles(),
+      sessions,
+    }),
     library: new HttpLibraryShelves(api),
     home: createHomeServices(api),
   };

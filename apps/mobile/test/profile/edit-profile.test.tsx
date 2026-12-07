@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { fireEvent, screen } from 'expo-router/testing-library';
-import { fakePhotoLibrary } from '../support/fake-photo-library';
+import { editedBytesOf, fakePhotoLibrary } from '../support/fake-photo-library';
 import { bodyOf, json, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
 import { prepareDevice, renderApp } from '../support/test-app';
@@ -157,9 +157,9 @@ describe('avatar', () => {
     });
   });
 
-  it('uploads a photo from the gallery and sets it as the avatar', async () => {
+  it('uploads the picked photo as a JPEG file part and sets it as the avatar', async () => {
     const device = await editingReader();
-    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg', mimeType: 'image/jpeg' };
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.gif', width: 800, height: 800 };
     device.api.on('POST', '/v1/media', () => json(201, MEDIA));
     device.api.on('PATCH', '/v1/me/profile', () =>
       json(
@@ -173,16 +173,78 @@ describe('avatar', () => {
 
     expect(await screen.findByText('Uložené.')).toBeTruthy();
     expect(screen.getByTestId('avatar-photo')).toBeTruthy();
-    expect(fakePhotoLibrary.launches[0]).toMatchObject({
-      allowsEditing: true,
-      preferredAssetRepresentationMode: 'compatible',
-    });
+    expect(fakePhotoLibrary.launches[0]).toMatchObject({ allowsEditing: true, aspect: [1, 1] });
+    expect(fakePhotoLibrary.manipulations).toEqual([
+      expect.objectContaining({
+        source: 'file:///photos/me.gif',
+        resize: undefined,
+        saveOptions: { format: 'jpeg', compress: 0.9 },
+      }),
+    ]);
     const [upload] = device.api.requestsTo('POST', '/v1/media');
-    expect(upload?.headers.get('Content-Type')).toMatch(/^multipart\/form-data; boundary=/);
-    expect(await upload?.clone().text()).toContain('name="file"');
+    const boundary = upload?.headers.get('Content-Type')?.match(/boundary=(.+)$/)?.[1];
+    expect(boundary).toBeDefined();
+    const body = new Uint8Array((await upload?.clone().arrayBuffer()) ?? new ArrayBuffer(0));
+    expect(latin1(body)).toBe(
+      [
+        `--${String(boundary)}\r\n`,
+        'Content-Disposition: form-data; name="file"; filename="edited-1.jpg"\r\n',
+        'Content-Type: image/jpeg\r\n\r\n',
+        latin1(editedBytesOf('file:///photos/me.gif')),
+        `\r\n--${String(boundary)}--\r\n`,
+      ].join(''),
+    );
     expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
       avatarMediaId: MEDIA_ID,
     });
+  });
+
+  it('scales a large photo down to the largest variant before uploading', async () => {
+    const device = await editingReader();
+    fakePhotoLibrary.next = { uri: 'file:///photos/wide.jpg', width: 4000, height: 3000 };
+    device.api.on('POST', '/v1/media', () => json(201, MEDIA));
+    device.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
+    await renderApp('/profile-avatar');
+
+    await press('Vybrať fotku z galérie');
+
+    expect(await screen.findByText('Uložené.')).toBeTruthy();
+    expect(fakePhotoLibrary.manipulations[0]?.resize).toEqual({ width: 2048 });
+  });
+
+  it('explains a photo that cannot be converted and uploads nothing', async () => {
+    const device = await editingReader();
+    fakePhotoLibrary.next = { uri: 'file:///photos/broken.heic' };
+    fakePhotoLibrary.failManipulation = true;
+    await renderApp('/profile-avatar');
+
+    await press('Vybrať fotku z galérie');
+
+    expect(await screen.findByText('Túto fotku nevieme spracovať. Skús inú fotku.')).toBeTruthy();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(0);
+  });
+
+  it('sets the uploaded photo again without a second upload after a failed save', async () => {
+    const device = await editingReader();
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+    device.api.on('POST', '/v1/media', () => json(201, MEDIA));
+    device.api.on(
+      'PATCH',
+      '/v1/me/profile',
+      () => problem(503, 'service_unavailable'),
+      () => json(200, ownProfile()),
+    );
+    await renderApp('/profile-avatar');
+
+    await press('Vybrať fotku z galérie');
+    await press('Skúsiť znova nastaviť fotku');
+
+    expect(await screen.findByText('Uložené.')).toBeTruthy();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(1);
+    const saves = device.api.requestsTo('PATCH', '/v1/me/profile');
+    expect(saves).toHaveLength(2);
+    expect(await bodyOf(saves[1])).toEqual({ avatarMediaId: MEDIA_ID });
+    expect(screen.queryByRole('button', { name: 'Skúsiť znova nastaviť fotku' })).toBeNull();
   });
 
   it('does nothing when picking is cancelled', async () => {
@@ -198,7 +260,7 @@ describe('avatar', () => {
 
   it('explains a photo the server cannot use', async () => {
     const device = await editingReader();
-    fakePhotoLibrary.next = { uri: 'file:///photos/me.heic' };
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
     device.api.on('POST', '/v1/media', () => problem(415, 'unsupported_media_type'));
     await renderApp('/profile-avatar');
 
@@ -239,3 +301,7 @@ describe('avatar', () => {
     });
   });
 });
+
+function latin1(bytes: Uint8Array): string {
+  return new TextDecoder('latin1').decode(bytes);
+}

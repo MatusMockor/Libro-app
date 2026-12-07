@@ -39,3 +39,13 @@ export interface ProfileView {
   readonly followingCount: number;
   readonly followedByMe: boolean;
 }
+
+export type TreeBook =
+  | { readonly kind: 'found'; readonly book: TopBook }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unavailable' };
+
+export interface TreeEntry {
+  readonly tree: ReadingTree;
+  readonly book: TreeBook;
+}
