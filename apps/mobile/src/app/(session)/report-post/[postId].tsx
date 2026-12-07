@@ -13,7 +13,7 @@ import {
   REPORT_TEXT_MAX_LENGTH,
   type ReportReason,
 } from '../../../feed/post-reports';
-import { textLength } from '../../../home/format';
+import { textLength } from '../../../data/format';
 import { t, type MessageKey } from '../../../i18n';
 import { useAppServices } from '../../../services/app-services-context';
 import { useSubmission } from '../../../services/use-submission';

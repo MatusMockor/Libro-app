@@ -1,20 +1,21 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../api';
-import type { LiveSession } from '../../home/live-reading';
+import type { LiveSession, OwnReadingSession } from '../../home/live-reading';
 import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
 import { useFocusVisit } from '../../navigation/use-focus-visit';
-import { usePagedList } from '../../home/use-paged-list';
-import { useRemote } from '../../home/use-remote';
+import { usePagedList } from '../../data/use-paged-list';
+import { useRemote, type Remote } from '../../data/use-remote';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
 import { useSubmission } from '../../services/use-submission';
-import { spacing } from '../../theme/tokens';
+import { colors, spacing, typography } from '../../theme/tokens';
 import { LiveSessionCard, type LiveSessionAction } from './live-session-card';
 import { LoadMore } from './load-more';
 import { Section } from './section';
-import { EmptyState, LoadingState, ProblemState } from './state-views';
+import { SmallButton } from './small-button';
+import { EmptyState, InlineProblem, ListProblemState, LoadingState } from './state-views';
 
 interface LiveReadingSectionProps {
   readonly refreshGroup: RefreshGroup;
@@ -40,6 +41,7 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
   const submission = useSubmission();
   const beginVisit = useFocusVisit();
   const [joinProblem, setJoinProblem] = useState<JoinProblem | undefined>(undefined);
+  const ownSessionKnown = current.state.status === 'loaded' && current.refreshProblem === undefined;
   const openSession = current.state.status === 'loaded' ? current.state.value : undefined;
 
   const join = (sessionId: string) =>
@@ -58,6 +60,10 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
     });
 
   const actionOf = (session: LiveSession): LiveSessionAction => {
+    if (!ownSessionKnown) {
+      return 'unknown';
+    }
+
     if (session.joinedByMe) {
       return 'joined';
     }
@@ -68,12 +74,16 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
   return (
     <Section title={t('home.liveTitle')}>
       {list.status === 'loading' ? <LoadingState /> : null}
-      {list.status === 'failed' && list.problem !== undefined ? (
-        <ProblemState problem={list.problem} onRetry={list.retry} />
+      {list.problem !== undefined && list.items.length === 0 ? (
+        <ListProblemState list={list} />
       ) : null}
-      {list.status === 'ready' && list.items.length === 0 && !list.hasMore ? (
+      {list.status === 'loaded' &&
+      list.problem === undefined &&
+      list.items.length === 0 &&
+      !list.hasMore ? (
         <EmptyState message={t('home.liveEmpty')} />
       ) : null}
+      {list.items.length > 0 ? <OwnSessionUnknown current={current} /> : null}
       <View style={styles.list}>
         {list.items.map((session) => (
           <LiveSessionCard
@@ -99,7 +109,34 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
   );
 }
 
+function OwnSessionUnknown({
+  current,
+}: {
+  readonly current: Remote<OwnReadingSession | undefined>;
+}) {
+  const problem =
+    current.state.status === 'failed' ? current.state.problem : current.refreshProblem;
+  if (problem === undefined) {
+    return null;
+  }
+
+  return (
+    <View style={styles.unknown}>
+      <Text style={styles.unknownText}>{t('home.ownSessionUnknown')}</Text>
+      <InlineProblem problem={problem} />
+      <SmallButton label={t('home.retry')} onPress={() => void current.reload()} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  unknown: {
+    gap: spacing.sm,
+  },
+  unknownText: {
+    ...typography.body,
+    color: colors.textSecondary,
+  },
   list: {
     gap: spacing.md,
   },

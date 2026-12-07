@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { readerName } from '../../home/format';
+import { readerName } from '../../data/format';
 import { t } from '../../i18n';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 

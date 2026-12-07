@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import type { ClubEvent } from '../../club-events/club-events';
-import type { Page } from '../../home/page';
+import type { Page } from '../../data/paging';
 import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
-import { useRemote, type Remote } from '../../home/use-remote';
+import { useRemote, type Remote } from '../../data/use-remote';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
 import { EventCard } from './event-card';

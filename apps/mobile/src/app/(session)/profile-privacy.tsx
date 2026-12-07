@@ -17,7 +17,7 @@ import {
 } from '../../profile/privacy';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import type { FollowListsVisibility, ReadingPrivacy } from '../../profile/profile-types';
-import { useRemote } from '../../profile/use-remote';
+import { useRemote } from '../../data/use-remote';
 import { useAppServices } from '../../services/app-services-context';
 import { useSubmission } from '../../services/use-submission';
 import { colors, spacing, typography } from '../../theme/tokens';

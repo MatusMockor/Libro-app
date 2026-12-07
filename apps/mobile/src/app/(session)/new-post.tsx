@@ -10,7 +10,7 @@ import { FormMessage } from '../../components/form-message';
 import { PrimaryButton } from '../../components/primary-button';
 import { POST_PLACE_MAX_LENGTH, POST_TEXT_MAX_LENGTH, type BookChoice } from '../../feed/posts';
 import { usePostPhotos } from '../../feed/use-post-photos';
-import { textLength } from '../../home/format';
+import { textLength } from '../../data/format';
 import { t } from '../../i18n';
 import { useFocusVisit } from '../../navigation/use-focus-visit';
 import { useSubmission } from '../../services/use-submission';

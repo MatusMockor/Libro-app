@@ -1,17 +1,13 @@
 import type { Outcome } from '../auth/outcome';
 
-export interface Page<T, C> {
+export type PageCursor = string | number;
+
+export interface Page<T, C = PageCursor> {
   readonly items: readonly T[];
   readonly next: C | undefined;
 }
 
-export function mapOutcome<T, U>(outcome: Outcome<T>, map: (value: T) => U): Outcome<U> {
-  if (!outcome.ok) {
-    return outcome;
-  }
-
-  return { ok: true, value: map(outcome.value) };
-}
+export type PageLoader<T, C = PageCursor> = (cursor: C | undefined) => Promise<Outcome<Page<T, C>>>;
 
 interface OffsetPageResponse<T> {
   readonly items: readonly T[];
@@ -21,6 +17,18 @@ interface OffsetPageResponse<T> {
 interface CursorPageResponse<T> {
   readonly items: readonly T[];
   readonly nextCursor: string | null;
+}
+
+export function offsetOf(cursor: PageCursor | undefined): number {
+  return typeof cursor === 'number' ? cursor : 0;
+}
+
+export function textCursorOf(cursor: PageCursor | undefined): string | undefined {
+  return typeof cursor === 'string' ? cursor : undefined;
+}
+
+export function nextOf(next: PageCursor | null): PageCursor | undefined {
+  return next ?? undefined;
 }
 
 export function offsetPage<T>(response: OffsetPageResponse<T>): Page<T, number> {

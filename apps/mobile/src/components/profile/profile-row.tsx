@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import type { ProfileSummary } from '../../profile/profile-types';
-import { handleOf, labelsOf } from '../../profile/text-format';
+import { handleOf, labelsOf } from '../../data/format';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { Avatar } from './avatar';
 import { OfficialBadge } from './official-badge';

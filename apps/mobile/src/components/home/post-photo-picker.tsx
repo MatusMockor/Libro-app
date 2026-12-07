@@ -1,7 +1,7 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { MAX_POST_PHOTOS } from '../../feed/posts';
 import type { PostPhotoView } from '../../feed/use-post-photos';
-import { translateWith } from '../../home/format';
+import { fill } from '../../data/format';
 import { t } from '../../i18n';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { SmallButton } from './small-button';
@@ -24,7 +24,7 @@ export function PostPhotoPicker({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>
-        {translateWith('feed.postPhotos', { count: photos.length, max: MAX_POST_PHOTOS })}
+        {fill('feed.postPhotos', { count: photos.length, max: MAX_POST_PHOTOS })}
       </Text>
       {photos.length === 0 ? null : (
         <View style={styles.thumbnails}>
@@ -35,13 +35,13 @@ export function PostPhotoPicker({
               <View key={photo.key} style={styles.thumbnail}>
                 <Image
                   accessibilityIgnoresInvertColors
-                  accessibilityLabel={translateWith('feed.postPhotoLabel', { position })}
+                  accessibilityLabel={fill('feed.postPhotoLabel', { position })}
                   source={{ uri: photo.uri }}
                   style={styles.image}
                 />
                 <SmallButton
                   label={t('feed.removePhoto')}
-                  accessibilityLabel={translateWith('feed.removePhotoAt', { position })}
+                  accessibilityLabel={fill('feed.removePhotoAt', { position })}
                   disabled={disabled}
                   onPress={() => {
                     onRemove(photo.key);

@@ -1,7 +1,8 @@
 import type { components } from '@libro/contracts';
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome, offsetPage, type Page } from '../home/page';
+import { mapOutcome } from '../data/map-outcome';
+import { offsetPage, type Page } from '../data/paging';
 import type { PhotoPickOptions } from '../media/photo-picker';
 import type { Post } from './activity-feed';
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Post, ReactionOption } from '../../feed/activity-feed';
-import { translateWith } from '../../home/format';
+import { fill } from '../../data/format';
 import { reactedByMe, type PostResponseControl } from '../../home/use-post-responses';
 import { t } from '../../i18n';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
@@ -16,7 +16,7 @@ interface PostReactionsProps {
 export function PostReactions({ post, reactionOptions, control }: PostReactionsProps) {
   const [picking, setPicking] = useState(false);
   const busy = control.isPending(post.id);
-  const likes = translateWith('feed.likeCount', { count: post.likeCount });
+  const likes = fill('feed.likeCount', { count: post.likeCount });
 
   return (
     <View style={styles.box}>
@@ -31,7 +31,7 @@ export function PostReactions({ post, reactionOptions, control }: PostReactionsP
           }}
         />
         {post.reactions.map((reaction) => {
-          const label = translateWith('feed.reactionCount', {
+          const label = fill('feed.reactionCount', {
             emoji: reaction.emoji,
             count: reaction.count,
           });
@@ -67,7 +67,7 @@ export function PostReactions({ post, reactionOptions, control }: PostReactionsP
             <Chip
               key={option.key}
               label={option.emoji}
-              accessibilityLabel={translateWith('feed.reactWith', { emoji: option.emoji })}
+              accessibilityLabel={fill('feed.reactWith', { emoji: option.emoji })}
               selected={reactedByMe(post, option.key)}
               disabled={busy}
               onPress={() => {

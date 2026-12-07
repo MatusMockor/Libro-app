@@ -1,7 +1,7 @@
 import type { components } from '@libro/contracts';
 import type { ApiClient } from '../api';
 import { settle, succeeded, type Outcome } from '../auth/outcome';
-import { mapOutcome } from './page';
+import { mapOutcome } from '../data/map-outcome';
 
 const BOOK_NOT_FOUND = 'book_not_found';
 

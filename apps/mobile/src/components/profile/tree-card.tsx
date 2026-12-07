@@ -1,7 +1,9 @@
 import { t } from '../../i18n';
 import { stageLabel } from '../../profile/labels';
 import type { TreeBook, TreeEntry } from '../../profile/profile-types';
-import { authorsOf, fill, formatDate } from '../../profile/text-format';
+import { authorsOf, fill, formatDate } from '../../data/format';
+import { sizes } from '../../theme/tokens';
+import { TreeView } from '../../tree';
 import { Card } from './card';
 import { CardText } from './card-text';
 
@@ -11,16 +13,23 @@ interface TreeCardProps {
 }
 
 export function TreeCard({ entry, onPress }: TreeCardProps) {
-  const title = treeBookTitle(entry.book);
-  const status = treeStatusOf(entry);
+  const label = treeLabelOf(entry);
 
   return (
-    <Card accessibilityLabel={fill('profile.tree.cardLabel', { title, status })} onPress={onPress}>
-      <CardText tone="title">{title}</CardText>
+    <Card accessibilityLabel={label} onPress={onPress}>
+      <TreeView tree={entry.tree.tree} height={sizes.treeThumb} accessibilityLabel={label} />
+      <CardText tone="title">{treeBookTitle(entry.book)}</CardText>
       <CardText>{treeBookAuthors(entry.book)}</CardText>
-      <CardText tone="muted">{status}</CardText>
+      <CardText tone="muted">{treeStatusOf(entry)}</CardText>
     </Card>
   );
+}
+
+export function treeLabelOf(entry: TreeEntry): string {
+  return fill('profile.tree.cardLabel', {
+    title: treeBookTitle(entry.book),
+    status: treeStatusOf(entry),
+  });
 }
 
 export function treeBookTitle(book: TreeBook): string {

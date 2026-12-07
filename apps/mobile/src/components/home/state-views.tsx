@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../api';
 import { homeMessageOf } from '../../home/home-problem-messages';
-import type { Remote } from '../../home/use-remote';
+import type { PagedList } from '../../data/use-paged-list';
+import type { Remote } from '../../data/use-remote';
 import { t } from '../../i18n';
 import { colors, spacing, typography } from '../../theme/tokens';
 import { SmallButton } from './small-button';
@@ -34,6 +35,20 @@ export function ProblemState({ problem, onRetry }: ProblemStateProps) {
       <SmallButton label={t('home.retry')} onPress={onRetry} />
     </View>
   );
+}
+
+interface ListProblemStateProps {
+  readonly list: Pick<PagedList<unknown>, 'status' | 'problem' | 'retry' | 'retryFailed'>;
+}
+
+export function ListProblemState({ list }: ListProblemStateProps) {
+  if (list.problem === undefined) {
+    return null;
+  }
+
+  const retry = list.status === 'failed' ? list.retry : () => void list.retryFailed();
+
+  return <ProblemState problem={list.problem} onRetry={retry} />;
 }
 
 interface EmptyStateProps {
@@ -85,6 +100,14 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.error,
   },
+  refreshProblem: {
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+  },
+  refreshText: {
+    ...typography.body,
+    color: colors.textSecondary,
+  },
 });
 
 interface RemoteViewProps<T> {
@@ -101,5 +124,29 @@ export function RemoteView<T>({ remote, children }: RemoteViewProps<T>) {
     return <ProblemState problem={remote.state.problem} onRetry={remote.retry} />;
   }
 
-  return children(remote.state.value);
+  return (
+    <>
+      {children(remote.state.value)}
+      <RefreshProblem problem={remote.refreshProblem} onRetry={() => void remote.reload()} />
+    </>
+  );
+}
+
+interface RefreshProblemProps {
+  readonly problem: ApiProblem | undefined;
+  readonly onRetry: () => void;
+}
+
+function RefreshProblem({ problem, onRetry }: RefreshProblemProps) {
+  if (problem === undefined) {
+    return null;
+  }
+
+  return (
+    <View style={styles.refreshProblem}>
+      <Text style={styles.refreshText}>{t('home.refreshFailed')}</Text>
+      <InlineProblem problem={problem} />
+      <SmallButton label={t('home.retry')} onPress={onRetry} />
+    </View>
+  );
 }

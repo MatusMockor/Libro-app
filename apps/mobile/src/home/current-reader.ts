@@ -1,6 +1,6 @@
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome } from './page';
+import { mapOutcome } from '../data/map-outcome';
 
 export interface CurrentReader {
   id(): Promise<Outcome<string>>;

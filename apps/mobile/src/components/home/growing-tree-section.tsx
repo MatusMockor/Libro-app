@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { bookAuthors, bookTitle, translateWith } from '../../home/format';
+import { bookAuthors, bookTitle, fill } from '../../data/format';
 import type { GrowingTree, TreeStage } from '../../home/growing-trees';
 import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
-import { useRemote, type Remote } from '../../home/use-remote';
+import { useRemote, type Remote } from '../../data/use-remote';
 import { t, type MessageKey } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
-import { colors, typography } from '../../theme/tokens';
+import { colors, sizes, typography } from '../../theme/tokens';
+import { TreeView } from '../../tree';
 import { Card } from './card';
 import { Section } from './section';
 import { SmallButton } from './small-button';
@@ -53,14 +54,21 @@ function stageLabel(stage: string): string {
 
 export function GrowingTreeCard({ tree }: { readonly tree: GrowingTree }) {
   const authors = bookAuthors(tree.book);
+  const stage = stageLabel(tree.reading.tree.stage);
+  const title = bookTitle(tree.book);
 
   return (
     <Card>
-      <Text style={styles.stage}>{stageLabel(tree.reading.tree.stage)}</Text>
-      <Text style={styles.book}>{bookTitle(tree.book)}</Text>
+      <TreeView
+        tree={tree.reading.tree}
+        height={sizes.treeThumb}
+        accessibilityLabel={fill('home.treeLabel', { stage, title })}
+      />
+      <Text style={styles.stage}>{stage}</Text>
+      <Text style={styles.book}>{title}</Text>
       {authors === undefined ? null : <Text style={styles.meta}>{authors}</Text>}
       <Text style={styles.meta}>
-        {translateWith('home.countedSessions', {
+        {fill('home.countedSessions', {
           count: tree.reading.tree.stats.countedSessions,
         })}
       </Text>

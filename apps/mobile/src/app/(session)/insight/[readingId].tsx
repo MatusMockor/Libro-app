@@ -8,7 +8,7 @@ import { InlineProblem } from '../../../components/home/state-views';
 import { TextArea } from '../../../components/home/text-area';
 import { PrimaryButton } from '../../../components/primary-button';
 import { INSIGHT_MAX_LENGTH } from '../../../feed/encouragements';
-import { normalizedText, textLength, translateWith } from '../../../home/format';
+import { normalizedText, textLength, fill } from '../../../data/format';
 import { useFocusVisit } from '../../../navigation/use-focus-visit';
 import { useSafeBack } from '../../../home/use-safe-back';
 import { t } from '../../../i18n';
@@ -34,7 +34,7 @@ export default function InsightScreen() {
       <Text style={styles.intro}>
         {book === undefined || book === ''
           ? t('feed.insightIntro')
-          : translateWith('feed.insightIntroBook', { book })}
+          : fill('feed.insightIntroBook', { book })}
       </Text>
       <TextArea
         label={t('feed.insightLabel')}

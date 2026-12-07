@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
 import { succeeded, type Outcome } from '../auth/outcome';
-import { isNotFound } from './not-found';
+import { isNotFound, PROFILE_NOT_FOUND, type NotFoundCodes } from './not-found';
 import { useForegroundRefresh } from './use-foreground-refresh';
 import type { Page, PageCursor, PageLoader } from './paging';
 
@@ -18,47 +18,56 @@ export interface PagedList<T> {
   readonly loadMore: () => Promise<void>;
   readonly reload: () => Promise<void>;
   readonly refresh: () => Promise<void>;
+  readonly retry: () => void;
+  readonly retryFailed: () => Promise<void>;
 }
 
-interface ListState<T> {
-  readonly loader: PageLoader<T>;
+export interface PagedListOptions {
+  readonly notFound?: NotFoundCodes;
+}
+
+interface ListState<T, C> {
+  readonly loader: PageLoader<T, C>;
   readonly status: 'loading' | 'loaded' | 'failed';
   readonly items: readonly T[];
-  readonly next: PageCursor | undefined;
-  readonly pages: number;
+  readonly next: C | undefined;
   readonly problem: ApiProblem | undefined;
   readonly failure: PagedListFailure | undefined;
   readonly loadingMore: boolean;
 }
 
-interface Loaded<T> {
+interface Loaded<T, C> {
   readonly items: readonly T[];
-  readonly next: PageCursor | undefined;
+  readonly next: C | undefined;
   readonly pages: number;
 }
 
-function initialOf<T>(loader: PageLoader<T>): ListState<T> {
+function initialOf<T, C>(loader: PageLoader<T, C>): ListState<T, C> {
   return {
     loader,
     status: 'loading',
     items: [],
     next: undefined,
-    pages: 0,
     problem: undefined,
     failure: undefined,
     loadingMore: false,
   };
 }
 
-export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string): PagedList<T> {
-  const [stored, setState] = useState<ListState<T>>(() => initialOf(loader));
+export function usePagedList<T, C = PageCursor>(
+  loader: PageLoader<T, C>,
+  idOf: (item: T) => string,
+  options: PagedListOptions = {},
+): PagedList<T> {
+  const notFound = options.notFound ?? PROFILE_NOT_FOUND;
+  const [stored, setState] = useState<ListState<T, C>>(() => initialOf(loader));
   const state = stored.loader === loader ? stored : initialOf(loader);
   const latest = useRef(0);
-  const loadedPages = useRef<{ readonly loader: PageLoader<T>; pages: number }>({
+  const loadedPages = useRef<{ readonly loader: PageLoader<T, C>; pages: number }>({
     loader,
     pages: 0,
   });
-  const nextCursor = useRef<PageCursor | undefined>(undefined);
+  const nextCursor = useRef<C | undefined>(undefined);
   const loadingMore = useRef(false);
   const idOfItem = useRef(idOf);
 
@@ -77,13 +86,16 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
         next: undefined,
         loadingMore: false,
       }));
-      const outcome = await loadRange(loader, pages, (item) => idOfItem.current(item));
+      const outcome = await loadRange(loader, pages, {
+        idOf: (item) => idOfItem.current(item),
+        isCurrent: () => request === latest.current,
+      });
       if (request !== latest.current) {
         return;
       }
 
       if (!outcome.ok) {
-        setState((current) => failedRefresh(current, outcome.problem));
+        setState((current) => failedRefresh(current, outcome.problem, notFound));
 
         return;
       }
@@ -95,13 +107,12 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
         status: 'loaded',
         items: outcome.value.items,
         next: outcome.value.next,
-        pages: outcome.value.pages,
         problem: undefined,
         failure: undefined,
         loadingMore: false,
       });
     },
-    [loader],
+    [loader, notFound],
   );
 
   const reload = useCallback(() => load(1), [load]);
@@ -126,10 +137,12 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
     }
 
     loadingMore.current = false;
-    if (!outcome.ok && isNotFound(outcome.problem)) {
+    if (!outcome.ok && isNotFound(outcome.problem, notFound)) {
       nextCursor.current = undefined;
       loadedPages.current = { loader, pages: 0 };
-      setState((current) => failedRefresh({ ...current, next: undefined }, outcome.problem));
+      setState((current) =>
+        failedRefresh({ ...current, next: undefined }, outcome.problem, notFound),
+      );
 
       return;
     }
@@ -151,10 +164,9 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
       ...current,
       items: appendNew(current.items, outcome.value.items, idOfItem.current),
       next: outcome.value.next,
-      pages: current.pages + 1,
       loadingMore: false,
     }));
-  }, [loader]);
+  }, [loader, notFound]);
 
   const focused = useRef(false);
   const refresh = useCallback(() => {
@@ -162,6 +174,17 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
 
     return load(loaded.loader === loader ? Math.max(1, loaded.pages) : 1);
   }, [load, loader]);
+
+  const retry = useCallback(() => {
+    loadedPages.current = { loader, pages: 0 };
+    setState(initialOf(loader));
+    void load(1);
+  }, [load, loader]);
+
+  const retryFailed = useCallback(
+    () => (state.failure === 'more' ? loadMore() : reload()),
+    [state.failure, loadMore, reload],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -192,29 +215,36 @@ export function usePagedList<T>(loader: PageLoader<T>, idOf: (item: T) => string
     loadMore,
     reload,
     refresh,
+    retry,
+    retryFailed,
   };
 }
 
-async function loadRange<T>(
-  loader: PageLoader<T>,
+interface RangeRequest<T> {
+  readonly idOf: (item: T) => string;
+  readonly isCurrent: () => boolean;
+}
+
+async function loadRange<T, C>(
+  loader: PageLoader<T, C>,
   pages: number,
-  idOf: (item: T) => string,
-): Promise<Outcome<Loaded<T>>> {
+  request: RangeRequest<T>,
+): Promise<Outcome<Loaded<T, C>>> {
   const first = await loader(undefined);
   if (!first.ok) {
     return first;
   }
 
-  return following(loader, pages, idOf, pageOf(first.value));
+  return following(loader, pages, request, pageOf(first.value));
 }
 
-async function following<T>(
-  loader: PageLoader<T>,
+async function following<T, C>(
+  loader: PageLoader<T, C>,
   pages: number,
-  idOf: (item: T) => string,
-  loaded: Loaded<T>,
-): Promise<Outcome<Loaded<T>>> {
-  if (loaded.pages >= pages || loaded.next === undefined) {
+  request: RangeRequest<T>,
+  loaded: Loaded<T, C>,
+): Promise<Outcome<Loaded<T, C>>> {
+  if (loaded.pages >= pages || loaded.next === undefined || !request.isCurrent()) {
     return succeeded(loaded);
   }
 
@@ -223,14 +253,14 @@ async function following<T>(
     return outcome;
   }
 
-  return following(loader, pages, idOf, {
-    items: appendNew(loaded.items, outcome.value.items, idOf),
+  return following(loader, pages, request, {
+    items: appendNew(loaded.items, outcome.value.items, request.idOf),
     next: outcome.value.next,
     pages: loaded.pages + 1,
   });
 }
 
-function pageOf<T>(page: Page<T>): Loaded<T> {
+function pageOf<T, C>(page: Page<T, C>): Loaded<T, C> {
   return { items: page.items, next: page.next, pages: 1 };
 }
 
@@ -244,8 +274,12 @@ function appendNew<T>(
   return [...items, ...added.filter((item) => !seen.has(idOf(item)))];
 }
 
-function failedRefresh<T>(current: ListState<T>, problem: ApiProblem): ListState<T> {
-  if (current.status === 'loaded' && !isNotFound(problem)) {
+function failedRefresh<T, C>(
+  current: ListState<T, C>,
+  problem: ApiProblem,
+  notFound: NotFoundCodes,
+): ListState<T, C> {
+  if (current.status === 'loaded' && !isNotFound(problem, notFound)) {
     return { ...current, problem, failure: 'refresh', loadingMore: false };
   }
 
@@ -253,7 +287,6 @@ function failedRefresh<T>(current: ListState<T>, problem: ApiProblem): ListState
     ...current,
     status: 'failed',
     items: [],
-    pages: 0,
     problem,
     failure: 'refresh',
     loadingMore: false,

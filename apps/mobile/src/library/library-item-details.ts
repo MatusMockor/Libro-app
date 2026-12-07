@@ -1,4 +1,4 @@
-import { fill, formatDate } from '../profile/text-format';
+import { fill, formatDate } from '../data/format';
 import type { LibraryItem, Shelf } from './library-shelves';
 
 type ShelfDetail = (item: LibraryItem) => string;

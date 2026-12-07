@@ -1,8 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
+import { computeTree } from '@libro/tree-engine';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { json, networkFailure, noContent, problem } from '../support/fake-api';
 import { press } from '../support/screen-actions';
 import { prepareDevice, renderApp } from '../support/test-app';
+import { drawingOf } from '../support/tree-drawing';
 import {
   clubEvent,
   growingTree,
@@ -104,6 +106,47 @@ describe('home', () => {
     await press('Skúsiť znova');
 
     expect(await screen.findByText('Jana Nováková')).toBeTruthy();
+  });
+
+  it('draws my growing tree from the engine output', async () => {
+    const device = await homeDevice();
+    const tree = computeTree({
+      seed: 'growing-reading',
+      finished: false,
+      sessions: [
+        { activeSeconds: 1800, checkpoints: [{ page: 10 }], markedParts: [] },
+        { activeSeconds: 2400, checkpoints: [{ page: 30 }], markedParts: [] },
+      ],
+      decorations: [],
+    });
+    device.api
+      .on('GET', '/v1/me/growing-trees', () =>
+        json(200, { items: [{ ...growingTree(), tree }], nextOffset: null }),
+      )
+      .on('GET', `/v1/books/${KRAKATIT.id}`, () => json(200, { ...KRAKATIT, editions: [] }));
+
+    await renderApp();
+
+    const image = await screen.findByRole('image', { name: 'Strom: Sadenica, Krakatit' });
+    expect(tree.branches.length).toBeGreaterThan(0);
+    expect(tree.leaves.length).toBeGreaterThan(0);
+    expect(drawingOf(image).limbs).toBe(tree.branches.length);
+    expect(drawingOf(image).ellipses).toBeGreaterThan(tree.leaves.length);
+    expect(screen.getByText('Započítané čítania: 2')).toBeTruthy();
+  });
+
+  it('asks for a newer app for a growing tree of an unknown engine version', async () => {
+    const device = await homeDevice();
+    const future = { ...growingTree(), tree: { ...growingTree().tree, treeEngineVersion: 2 } };
+    device.api
+      .on('GET', '/v1/me/growing-trees', () => json(200, { items: [future], nextOffset: null }))
+      .on('GET', `/v1/books/${KRAKATIT.id}`, () => json(200, { ...KRAKATIT, editions: [] }));
+
+    await renderApp();
+
+    expect(await screen.findByText('Tento strom zobrazí novšia verzia aplikácie.')).toBeTruthy();
+    expect(screen.getByText('Krakatit')).toBeTruthy();
+    expect(screen.queryByRole('image', { name: 'Strom: Sadenica, Krakatit' })).toBeNull();
   });
 
   it('keeps a growing tree retryable when its book cannot be loaded', async () => {

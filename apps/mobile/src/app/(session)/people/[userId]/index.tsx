@@ -8,7 +8,7 @@ import { ProfileSections } from '../../../../components/profile/profile-sections
 import { RemoteView } from '../../../../components/profile/remote-view';
 import { t } from '../../../../i18n';
 import { BLOCKED_PARAM, loadPerson, withFollowing, type Person } from '../../../../profile/person';
-import { useRemote } from '../../../../profile/use-remote';
+import { useRemote } from '../../../../data/use-remote';
 import { useAppServices } from '../../../../services/app-services-context';
 import { useSubmission } from '../../../../services/use-submission';
 import { spacing } from '../../../../theme/tokens';

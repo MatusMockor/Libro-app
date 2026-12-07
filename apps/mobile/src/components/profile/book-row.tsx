@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { t } from '../../i18n';
-import { authorsOf } from '../../profile/text-format';
+import { authorsOf } from '../../data/format';
 import type { TopBook } from '../../profile/profile-types';
 import { spacing } from '../../theme/tokens';
 import { Card } from './card';

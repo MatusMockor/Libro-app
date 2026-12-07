@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { t } from '../../i18n';
-import type { PageCursor } from '../../profile/paging';
+import type { PageCursor } from '../../data/paging';
 import type { BookSummary } from '../../profile/profile-types';
 import { BOOK_QUERY_MAX_LENGTH } from '../../profile/search-query';
-import { fill } from '../../profile/text-format';
+import { fill } from '../../data/format';
 import { useCurrentQuery } from '../../profile/use-current-query';
-import { usePagedList } from '../../profile/use-paged-list';
+import { usePagedList } from '../../data/use-paged-list';
 import { useAppServices } from '../../services/app-services-context';
 import { colors, spacing } from '../../theme/tokens';
 import { BookRow } from './book-row';
