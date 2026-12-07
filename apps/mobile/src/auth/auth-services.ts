@@ -6,8 +6,10 @@ export type AuthStatus = 'restoring' | 'signedIn' | 'signedOut';
 
 export interface SessionControl {
   readonly status: ReadableValue<AuthStatus>;
+  readonly signOutUnfinished: ReadableValue<boolean>;
   restore(): Promise<void>;
   signOut(): Promise<Outcome<void>>;
+  retrySignOut(): Promise<Outcome<void>>;
 }
 
 export interface EmailAuthentication {

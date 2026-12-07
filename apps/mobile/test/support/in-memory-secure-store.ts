@@ -12,11 +12,16 @@ interface HeldWrite {
 
 export class InMemorySecureStore implements SecureKeyValueStore {
   readonly entries = new Map<string, string>();
+  failReads = false;
   failWrites = false;
   failDeletes = false;
   private heldWrites: HeldWrite[] = [];
 
   getItemAsync(key: string): Promise<string | null> {
+    if (this.failReads) {
+      return Promise.reject(new Error('Secure store read failed'));
+    }
+
     return Promise.resolve(this.entries.get(key) ?? null);
   }
 
@@ -56,6 +61,7 @@ export class InMemorySecureStore implements SecureKeyValueStore {
 
   reset(): void {
     this.entries.clear();
+    this.failReads = false;
     this.failWrites = false;
     this.failDeletes = false;
     this.heldWrites = [];

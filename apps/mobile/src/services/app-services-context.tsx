@@ -27,6 +27,10 @@ export function useAuthStatus(): AuthStatus {
   return useReadableValue(useAppServices().session.status);
 }
 
+export function useSignOutUnfinished(): boolean {
+  return useReadableValue(useAppServices().session.signOutUnfinished);
+}
+
 export function useAppUpdateRequired(): boolean {
   return useReadableValue(useAppServices().appUpdateRequired);
 }

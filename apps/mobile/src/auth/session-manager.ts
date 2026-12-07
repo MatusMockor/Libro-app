@@ -30,6 +30,8 @@ export class SessionManager
   private readonly clock: Clock;
   private readonly storage = new SerialQueue();
   private readonly authStatus = new ObservableValue<AuthStatus>('restoring');
+  private readonly unfinishedSignOut = new ObservableValue(false);
+  private unrevokedRefreshToken: string | undefined;
   private tokens: SessionTokens | undefined;
   private refreshing: Promise<void> | undefined;
   private tokensUnsaved = false;
@@ -45,6 +47,10 @@ export class SessionManager
 
   get status(): ReadableValue<AuthStatus> {
     return this.authStatus;
+  }
+
+  get signOutUnfinished(): ReadableValue<boolean> {
+    return this.unfinishedSignOut;
   }
 
   currentGeneration(): number {
@@ -93,6 +99,8 @@ export class SessionManager
 
   async renew(rejected: BoundAccessToken): Promise<BoundAccessToken | undefined> {
     if (!this.isCurrent(rejected.generation) || this.tokens?.accessToken !== rejected.accessToken) {
+      await this.saveUnsavedTokens();
+
       return this.bound();
     }
 
@@ -102,13 +110,41 @@ export class SessionManager
   }
 
   async signOut(): Promise<Outcome<void>> {
-    const tokens = this.tokens;
+    const refreshToken = this.tokens?.refreshToken;
     const ended = await this.end();
-    if (tokens !== undefined) {
-      await this.api.logout(tokens.refreshToken);
+    const revoked = await this.revoke(refreshToken);
+    if (ended.ok) {
+      this.forgetUnfinishedSignOut();
+
+      return ended;
     }
 
+    this.unrevokedRefreshToken = revoked ? undefined : refreshToken;
+    this.unfinishedSignOut.set(true);
+
     return ended;
+  }
+
+  async retrySignOut(): Promise<Outcome<void>> {
+    if (!this.unfinishedSignOut.get()) {
+      return succeeded(undefined);
+    }
+
+    const generation = this.generation;
+    const refreshToken = this.unrevokedRefreshToken;
+    const cleared = await this.clearStorage(() => this.clearIfCurrent(generation));
+    const revoked = await this.revoke(refreshToken);
+    if (revoked && this.unrevokedRefreshToken === refreshToken) {
+      this.unrevokedRefreshToken = undefined;
+    }
+
+    if (!cleared) {
+      return failed(clientProblem(STORAGE_UNAVAILABLE));
+    }
+
+    this.forgetUnfinishedSignOut();
+
+    return succeeded(undefined);
   }
 
   private async end(): Promise<Outcome<void>> {
@@ -116,17 +152,40 @@ export class SessionManager
     this.endings += 1;
     this.forgetTokens();
     this.authStatus.set('signedOut');
-    const cleared = await this.storage
-      .run(() => this.store.clear())
-      .then(
-        () => true,
-        () => false,
-      );
+    const cleared = await this.clearStorage(() => this.store.clear());
     if (!cleared) {
       return failed(clientProblem(STORAGE_UNAVAILABLE));
     }
 
     return succeeded(undefined);
+  }
+
+  private clearStorage(clear: () => Promise<void>): Promise<boolean> {
+    return this.storage.run(clear).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  private clearIfCurrent(generation: number): Promise<void> {
+    if (!this.isCurrent(generation)) {
+      return Promise.resolve();
+    }
+
+    return this.store.clear();
+  }
+
+  private async revoke(refreshToken: string | undefined): Promise<boolean> {
+    if (refreshToken === undefined) {
+      return true;
+    }
+
+    return (await this.api.logout(refreshToken)).ok;
+  }
+
+  private forgetUnfinishedSignOut(): void {
+    this.unrevokedRefreshToken = undefined;
+    this.unfinishedSignOut.set(false);
   }
 
   endIfCurrent(generation: number): Promise<Outcome<void>> {
@@ -168,6 +227,7 @@ export class SessionManager
       return failed(clientProblem(STORAGE_UNAVAILABLE));
     }
 
+    this.forgetUnfinishedSignOut();
     this.authStatus.set('signedIn');
 
     return succeeded(undefined);

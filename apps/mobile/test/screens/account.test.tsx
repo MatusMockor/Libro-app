@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { screen } from 'expo-router/testing-library';
+import { screen, waitFor } from 'expo-router/testing-library';
 import { bearerOf, bodyOf, json, networkFailure, noContent, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
 import {
@@ -33,6 +33,41 @@ describe('settings', () => {
     expect(await bodyOf(device.api.requestsTo('POST', '/v1/auth/logout')[0])).toEqual({
       refreshToken: STORED_TOKENS.refreshToken,
     });
+  });
+
+  it('offers to finish a sign-out that failed on the device and the server', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('POST', '/v1/auth/logout', networkFailure, networkFailure, () => noContent());
+    await renderApp('/settings');
+    device.secureStore.failWrites = true;
+    device.secureStore.failDeletes = true;
+
+    await press('Odhlásiť sa');
+
+    expect(
+      await screen.findByText(
+        'Odhlásenie sa na tomto zariadení nedokončilo. Po reštarte aplikácie by prihlásenie mohlo ostať platné.',
+      ),
+    ).toBeTruthy();
+
+    await press('Dokončiť odhlásenie');
+
+    expect(
+      await screen.findByText('Odhlásenie sa stále nepodarilo dokončiť. Skús to znova o chvíľu.'),
+    ).toBeTruthy();
+
+    device.secureStore.failWrites = false;
+    device.secureStore.failDeletes = false;
+    await press('Dokončiť odhlásenie');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Dokončiť odhlásenie' })).toBeNull();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(device.secureStore.entries.size).toBe(0);
+    const logouts = device.api.requestsTo('POST', '/v1/auth/logout');
+    expect(logouts).toHaveLength(3);
+    expect(await bodyOf(logouts[2])).toEqual({ refreshToken: STORED_TOKENS.refreshToken });
   });
 
   it('opens from the profile tab', async () => {

@@ -71,7 +71,20 @@ describe('secure store token store', () => {
 
     await expect(store.save(SECOND)).rejects.toThrow();
 
+    expect(await new SecureStoreTokenStore(secureStore).read()).toBeUndefined();
+    secureStore.failDeletes = false;
     expect(await store.read()).toBeUndefined();
+    expect(secureStore.entries.size).toBe(0);
+  });
+
+  it('writes no tokens when the sign-out marker cannot be read', async () => {
+    const secureStore = new InMemorySecureStore();
+    const store = new SecureStoreTokenStore(secureStore);
+    secureStore.failReads = true;
+
+    await expect(store.save(FIRST)).rejects.toThrow();
+
+    expect(secureStore.entries.size).toBe(0);
   });
 
   it.each([

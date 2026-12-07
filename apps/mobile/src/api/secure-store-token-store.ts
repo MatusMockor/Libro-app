@@ -33,6 +33,7 @@ export class SecureStoreTokenStore implements TokenStore {
   }
 
   async save(tokens: SessionTokens): Promise<void> {
+    const ended = await this.isEnded();
     await this.secureStore.setItemAsync(
       SESSION_TOKENS_KEY,
       JSON.stringify({
@@ -41,9 +42,11 @@ export class SecureStoreTokenStore implements TokenStore {
         accessTokenExpiresAt: tokens.accessTokenExpiresAt,
       }),
     );
-    if (await this.isEnded()) {
-      await this.secureStore.deleteItemAsync(SESSION_ENDED_KEY);
+    if (!ended) {
+      return;
     }
+
+    await this.secureStore.deleteItemAsync(SESSION_ENDED_KEY);
   }
 
   async clear(): Promise<void> {

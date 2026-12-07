@@ -76,6 +76,10 @@ export const sk = {
   'settings.title': 'Nastavenia',
   'settings.signOut': 'Odhlásiť sa',
   'settings.deleteAccount': 'Zmazať účet',
+  'signOut.unfinished':
+    'Odhlásenie sa na tomto zariadení nedokončilo. Po reštarte aplikácie by prihlásenie mohlo ostať platné.',
+  'signOut.retryFailed': 'Odhlásenie sa stále nepodarilo dokončiť. Skús to znova o chvíľu.',
+  'signOut.retry': 'Dokončiť odhlásenie',
   'deleteAccount.title': 'Zmazanie účtu',
   'deleteAccount.warning':
     'Účet a všetko, čo si v aplikácii vytvoril, zmažeme hneď a natrvalo. Vrátiť sa to nedá.',

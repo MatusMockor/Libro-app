@@ -1,17 +1,18 @@
+import { jest } from '@jest/globals';
+
 export type DigestEncoding = 'hex' | 'base64' | 'base64url';
 
-export async function sha256(data: string, encoding: DigestEncoding): Promise<string> {
-  const digest = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data)),
-  );
-  if (encoding === 'hex') {
-    return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  }
+interface Hash {
+  update(data: string, encoding: 'utf8'): Hash;
+  digest(encoding: DigestEncoding): string;
+}
 
-  const base64 = btoa(String.fromCharCode(...digest));
-  if (encoding === 'base64') {
-    return base64;
-  }
+interface NodeCrypto {
+  readonly createHash: (algorithm: 'sha256') => Hash;
+}
 
-  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const { createHash } = jest.requireActual<NodeCrypto>('node:crypto');
+
+export function sha256(data: string, encoding: DigestEncoding): Promise<string> {
+  return Promise.resolve(createHash('sha256').update(data, 'utf8').digest(encoding));
 }

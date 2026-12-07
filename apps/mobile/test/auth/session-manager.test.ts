@@ -316,6 +316,89 @@ describe('session storage', () => {
     expect(nextLaunch.api.requests).toHaveLength(0);
   });
 
+  it('restores on the next launch a session whose sign-out failed on the device and the server', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    app.api.on('POST', '/v1/auth/logout', networkFailure);
+    secureStore.failWrites = true;
+    secureStore.failDeletes = true;
+
+    const outcome = await app.services.session.signOut();
+
+    expect(outcome).toMatchObject({ ok: false, problem: { code: 'storage_unavailable' } });
+    expect(app.services.session.status.get()).toBe('signedOut');
+    expect(app.services.session.signOutUnfinished.get()).toBe(true);
+
+    secureStore.failWrites = false;
+    secureStore.failDeletes = false;
+    const nextLaunch = sessionApp(secureStore);
+    await nextLaunch.services.session.restore();
+
+    expect(nextLaunch.services.session.status.get()).toBe('signedIn');
+  });
+
+  it('finishes a failed sign-out on the device and the server when retried', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    app.api.on('POST', '/v1/auth/logout', networkFailure, networkFailure, () => noContent());
+    secureStore.failWrites = true;
+    secureStore.failDeletes = true;
+    await app.services.session.signOut();
+
+    const stillFailing = await app.services.session.retrySignOut();
+
+    expect(stillFailing).toMatchObject({ ok: false, problem: { code: 'storage_unavailable' } });
+    expect(app.services.session.signOutUnfinished.get()).toBe(true);
+
+    secureStore.failWrites = false;
+    secureStore.failDeletes = false;
+    const retried = await app.services.session.retrySignOut();
+
+    expect(retried.ok).toBe(true);
+    expect(app.services.session.signOutUnfinished.get()).toBe(false);
+    expect(secureStore.entries.size).toBe(0);
+    const logouts = app.api.requestsTo('POST', '/v1/auth/logout');
+    expect(logouts).toHaveLength(3);
+    expect(await bodyOf(logouts[2])).toEqual({ refreshToken: 'refresh-1' });
+    const nextLaunch = sessionApp(secureStore);
+    await nextLaunch.services.session.restore();
+    expect(nextLaunch.services.session.status.get()).toBe('signedOut');
+  });
+
+  it('retries only the device part of a sign-out the server already revoked', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    secureStore.failWrites = true;
+    secureStore.failDeletes = true;
+    await app.services.session.signOut();
+    secureStore.failWrites = false;
+    secureStore.failDeletes = false;
+
+    const retried = await app.services.session.retrySignOut();
+
+    expect(retried.ok).toBe(true);
+    expect(secureStore.entries.size).toBe(0);
+    expect(app.api.requestsTo('POST', '/v1/auth/logout')).toHaveLength(1);
+  });
+
+  it('forgets an unfinished sign-out once a new sign-in is saved', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    secureStore.failWrites = true;
+    secureStore.failDeletes = true;
+    await app.services.session.signOut();
+    secureStore.failWrites = false;
+    secureStore.failDeletes = false;
+
+    await app.services.emailAuth.signIn(CREDENTIALS);
+    const retried = await app.services.session.retrySignOut();
+
+    expect(retried.ok).toBe(true);
+    expect(app.services.session.signOutUnfinished.get()).toBe(false);
+    expect(app.services.session.status.get()).toBe('signedIn');
+    expect((await app.tokens.read())?.refreshToken).toBe('refresh-1');
+  });
+
   it('saves refreshed tokens later when their first save fails', async () => {
     const app = await signedInApp();
     app.api
@@ -335,6 +418,35 @@ describe('session storage', () => {
       accessToken: 'access-2',
       refreshToken: 'refresh-2',
     });
+    expect(app.api.requestsTo('POST', '/v1/auth/refresh')).toHaveLength(1);
+  });
+
+  it('saves refreshed tokens before retrying a request with a token refreshed meanwhile', async () => {
+    const app = await signedInApp();
+    let answerFirst: (response: Response) => void = () => undefined;
+    const storedAtRetry: (string | undefined)[] = [];
+    app.api.on('POST', '/v1/auth/refresh', refreshingTo('access-2', 'refresh-2')).on(
+      'GET',
+      '/v1/me',
+      () => new Promise((resolve) => (answerFirst = resolve)),
+      acceptingOnly('access-2'),
+      async (request) => {
+        storedAtRetry.push((await app.tokens.read())?.refreshToken);
+
+        return acceptingOnly('access-2')(request);
+      },
+    );
+
+    const slow = app.services.api.GET('/v1/me');
+    await nextTick();
+    app.clock.advance(900_000);
+    app.secureStore.failWrites = true;
+    await app.services.api.GET('/v1/me');
+    app.secureStore.failWrites = false;
+    answerFirst(problem(401, 'invalid_access_token'));
+
+    expect((await slow).data).toEqual(ME);
+    expect(storedAtRetry).toEqual(['refresh-2']);
     expect(app.api.requestsTo('POST', '/v1/auth/refresh')).toHaveLength(1);
   });
 
