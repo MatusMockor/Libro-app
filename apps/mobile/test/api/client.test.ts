@@ -1,0 +1,266 @@
+import { describe, expect, it } from '@jest/globals';
+import {
+  appClientOf,
+  createApiClient,
+  isAppUpdateRequired,
+  problemOf,
+  SecureStoreTokenStore,
+  type ApiClientOptions,
+  type AppClient,
+  type Fetch,
+  type SessionTokens,
+} from '../../src/api';
+import { InMemorySecureStore } from '../support/in-memory-secure-store';
+
+const BASE_URL = 'http://api.test';
+
+const IOS_CLIENT: AppClient = { version: '1.2.3', platform: 'ios' };
+
+const SIGNED_IN: SessionTokens = { accessToken: 'access-token', refreshToken: 'refresh-token' };
+
+interface FakeServer {
+  readonly fetch: Fetch;
+  readonly requests: Request[];
+}
+
+function serverAnswering(response: () => Response): FakeServer {
+  const requests: Request[] = [];
+
+  return {
+    requests,
+    fetch: (request) => {
+      requests.push(request);
+
+      return Promise.resolve(response());
+    },
+  };
+}
+
+function json(status: number, body: unknown, contentType = 'application/json'): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': contentType } });
+}
+
+function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
+  return json(
+    status,
+    {
+      type: 'about:blank',
+      title: 'Problem',
+      status,
+      detail: `Problem ${code}`,
+      instance: '/v1/me',
+      code,
+      ...extra,
+    },
+    'application/problem+json; charset=utf-8',
+  );
+}
+
+async function tokenStore(tokens?: SessionTokens): Promise<SecureStoreTokenStore> {
+  const store = new SecureStoreTokenStore(new InMemorySecureStore());
+  if (tokens !== undefined) {
+    await store.save(tokens);
+  }
+
+  return store;
+}
+
+type ClientOverrides = Partial<
+  Pick<ApiClientOptions, 'appClient' | 'tokens' | 'onAppUpdateRequired'>
+>;
+
+async function clientFor(server: FakeServer, overrides: ClientOverrides = {}) {
+  return createApiClient({
+    baseUrl: BASE_URL,
+    appClient: IOS_CLIENT,
+    tokens: await tokenStore(),
+    onAppUpdateRequired: () => undefined,
+    ...overrides,
+    fetch: server.fetch,
+  });
+}
+
+function countingUpdates(): { readonly count: () => number; readonly listener: () => void } {
+  let updatesRequired = 0;
+
+  return {
+    count: () => updatesRequired,
+    listener: () => {
+      updatesRequired += 1;
+    },
+  };
+}
+
+describe('api client', () => {
+  it('sends the app version, the platform and the stored access token', async () => {
+    const server = serverAnswering(() => json(200, { id: 'user-1', email: 'reader@example.com' }));
+    const client = await clientFor(server, { tokens: await tokenStore(SIGNED_IN) });
+
+    const { data } = await client.GET('/v1/me');
+
+    expect(data).toEqual({ id: 'user-1', email: 'reader@example.com' });
+    const [request] = server.requests;
+    expect(request?.url).toBe(`${BASE_URL}/v1/me`);
+    expect(request?.headers.get('X-App-Version')).toBe('1.2.3');
+    expect(request?.headers.get('X-Platform')).toBe('ios');
+    expect(request?.headers.get('Authorization')).toBe('Bearer access-token');
+  });
+
+  it('sends no authorization when nobody is signed in', async () => {
+    const server = serverAnswering(() => json(200, { status: 'ok' }));
+
+    await (await clientFor(server)).GET('/health');
+
+    expect(server.requests[0]?.headers.has('Authorization')).toBe(false);
+  });
+
+  it('sends no authorization after the tokens were cleared', async () => {
+    const server = serverAnswering(() => json(200, { status: 'ok' }));
+    const tokens = await tokenStore(SIGNED_IN);
+    const client = await clientFor(server, { tokens });
+
+    await tokens.clear();
+    await client.GET('/health');
+
+    expect(server.requests[0]?.headers.has('Authorization')).toBe(false);
+  });
+
+  it('sends neither the token nor the app headers to another origin', async () => {
+    const server = serverAnswering(() => json(200, { status: 'ok' }));
+    const client = await clientFor(server, { tokens: await tokenStore(SIGNED_IN) });
+
+    await client.GET('/health', { baseUrl: 'https://elsewhere.test' });
+
+    const [request] = server.requests;
+    expect(request?.url).toBe('https://elsewhere.test/health');
+    expect(request?.headers.has('Authorization')).toBe(false);
+    expect(request?.headers.has('X-App-Version')).toBe(false);
+    expect(request?.headers.has('X-Platform')).toBe(false);
+  });
+
+  it('sends no app headers outside ios and android', async () => {
+    const server = serverAnswering(() => json(200, { status: 'ok' }));
+
+    await (await clientFor(server, { appClient: appClientOf('web', '1.2.3') })).GET('/health');
+
+    expect(server.requests[0]?.headers.has('X-App-Version')).toBe(false);
+    expect(server.requests[0]?.headers.has('X-Platform')).toBe(false);
+  });
+
+  it('sends only the request fields the caller gives', async () => {
+    const server = serverAnswering(() => json(201, {}));
+    const client = await clientFor(server);
+
+    await client.POST('/v1/posts', { body: { text: 'Prvý príspevok' } });
+    await client.POST('/v1/reading-sessions', {
+      body: { workId: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a10' },
+    });
+    await client.POST('/v1/reading-sessions/{sessionId}/join', {
+      params: { path: { sessionId: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a11' } },
+    });
+
+    const [post, session] = server.requests;
+    expect(await post?.json()).toEqual({ text: 'Prvý príspevok' });
+    expect(await session?.json()).toEqual({ workId: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a10' });
+  });
+
+  it('keeps fields it does not know', async () => {
+    const server = serverAnswering(() =>
+      json(200, { id: 'user-1', email: 'reader@example.com', addedLater: 'kept' }),
+    );
+
+    const { data } = await (await clientFor(server)).GET('/v1/me');
+
+    expect(data).toEqual({ id: 'user-1', email: 'reader@example.com', addedLater: 'kept' });
+  });
+
+  it('reports an outdated app distinctly', async () => {
+    const server = serverAnswering(() => problem(426, 'app_update_required'));
+    const updates = countingUpdates();
+    const client = await clientFor(server, { onAppUpdateRequired: updates.listener });
+
+    const apiProblem = problemOf(await client.GET('/v1/me'));
+
+    expect(apiProblem).toMatchObject({ status: 426, code: 'app_update_required' });
+    expect(isAppUpdateRequired(apiProblem)).toBe(true);
+    expect(updates.count()).toBe(1);
+  });
+
+  it('ignores a 426 that is no problem details', async () => {
+    const server = serverAnswering(() => json(426, { code: 'app_update_required' }));
+    const updates = countingUpdates();
+    const client = await clientFor(server, { onAppUpdateRequired: updates.listener });
+
+    const apiProblem = problemOf(await client.GET('/v1/me'));
+
+    expect(apiProblem.code).toBe('unexpected_response');
+    expect(isAppUpdateRequired(apiProblem)).toBe(false);
+    expect(updates.count()).toBe(0);
+  });
+
+  it('maps other problems by their code', async () => {
+    const server = serverAnswering(() =>
+      problem(401, 'invalid_access_token', { addedLater: 'ignored' }),
+    );
+    const updates = countingUpdates();
+    const client = await clientFor(server, { onAppUpdateRequired: updates.listener });
+
+    const apiProblem = problemOf(await client.GET('/v1/me'));
+
+    expect(apiProblem).toEqual({
+      status: 401,
+      code: 'invalid_access_token',
+      title: 'Problem',
+      detail: 'Problem invalid_access_token',
+      errors: [],
+    });
+    expect(isAppUpdateRequired(apiProblem)).toBe(false);
+    expect(updates.count()).toBe(0);
+  });
+
+  it('maps validation errors and drops malformed ones', async () => {
+    const server = serverAnswering(() =>
+      problem(400, 'validation_failed', {
+        errors: [
+          { path: 'email', message: 'Invalid email', code: 'invalid_format', addedLater: 1 },
+          { path: 'password', message: 'Too short' },
+          { path: 1, message: 'Bad path', code: 'invalid_type' },
+          'not an error',
+        ],
+      }),
+    );
+
+    const result = await (
+      await clientFor(server)
+    ).POST('/v1/auth/login', { body: { email: 'not-an-email', password: 'secret-password' } });
+
+    expect(problemOf(result)).toMatchObject({
+      status: 400,
+      code: 'validation_failed',
+      errors: [{ path: 'email', message: 'Invalid email', code: 'invalid_format' }],
+    });
+    expect(problemOf(result).errors).toHaveLength(1);
+  });
+
+  it('maps a json error that is no problem details', async () => {
+    const server = serverAnswering(() => json(400, { code: 'validation_failed' }));
+
+    const apiProblem = problemOf(await (await clientFor(server)).GET('/v1/me'));
+
+    expect(apiProblem.code).toBe('unexpected_response');
+  });
+
+  it('maps a response that is no problem', async () => {
+    const server = serverAnswering(() => new Response('<html>Bad gateway</html>', { status: 502 }));
+
+    const apiProblem = problemOf(await (await clientFor(server)).GET('/v1/me'));
+
+    expect(apiProblem).toEqual({
+      status: 502,
+      code: 'unexpected_response',
+      title: undefined,
+      detail: undefined,
+      errors: [],
+    });
+  });
+});

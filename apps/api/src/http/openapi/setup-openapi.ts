@@ -6,6 +6,7 @@ import {
   type SchemaObject,
 } from '@nestjs/swagger';
 import { z } from 'zod';
+import { withExplicitNulls } from './explicit-nulls.js';
 import { APP_VERSION_HEADER, PLATFORM_HEADER } from '../app-version/app-client-headers.js';
 import { APP_PLATFORMS } from '../app-version/app-platform.js';
 import { APP_VERSION_PATTERN } from '../../shared/app-version.js';
@@ -25,10 +26,10 @@ const PROBLEM_CONTENT = {
 };
 
 export function setupOpenApi(app: INestApplication): void {
-  SwaggerModule.setup(OPENAPI_PATH, app, () => createDocument(app));
+  SwaggerModule.setup(OPENAPI_PATH, app, () => createOpenApiDocument(app));
 }
 
-function createDocument(app: INestApplication): OpenAPIObject {
+export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('read more API')
     .setVersion('1')
@@ -65,7 +66,7 @@ function createDocument(app: INestApplication): OpenAPIObject {
     .build();
   const document = SwaggerModule.createDocument(app, config);
 
-  return {
+  return withExplicitNulls({
     ...document,
     components: {
       ...document.components,
@@ -74,7 +75,7 @@ function createDocument(app: INestApplication): OpenAPIObject {
         [PROBLEM_SCHEMA_NAME]: problemDetailsComponent(),
       },
     },
-  };
+  });
 }
 
 function problemDetailsComponent(): SchemaObject {

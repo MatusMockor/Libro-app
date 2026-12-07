@@ -28,7 +28,8 @@
     "profiles:set-official": "pnpm --filter @libro/api run profiles:set-official",
     "moderation:reports": "pnpm --filter @libro/api run moderation:reports",
     "moderation:remove": "pnpm --filter @libro/api run moderation:remove",
-    "moderation:resolve": "pnpm --filter @libro/api run moderation:resolve"
+    "moderation:resolve": "pnpm --filter @libro/api run moderation:resolve",
+    "contracts:generate": "pnpm --filter @libro/api run openapi:emit ../../packages/contracts/openapi.json && pnpm --filter @libro/contracts run generate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -36,6 +37,7 @@
     "eslint-config-prettier": "10.1.8",
     "eslint-import-resolver-typescript": "4.4.5",
     "eslint-plugin-boundaries": "7.4.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.13.0",
     "prettier": "3.9.10",
     "turbo": "2.11.10",

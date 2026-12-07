@@ -4,6 +4,8 @@ import { ProbeModule } from './support/probe/probe.module.js';
 
 const test = integrationTest({ imports: [ProbeModule] });
 
+const NULL_ONLY = { nullable: true, enum: [null] };
+
 const PHOTO_PROPERTIES = ['mediaId', 'width', 'height', 'variants', 'urlsExpireAt'];
 
 type SecurityRequirement = Record<string, string[]>;
@@ -20,7 +22,7 @@ interface OpenApiDocument {
 interface OpenApiOperation {
   security?: SecurityRequirement[];
   parameters?: { name: string; in: string; required?: boolean; schema?: unknown }[];
-  requestBody?: { content: Record<string, { schema: unknown }> };
+  requestBody?: { required?: boolean; content: Record<string, { schema: unknown }> };
   responses: Record<string, { content?: Record<string, { schema: unknown }> }>;
 }
 
@@ -536,8 +538,7 @@ describe('OpenAPI', () => {
       'reading',
     ]);
     expect(document.components.schemas.Activity?.properties?.post).toMatchObject({
-      nullable: true,
-      allOf: [{ $ref: '#/components/schemas/Post' }],
+      anyOf: [{ $ref: '#/components/schemas/Post' }, NULL_ONLY],
     });
     expect(Object.keys(document.components.schemas.ActivityReading?.properties ?? {})).toEqual([
       'readingId',
@@ -626,8 +627,7 @@ describe('OpenAPI', () => {
       'photoId',
     ]);
     expect(document.components.schemas.Review?.properties?.photo).toMatchObject({
-      nullable: true,
-      allOf: [{ $ref: '#/components/schemas/ReviewPhoto' }],
+      anyOf: [{ $ref: '#/components/schemas/ReviewPhoto' }, NULL_ONLY],
     });
     expect(Object.keys(document.components.schemas.ReviewPhoto?.properties ?? {})).toEqual(
       PHOTO_PROPERTIES,
@@ -841,5 +841,36 @@ describe('OpenAPI', () => {
         operation('/v1/probe/books', 'get'),
       ].map((publicOperation) => publicOperation?.security),
     ).toEqual(Array.from({ length: 11 }, () => [{}]));
+  });
+
+  test('admits null in nullable references and enums', async ({ http }) => {
+    const document = (await http.get('/docs-json')).body as OpenApiDocument;
+    const schemas = document.components.schemas;
+
+    expect(schemas.ProfileSummary?.properties?.avatar).toEqual({
+      anyOf: [{ $ref: '#/components/schemas/ProfileAvatar' }, NULL_ONLY],
+    });
+    expect(schemas.ReadingGroup?.properties?.host).toMatchObject({
+      anyOf: [{ $ref: '#/components/schemas/ReadingGroupMember' }, NULL_ONLY],
+    });
+    expect(schemas.ClubEvent?.properties?.myAttendance).toMatchObject({
+      nullable: true,
+      enum: ['going', 'maybe', null],
+    });
+    expect(schemas.ProfileSummary?.properties?.avatarPreset).toMatchObject({ nullable: true });
+    expect(
+      (schemas.ProfileSummary?.properties?.avatarPreset as { enum?: unknown[] }).enum?.at(-1),
+    ).toBeNull();
+    expect(schemas.ClubEventAttendance?.properties?.status).toMatchObject({
+      enum: ['going', 'maybe'],
+    });
+  });
+
+  test('describes the join request body as optional', async ({ http }) => {
+    const document = (await http.get('/docs-json')).body as OpenApiDocument;
+
+    expect(
+      document.paths['/v1/reading-sessions/{sessionId}/join']?.post?.requestBody,
+    ).toMatchObject({ required: false });
   });
 });
