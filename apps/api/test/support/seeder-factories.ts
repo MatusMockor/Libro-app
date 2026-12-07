@@ -6,6 +6,10 @@ import { createUserFactory } from '../../src/modules/auth/factories/user.factory
 import { IdentityEntity } from '../../src/modules/auth/persistence/identity.entity.js';
 import { PasswordResetTokenEntity } from '../../src/modules/auth/persistence/password-reset-token.entity.js';
 import { UserEntity } from '../../src/modules/auth/persistence/user.entity.js';
+import { createAttendanceFactory } from '../../src/modules/club-events/factories/attendance.factory.js';
+import { createClubEventFactory } from '../../src/modules/club-events/factories/club-event.factory.js';
+import { AttendanceEntity } from '../../src/modules/club-events/persistence/attendance.entity.js';
+import { ClubEventEntity } from '../../src/modules/club-events/persistence/club-event.entity.js';
 import { createCongratulationFactory } from '../../src/modules/encouragements/factories/congratulation.factory.js';
 import { createInsightFactory } from '../../src/modules/encouragements/factories/insight.factory.js';
 import { CongratulationEntity } from '../../src/modules/encouragements/persistence/congratulation.entity.js';
@@ -63,6 +67,8 @@ export function seederFactories(dataSource: DataSource): SeederFactoryManager {
   factories.set(CongratulationEntity, createCongratulationFactory());
   factories.set(ReportEntity, createReportFactory());
   factories.set(WantToReadEntity, createWantToReadFactory());
+  factories.set(ClubEventEntity, createClubEventFactory());
+  factories.set(AttendanceEntity, createAttendanceFactory());
 
   return factories;
 }

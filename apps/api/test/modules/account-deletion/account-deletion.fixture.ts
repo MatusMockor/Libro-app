@@ -21,6 +21,10 @@ import {
 import { IdentityEntity } from '../../../src/modules/auth/persistence/identity.entity.js';
 import { PasswordResetTokenEntity } from '../../../src/modules/auth/persistence/password-reset-token.entity.js';
 import { WorkEntity } from '../../../src/modules/books/persistence/work.entity.js';
+import type { AttendanceFactoryMeta } from '../../../src/modules/club-events/factories/attendance.factory.js';
+import type { ClubEventFactoryMeta } from '../../../src/modules/club-events/factories/club-event.factory.js';
+import { AttendanceEntity } from '../../../src/modules/club-events/persistence/attendance.entity.js';
+import { ClubEventEntity } from '../../../src/modules/club-events/persistence/club-event.entity.js';
 import type { CongratulationFactoryMeta } from '../../../src/modules/encouragements/factories/congratulation.factory.js';
 import type { InsightFactoryMeta } from '../../../src/modules/encouragements/factories/insight.factory.js';
 import { CongratulationEntity } from '../../../src/modules/encouragements/persistence/congratulation.entity.js';
@@ -80,6 +84,7 @@ export interface Account extends SignedInUser {
   readonly sessionIds: readonly string[];
   readonly authSessionIds: readonly string[];
   readonly postIds: readonly string[];
+  readonly clubEventIds: readonly string[];
 }
 
 export type ArrangeAccount = (user?: SignedInUser) => Promise<Account>;
@@ -218,6 +223,38 @@ async function arrangeBlocksAndReports(
     .save();
 }
 
+async function arrangeClubEvents(
+  http: Agent,
+  dataSource: DataSource,
+  factories: SeederFactoryManager,
+  user: SignedInUser,
+  mediaId: string,
+): Promise<string> {
+  const events = factories.get<ClubEventEntity, ClubEventFactoryMeta>(ClubEventEntity);
+  const own = await events.setMeta({ createdBy: user.id }).save();
+  await factories
+    .get<AttendanceEntity, AttendanceFactoryMeta>(AttendanceEntity)
+    .setMeta({ eventId: own.id })
+    .save();
+  const other = await events.setMeta({}).save();
+  const client = as(http, user.authorization);
+  expectStatus(
+    await client.put(`/v1/club-events/${other.id}/attendance`, { status: 'going' }),
+    204,
+    'club event attendance',
+  );
+  await dataSource.query('UPDATE profiles.profiles SET official = true WHERE user_id = $1', [
+    user.id,
+  ]);
+  expectStatus(
+    await client.patch(`/v1/club-events/${other.id}`, { photoId: mediaId }),
+    200,
+    'club event photo',
+  );
+
+  return own.id;
+}
+
 async function authSessionIdsOf(dataSource: DataSource, userId: string): Promise<string[]> {
   const rows = await dataSource.query<{ id: string }[]>(
     'SELECT id FROM auth.sessions WHERE user_id = $1 ORDER BY id',
@@ -272,6 +309,7 @@ function arrangeAccountWith(
     expectStatus(posted, 201, 'post');
     await arrangeGroupReading(http, factories, user.authorization, open.id);
     await arrangeBlocksAndReports(http, factories, signIn, user, (posted.body as PostResponse).id);
+    const clubEventId = await arrangeClubEvents(http, dataSource, factories, user, media.id);
     await factories
       .get<IdentityEntity, IdentityFactoryMeta>(IdentityEntity)
       .setMeta({ userId: user.id })
@@ -290,6 +328,7 @@ function arrangeAccountWith(
       sessionIds: [finished.id, open.id],
       authSessionIds: await authSessionIdsOf(dataSource, user.id),
       postIds: [(posted.body as PostResponse).id],
+      clubEventIds: [clubEventId],
     };
   };
 }
@@ -348,6 +387,7 @@ export function needlesOf(account: Account): string[] {
     ...account.sessionIds,
     ...account.authSessionIds,
     ...account.postIds,
+    ...account.clubEventIds,
   ];
 }
 
@@ -529,8 +569,17 @@ export async function arrangeLeftovers(
     })
     .save();
 
+  const clubEvents = factories.get<ClubEventEntity, ClubEventFactoryMeta>(ClubEventEntity);
+  const ownEvent = await clubEvents.setMeta({ createdBy: userId }).save();
+  const followeeEvent = await clubEvents
+    .setMeta({ createdBy: followeeId, photoMediaId: media.id, photoOwnerId: userId })
+    .save();
+  const attendances = factories.get<AttendanceEntity, AttendanceFactoryMeta>(AttendanceEntity);
+  await attendances.setMeta({ eventId: ownEvent.id, userId: followeeId }).save();
+  await attendances.setMeta({ eventId: followeeEvent.id, userId, status: 'maybe' }).save();
+
   return {
-    needles: [userId, reading.id, session.id, media.id, post.id],
+    needles: [userId, reading.id, session.id, media.id, post.id, ownEvent.id],
     mediaIds: [media.id],
   };
 }

@@ -686,6 +686,73 @@ describe('OpenAPI', () => {
     ]);
   });
 
+  test('describes the club-events endpoints with their zod schemas', async ({ http }) => {
+    const document = (await http.get('/docs-json')).body as OpenApiDocument;
+    const content = (path: string, method: string, status: string) =>
+      document.paths[path]?.[method]?.responses[status]?.content?.['application/json']?.schema;
+    const requestBody = (path: string, method: string) =>
+      document.paths[path]?.[method]?.requestBody?.content['application/json']?.schema;
+    const queryNames = (path: string) =>
+      document.paths[path]?.get?.parameters
+        ?.filter((parameter) => parameter.in === 'query')
+        .map(({ name }) => name);
+    const event = { $ref: '#/components/schemas/ClubEvent' };
+    const eventPath = '/v1/club-events/{eventId}';
+
+    expect(content('/v1/club-events', 'get', '200')).toEqual({
+      $ref: '#/components/schemas/ClubEventPage',
+    });
+    expect(queryNames('/v1/club-events')).toEqual(['when', 'limit', 'offset']);
+    expect(requestBody('/v1/club-events', 'post')).toEqual({
+      $ref: '#/components/schemas/CreateClubEvent',
+    });
+    expect(content('/v1/club-events', 'post', '201')).toEqual(event);
+    expect(content(eventPath, 'get', '200')).toEqual(event);
+    expect(requestBody(eventPath, 'patch')).toEqual({
+      $ref: '#/components/schemas/UpdateClubEvent',
+    });
+    expect(content(eventPath, 'patch', '200')).toEqual(event);
+    expect(content(`${eventPath}/cancel`, 'post', '200')).toEqual(event);
+    expect(requestBody(`${eventPath}/attendance`, 'put')).toEqual({
+      $ref: '#/components/schemas/ClubEventAttendance',
+    });
+    for (const method of ['put', 'delete']) {
+      expect(document.paths[`${eventPath}/attendance`]?.[method]?.responses).toHaveProperty('204');
+    }
+    expect(content(`${eventPath}/attendees`, 'get', '200')).toEqual({
+      $ref: '#/components/schemas/ClubEventAttendeePage',
+    });
+    expect(queryNames(`${eventPath}/attendees`)).toEqual(['status', 'limit', 'offset']);
+    expect(Object.keys(document.components.schemas.ClubEvent?.properties ?? {})).toEqual([
+      'id',
+      'title',
+      'description',
+      'startsAt',
+      'endsAt',
+      'placeName',
+      'placeAddress',
+      'latitude',
+      'longitude',
+      'book',
+      'photo',
+      'capacity',
+      'cancelledAt',
+      'goingCount',
+      'maybeCount',
+      'myAttendance',
+      'attendeesPreview',
+    ]);
+    expect(Object.keys(document.components.schemas.ClubEventPhoto?.properties ?? {})).toEqual(
+      PHOTO_PROPERTIES,
+    );
+    expect(Object.keys(document.components.schemas.ClubEventAttendee?.properties ?? {})).toEqual([
+      'userId',
+      'user',
+      'status',
+      'respondedAt',
+    ]);
+  });
+
   test('requires the bearer token by default and lets public operations opt out', async ({
     http,
   }) => {
