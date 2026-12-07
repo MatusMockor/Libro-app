@@ -1,7 +1,8 @@
 import type { components } from '@libro/contracts';
 import type { ApiClient } from '../api';
 import { settle, succeeded, type Outcome } from '../auth/outcome';
-import { mapOutcome, offsetPage, type Page } from './page';
+import { mapOutcome } from '../data/map-outcome';
+import { offsetPage, type Page } from '../data/paging';
 
 export type LiveSession = components['schemas']['LiveReadingSession'];
 export type ReadingGroup = components['schemas']['ReadingGroup'];

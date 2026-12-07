@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { t } from '../../i18n';
-import type { PageCursor } from '../../profile/paging';
+import type { PageCursor } from '../../data/paging';
 import type { FollowList } from '../../profile/profile-services';
-import { usePagedList } from '../../profile/use-paged-list';
+import { usePagedList } from '../../data/use-paged-list';
 import { useAppServices } from '../../services/app-services-context';
 import { PagedListView } from './paged-list-view';
 import { ProfileRow } from './profile-row';

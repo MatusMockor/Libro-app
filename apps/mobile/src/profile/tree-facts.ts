@@ -1,6 +1,6 @@
 import type { MessageKey } from '../i18n';
 import type { ReadingTree } from './profile-types';
-import { formatDuration } from './text-format';
+import { formatDuration } from '../data/format';
 
 export interface TreeFact {
   readonly label: MessageKey;

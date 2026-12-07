@@ -2,14 +2,7 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClubEvent } from '../../club-events/club-events';
 import { effectiveEndOf, eventStateOf, type EventState } from '../../club-events/event-timing';
-import {
-  bookLine,
-  formatPeriod,
-  isText,
-  joinList,
-  readerName,
-  translateWith,
-} from '../../home/format';
+import { bookLine, formatPeriod, isText, joinList, readerName, fill } from '../../data/format';
 import { useClock } from '../../home/use-clock';
 import { t, type MessageKey } from '../../i18n';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
@@ -75,14 +68,12 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
 }
 
 function attendanceSummary(event: ClubEvent): string {
-  const counts = translateWith('events.counts', {
+  const counts = fill('events.counts', {
     going: event.goingCount,
     maybe: event.maybeCount,
   });
   const capacity =
-    event.capacity === null
-      ? undefined
-      : translateWith('events.capacity', { capacity: event.capacity });
+    event.capacity === null ? undefined : fill('events.capacity', { capacity: event.capacity });
   const names =
     event.attendeesPreview.length === 0
       ? undefined

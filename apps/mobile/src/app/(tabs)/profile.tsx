@@ -9,7 +9,7 @@ import { ProfileSections } from '../../components/profile/profile-sections';
 import { RemoteView } from '../../components/profile/remote-view';
 import { TextButton } from '../../components/text-button';
 import { t } from '../../i18n';
-import { useRemote } from '../../profile/use-remote';
+import { useRemote } from '../../data/use-remote';
 import { useAppServices } from '../../services/app-services-context';
 import { spacing } from '../../theme/tokens';
 

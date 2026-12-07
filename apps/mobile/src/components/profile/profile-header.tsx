@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import { genreLabel } from '../../profile/labels';
 import type { ProfileView } from '../../profile/profile-types';
-import { authorsOf, fill, handleOf } from '../../profile/text-format';
+import { authorsOf, fill, handleOf } from '../../data/format';
 import { colors, spacing, typography } from '../../theme/tokens';
 import { Avatar } from './avatar';
 import { Chip } from './chip';

@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClubEvent } from '../../club-events/club-events';
 import { effectiveEndOf, eventStateOf } from '../../club-events/event-timing';
-import { bookTitle, formatDateTime, joinList, translateWith } from '../../home/format';
+import { bookTitle, formatDateTime, joinList, fill } from '../../data/format';
 import { useClock } from '../../home/use-clock';
 import { t, type MessageKey } from '../../i18n';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
@@ -23,10 +23,8 @@ export function EventCard({ event }: EventCardProps) {
   const cancelled = eventStateOf(event, now) === 'cancelled';
   const when = formatDateTime(event.startsAt);
   const book =
-    event.book === null
-      ? undefined
-      : translateWith('events.aboutBook', { book: bookTitle(event.book) });
-  const counts = translateWith('events.counts', {
+    event.book === null ? undefined : fill('events.aboutBook', { book: bookTitle(event.book) });
+  const counts = fill('events.counts', {
     going: event.goingCount,
     maybe: event.maybeCount,
   });

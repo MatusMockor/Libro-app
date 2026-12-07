@@ -1,8 +1,8 @@
 import { SESSION_CHANGED, type ApiClient } from '../api';
 import { clientProblem, failed, settle, type Outcome } from '../auth/outcome';
 import type { SessionGenerations } from '../auth/session-ports';
-import { mapOutcome } from '../profile/map-outcome';
-import { nextOf, offsetOf, type Page, type PageCursor } from '../profile/paging';
+import { mapOutcome } from '../data/map-outcome';
+import { nextOf, offsetOf, type Page, type PageCursor } from '../data/paging';
 import type { LibraryItem, LibraryShelves, Shelf } from './library-shelves';
 
 export const LIBRARY_PAGE_SIZE = 20;

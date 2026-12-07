@@ -1,7 +1,8 @@
 import type { components } from '@libro/contracts';
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome, offsetPage, type Page } from '../home/page';
+import { mapOutcome } from '../data/map-outcome';
+import { offsetPage, type Page } from '../data/paging';
 
 export type ClubEvent = components['schemas']['ClubEvent'];
 export type ClubEventAttendee = components['schemas']['ClubEventAttendee'];

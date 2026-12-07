@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Post, ReactionOption } from '../../feed/activity-feed';
-import { bookLine, formatDate } from '../../home/format';
+import { bookLine, formatDate } from '../../data/format';
 import type { PostResponseControl } from '../../home/use-post-responses';
 import { t } from '../../i18n';
 import { colors, spacing, typography } from '../../theme/tokens';

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, StyleSheet, Text } from 'react-native';
 import { t } from '../../i18n';
 import type { Review } from '../../profile/profile-types';
-import { authorsOf, fill, formatDate } from '../../profile/text-format';
+import { authorsOf, fill, formatDate } from '../../data/format';
 import { colors, radii, sizes, typography } from '../../theme/tokens';
 import { Card } from './card';
 import { CardText } from './card-text';

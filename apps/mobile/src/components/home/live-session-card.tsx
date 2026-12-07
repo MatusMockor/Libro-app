@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../api';
-import { bookAuthors, bookTitle, joinFacts, readerName, translateWith } from '../../home/format';
+import { bookAuthors, bookTitle, joinFacts, readerName, fill } from '../../data/format';
 import type { LiveSession } from '../../home/live-reading';
 import { t } from '../../i18n';
 import { colors, spacing, typography } from '../../theme/tokens';
@@ -9,7 +9,7 @@ import { ReaderLabel } from './reader-label';
 import { SmallButton } from './small-button';
 import { InlineProblem } from './state-views';
 
-export type LiveSessionAction = 'join' | 'return' | 'joined';
+export type LiveSessionAction = 'join' | 'return' | 'joined' | 'unknown';
 
 interface LiveSessionCardProps {
   readonly session: LiveSession;
@@ -50,15 +50,16 @@ export function LiveSessionCard({
             tone="primary"
             disabled={joining}
             onPress={onJoin}
-            accessibilityLabel={translateWith('home.joinReader', { name })}
+            accessibilityLabel={fill('home.joinReader', { name })}
           />
-        ) : (
+        ) : null}
+        {action === 'return' || action === 'joined' ? (
           <SmallButton label={t('home.returnToReading')} tone="primary" onPress={onReturn} />
-        )}
+        ) : null}
         <SmallButton
           label={t('home.showGroup')}
           onPress={onOpenGroup}
-          accessibilityLabel={translateWith('home.showGroupOf', { name })}
+          accessibilityLabel={fill('home.showGroupOf', { name })}
         />
       </View>
       <InlineProblem problem={problem} />
@@ -69,11 +70,9 @@ export function LiveSessionCard({
 function SessionFacts({ session }: { readonly session: LiveSession }) {
   const facts = joinFacts([
     session.place,
-    session.progressPage === null
-      ? undefined
-      : translateWith('home.onPage', { page: session.progressPage }),
+    session.progressPage === null ? undefined : fill('home.onPage', { page: session.progressPage }),
     session.participantCount > 0
-      ? translateWith('home.participants', { count: session.participantCount })
+      ? fill('home.participants', { count: session.participantCount })
       : undefined,
   ]);
   if (facts === '') {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
+import { computeTree } from '@libro/tree-engine';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { json, noContent, problem } from '../support/fake-api';
 import { press } from '../support/screen-actions';
 import { prepareDevice, renderApp } from '../support/test-app';
+import { drawingOf } from '../support/tree-drawing';
 import {
   BOOK,
   JANA_ID,
@@ -159,6 +161,54 @@ describe('own profile', () => {
     expect(screen.getByText('Gratulácie')).toBeTruthy();
     expect(screen.queryByText('Spoločné čítania')).toBeNull();
     expect(screen).toHavePathname(`/forest/${READING_ID}`);
+  });
+
+  it('draws the trees of my forest and a tree in detail', async () => {
+    const device = await signedInReader();
+    const drawn = computeTree({
+      seed: READING_ID,
+      finished: true,
+      sessions: [
+        { activeSeconds: 3600, checkpoints: [{ page: 40 }], markedParts: [] },
+        { activeSeconds: 5400, checkpoints: [{ page: 90 }], markedParts: [] },
+      ],
+      decorations: [],
+    });
+    const tree = { ...drawn, stage: 'young' as const };
+    device.api.on('GET', '/v1/me/forest', () => json(200, page([{ ...readingTree(), tree }])));
+    device.api.on('GET', `/v1/readings/${READING_ID}/tree`, () =>
+      json(200, { ...readingTree(), tree: { ...tree, stage: 'mature' } }),
+    );
+    await renderApp('/profile');
+
+    const card = await screen.findByRole('image', {
+      name: 'Malý princ, Mladý strom · Dočítané 20. 11. 2026',
+    });
+    expect(tree.branches.length).toBeGreaterThan(0);
+    expect(drawingOf(card).limbs).toBe(tree.branches.length);
+    expect(drawingOf(card).ellipses).toBeGreaterThan(tree.leaves.length);
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Malý princ, Mladý strom · Dočítané 20. 11. 2026' }),
+    );
+
+    const detail = await screen.findByRole('image', {
+      name: 'Malý princ, Košatý strom · Dočítané 20. 11. 2026',
+    });
+    expect(drawingOf(detail).limbs).toBe(tree.branches.length);
+    expect(screen.getByText('Košatý strom · Dočítané 20. 11. 2026')).toBeTruthy();
+  });
+
+  it('asks for a newer app for a tree of an unknown engine version', async () => {
+    const device = await signedInReader();
+    device.api.on('GET', `/v1/readings/${READING_ID}/tree`, () =>
+      json(200, { ...readingTree(), tree: { ...readingTree().tree, treeEngineVersion: 2 } }),
+    );
+    await renderApp(`/forest/${READING_ID}`);
+
+    expect(await screen.findByText('Tento strom zobrazí novšia verzia aplikácie.')).toBeTruthy();
+    expect(screen.getByText('Mladý strom · Dočítané 20. 11. 2026')).toBeTruthy();
+    expect(screen.getByText('2 h 30 min')).toBeTruthy();
   });
 
   it('loads more trees on request', async () => {

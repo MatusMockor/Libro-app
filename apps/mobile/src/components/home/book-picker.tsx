@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BOOK_QUERY_MAX_LENGTH, BOOK_QUERY_MIN_LENGTH, type BookChoice } from '../../feed/posts';
-import { bookAuthors, joinList, normalizedText, textLength } from '../../home/format';
-import { usePagedList } from '../../home/use-paged-list';
+import { bookAuthors, joinList, normalizedText, textLength } from '../../data/format';
+import { usePagedList } from '../../data/use-paged-list';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
 import { colors, spacing, typography } from '../../theme/tokens';

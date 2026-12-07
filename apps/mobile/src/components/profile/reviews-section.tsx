@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { t } from '../../i18n';
-import type { PageCursor } from '../../profile/paging';
-import { usePagedList } from '../../profile/use-paged-list';
+import type { PageCursor } from '../../data/paging';
+import { usePagedList } from '../../data/use-paged-list';
 import { useAppServices } from '../../services/app-services-context';
 import { PagedListView } from './paged-list-view';
 import { ReviewCard } from './review-card';

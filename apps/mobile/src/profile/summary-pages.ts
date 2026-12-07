@@ -1,4 +1,4 @@
-import { nextOf, type Page } from './paging';
+import { nextOf, type Page } from '../data/paging';
 import type { ProfileSummary } from './profile-types';
 
 export const PROFILE_PAGE_SIZE = 20;

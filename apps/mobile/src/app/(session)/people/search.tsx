@@ -7,10 +7,10 @@ import { ProfileScreenFrame } from '../../../components/profile/profile-screen-f
 import { SearchField } from '../../../components/profile/search-field';
 import { StateMessage } from '../../../components/profile/state-message';
 import { t } from '../../../i18n';
-import type { PageCursor } from '../../../profile/paging';
+import type { PageCursor } from '../../../data/paging';
 import { PROFILE_QUERY_MAX_LENGTH } from '../../../profile/search-query';
 import { useCurrentQuery } from '../../../profile/use-current-query';
-import { usePagedList } from '../../../profile/use-paged-list';
+import { usePagedList } from '../../../data/use-paged-list';
 import { useAppServices } from '../../../services/app-services-context';
 import { colors } from '../../../theme/tokens';
 

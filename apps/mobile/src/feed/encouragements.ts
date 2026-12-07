@@ -1,6 +1,6 @@
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome } from '../home/page';
+import { mapOutcome } from '../data/map-outcome';
 
 export const INSIGHT_MAX_LENGTH = 300;
 

@@ -4,11 +4,10 @@ import { ChipTabs } from '../../../components/home/chip-tabs';
 import { DetailFrame } from '../../../components/home/detail-frame';
 import { EventCard } from '../../../components/home/event-card';
 import { LoadMore } from '../../../components/home/load-more';
-import { EmptyState, LoadingState, ProblemState } from '../../../components/home/state-views';
+import { EmptyState, LoadingState, ListProblemState } from '../../../components/home/state-views';
 import type { ClubEvent, EventPeriod } from '../../../club-events/club-events';
-import { usePagedList, type PagedList } from '../../../home/use-paged-list';
+import { usePagedList, type PagedList } from '../../../data/use-paged-list';
 import { usePullToRefresh } from '../../../home/use-pull-to-refresh';
-import { useRefreshOnReturn } from '../../../home/use-refresh-on-return';
 import { t } from '../../../i18n';
 import { useAppServices } from '../../../services/app-services-context';
 import { colors, spacing } from '../../../theme/tokens';
@@ -30,7 +29,6 @@ export default function ClubEventsScreen() {
     [home, period],
   );
   const list = usePagedList(load, eventKey);
-  useRefreshOnReturn(list.reload);
   const pull = usePullToRefresh(list.reload);
 
   return (
@@ -71,8 +69,8 @@ function EventsState({ list, period }: EventsStateProps) {
     return <LoadingState />;
   }
 
-  if (list.status === 'failed' && list.problem !== undefined) {
-    return <ProblemState problem={list.problem} onRetry={list.retry} />;
+  if (list.problem !== undefined && list.items.length === 0) {
+    return <ListProblemState list={list} />;
   }
 
   return (

@@ -3,15 +3,16 @@ import { StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import type { TreeOwner } from '../../profile/profile-services';
 import { treeFactsOf } from '../../profile/tree-facts';
-import { useRemote } from '../../profile/use-remote';
+import { useRemote } from '../../data/use-remote';
 import { useAppServices } from '../../services/app-services-context';
-import { colors, spacing, typography } from '../../theme/tokens';
+import { colors, sizes, spacing, typography } from '../../theme/tokens';
+import { TreeView } from '../../tree';
 import { Card } from './card';
 import { CardText } from './card-text';
 import { ProfileScreenFrame } from './profile-screen-frame';
 import { RemoteView } from './remote-view';
 import { StateMessage } from './state-message';
-import { treeBookAuthors, treeBookTitle, treeStatusOf } from './tree-card';
+import { treeBookAuthors, treeBookTitle, treeLabelOf, treeStatusOf } from './tree-card';
 
 interface TreeDetailProps {
   readonly owner: TreeOwner;
@@ -42,6 +43,11 @@ export function TreeDetail({ owner, readingId }: TreeDetailProps) {
         {(shown) => (
           <View style={styles.content}>
             <Card>
+              <TreeView
+                tree={shown.tree.tree}
+                height={sizes.treeLarge}
+                accessibilityLabel={treeLabelOf(shown)}
+              />
               <CardText tone="title">{treeBookTitle(shown.book)}</CardText>
               <CardText>{treeBookAuthors(shown.book)}</CardText>
               <CardText tone="muted">{treeStatusOf(shown)}</CardText>
