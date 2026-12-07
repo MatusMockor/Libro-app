@@ -100,6 +100,7 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
       api,
       photoPicker: dependencies.photoPicker,
       photoUploads: mediaUploads,
+      sessions,
     }),
   };
 }

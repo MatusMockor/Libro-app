@@ -12,6 +12,7 @@ import { POST_PLACE_MAX_LENGTH, POST_TEXT_MAX_LENGTH, type BookChoice } from '..
 import { usePostPhotos } from '../../feed/use-post-photos';
 import { textLength } from '../../home/format';
 import { t } from '../../i18n';
+import { useFocusVisit } from '../../navigation/use-focus-visit';
 import { useAppServices } from '../../services/app-services-context';
 import { useSubmission } from '../../services/use-submission';
 import { colors, typography } from '../../theme/tokens';
@@ -26,24 +27,18 @@ export default function NewPostScreen() {
   const [published, setPublished] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const photos = usePostPhotos();
+  const beginVisit = useFocusVisit();
   const locked = submission.busy;
 
   const publish = async () => {
     setProblem(undefined);
-    const uploaded = await photos.upload();
-    if (!uploaded.ok) {
-      setProblem(uploaded.problem);
-      return;
-    }
-
-    if (photos.left()) {
-      return;
-    }
-
-    const photoIds = uploaded.value;
-    const outcome = await photos.carry(photoIds, () =>
+    const outcome = await photos.publish(beginVisit(), (photoIds) =>
       home.posts.create({ text, place, workId: book?.id, photoIds }),
     );
+    if (outcome === undefined) {
+      return;
+    }
+
     if (!outcome.ok) {
       setProblem(outcome.problem);
       return;
@@ -89,11 +84,13 @@ export default function NewPostScreen() {
             setProblem(await photos.pick());
           })
         }
-        onRemove={(key) => {
-          if (!locked) {
+        onRemove={(key) =>
+          void submission.run(() => {
             photos.remove(key);
-          }
-        }}
+
+            return Promise.resolve();
+          })
+        }
       />
       <BookPicker
         selected={book}

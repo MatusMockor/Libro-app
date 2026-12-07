@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { router } from 'expo-router';
 import { act, screen } from 'expo-router/testing-library';
 import {
   bodyOf,
@@ -81,6 +82,70 @@ async function addPhoto(position: number): Promise<void> {
   );
   await press('Pridať fotku');
   expect(await screen.findByLabelText(`Vybraná fotka ${String(position)}`)).toBeTruthy();
+}
+
+const THIRD_MEDIA_ID = uuidFor('media-3');
+
+interface HeldAnswer {
+  readonly respond: Responder;
+  answer(responder: Responder): Promise<void>;
+}
+
+function heldAnswer(): HeldAnswer {
+  let choose: (responder: Responder) => void = () => undefined;
+  const chosen = new Promise<Responder>((resolve) => {
+    choose = resolve;
+  });
+  let answered: Promise<unknown> = Promise.resolve();
+
+  return {
+    respond: (request) => {
+      const answer = chosen.then((responder) => responder(request));
+      answered = answer.catch(() => undefined);
+
+      return answer;
+    },
+    async answer(responder: Responder) {
+      await act(async () => {
+        choose(responder);
+        await answered;
+      });
+    },
+  };
+}
+
+interface PressFiber {
+  readonly memoizedProps: { readonly onPress?: unknown } | null;
+  readonly return: PressFiber | null;
+}
+
+type Button = ReturnType<typeof screen.getByRole>;
+
+function pressHandlerOf(button: Button): () => void {
+  let fiber = (button as unknown as { readonly unstable_fiber: PressFiber | null }).unstable_fiber;
+  while (fiber !== null && typeof fiber.memoizedProps?.onPress !== 'function') {
+    fiber = fiber.return;
+  }
+  const handler = fiber?.memoizedProps?.onPress;
+  expect(typeof handler).toBe('function');
+
+  return handler as () => void;
+}
+
+async function pressTogether(...buttons: readonly Button[]): Promise<void> {
+  const handlers = buttons.map(pressHandlerOf);
+  await act(async () => {
+    handlers.forEach((handler) => {
+      handler();
+    });
+    await Promise.resolve();
+  });
+}
+
+async function publishedSoon(): Promise<void> {
+  expect(
+    await screen.findByText('Príspevok je zverejnený. Nájdeš ho medzi statusmi.'),
+  ).toBeTruthy();
 }
 
 function deletesOf(device: Device): number {
@@ -366,6 +431,165 @@ describe('photos in a new post', () => {
 
     expect(device.api.requestsTo('POST', '/v1/posts')).toHaveLength(0);
     expect(device.api.requestsTo('DELETE', `/v1/media/${FIRST_MEDIA_ID}`)).toHaveLength(1);
+  });
+
+  it('uploads no further photo once the reader left during an upload', async () => {
+    const device = await photoDevice();
+    const firstUpload = new HeldResponse();
+    device.api.on(
+      'POST',
+      '/v1/media',
+      firstUpload.respond,
+      uploaded(SECOND_MEDIA_ID),
+      uploaded(THIRD_MEDIA_ID),
+    );
+
+    await openNewPost();
+    await addPhoto(1);
+    await addPhoto(2);
+    await addPhoto(3);
+    await press('Zverejniť');
+    await screen.findByRole('button', { name: 'Zverejňujem…' });
+    await press('Späť');
+    expect(await screen.findByRole('button', { name: 'Napísať' })).toBeTruthy();
+    await act(async () => {
+      await firstUpload.release(mediaResponse(FIRST_MEDIA_ID));
+    });
+
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(1);
+    expect(device.api.requestsTo('POST', '/v1/posts')).toHaveLength(0);
+    expect(device.api.requestsTo('DELETE', `/v1/media/${FIRST_MEDIA_ID}`)).toHaveLength(1);
+  });
+
+  it('does not publish while another screen covers the composer and reuses the upload later', async () => {
+    const device = await photoDevice();
+    const upload = new HeldResponse();
+    device.api
+      .on('POST', '/v1/media', upload.respond)
+      .on('POST', '/v1/posts', () => json(201, post(NEW_POST_ID)));
+
+    await openNewPost();
+    await addPhoto(1);
+    await press('Zverejniť');
+    await screen.findByRole('button', { name: 'Zverejňujem…' });
+    await act(async () => {
+      router.push('/settings');
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await upload.release(mediaResponse(FIRST_MEDIA_ID));
+    });
+
+    expect(device.api.requestsTo('POST', '/v1/posts')).toHaveLength(0);
+    expect(deletesOf(device)).toBe(0);
+    await act(async () => {
+      router.back();
+      await Promise.resolve();
+    });
+    await press('Zverejniť');
+
+    await publishedSoon();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(1);
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/posts')[0])).toEqual({
+      text: null,
+      workId: null,
+      place: null,
+      photoIds: [FIRST_MEDIA_ID],
+    });
+  });
+
+  it.each<[string, Responder, number]>([
+    ['the post was created', () => json(201, post(NEW_POST_ID)), 0],
+    ['a network failure', networkFailure, 0],
+    ['a server error', () => problem(500, 'internal_error'), 0],
+    ['a refusal', () => problem(429, 'post_limit_reached'), 2],
+  ])(
+    'after leaving while the post was sent, %s leaves %i photos deleted',
+    async (_, answer, deletes) => {
+      const device = await photoDevice();
+      const created = heldAnswer();
+      device.api.on('POST', '/v1/posts', created.respond);
+
+      await openNewPost();
+      await addPhoto(1);
+      await addPhoto(2);
+      await press('Zverejniť');
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(await screen.findByRole('button', { name: 'Zverejňujem…' })).toBeTruthy();
+      expect(device.api.requestsTo('POST', '/v1/posts')).toHaveLength(1);
+      await press('Späť');
+      expect(await screen.findByRole('button', { name: 'Napísať' })).toBeTruthy();
+      expect(deletesOf(device)).toBe(0);
+      await created.answer(answer);
+
+      expect(deletesOf(device)).toBe(deletes);
+    },
+  );
+
+  it('sends one upload sequence and one post for a double tap', async () => {
+    const device = await photoDevice();
+    device.api.on('POST', '/v1/posts', () => json(201, post(NEW_POST_ID)));
+
+    await openNewPost();
+    await addPhoto(1);
+    await addPhoto(2);
+    const publish = screen.getByRole('button', { name: 'Zverejniť' });
+    await pressTogether(publish, publish);
+
+    await publishedSoon();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(2);
+    expect(device.api.requestsTo('POST', '/v1/posts')).toHaveLength(1);
+  });
+
+  it('reuses the same photos on a retry after the post outcome was unknown', async () => {
+    const device = await photoDevice();
+    device.api.on('POST', '/v1/posts', networkFailure, () => json(201, post(NEW_POST_ID)));
+
+    await openNewPost();
+    await addPhoto(1);
+    await addPhoto(2);
+    await press('Zverejniť');
+    expect(await screen.findByRole('button', { name: 'Zverejniť' })).toBeEnabled();
+    await press('Zverejniť');
+
+    await publishedSoon();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(2);
+    const posts = device.api.requestsTo('POST', '/v1/posts');
+    expect(posts).toHaveLength(2);
+    for (const sent of posts) {
+      expect(await bodyOf(sent)).toEqual({
+        text: null,
+        workId: null,
+        place: null,
+        photoIds: [FIRST_MEDIA_ID, SECOND_MEDIA_ID],
+      });
+    }
+    expect(deletesOf(device)).toBe(0);
+  });
+
+  it('ignores a remove pressed together with publishing', async () => {
+    const device = await photoDevice();
+    device.api.on('POST', '/v1/posts', () => problem(429, 'post_limit_reached'));
+
+    await openNewPost();
+    await addPhoto(1);
+    await addPhoto(2);
+    const publish = screen.getByRole('button', { name: 'Zverejniť' });
+    const removeFirst = screen.getByRole('button', { name: 'Odobrať fotku 1' });
+    await pressTogether(publish, removeFirst);
+
+    expect(await screen.findByText('Dnes už bolo príspevkov dosť. Skús to zajtra.')).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/posts')[0])).toEqual({
+      text: null,
+      workId: null,
+      place: null,
+      photoIds: [FIRST_MEDIA_ID, SECOND_MEDIA_ID],
+    });
+    expect(screen.getByLabelText('Vybraná fotka 2')).toBeTruthy();
+    expect(screen.getByText('Fotky (nepovinné) 2 / 4')).toBeTruthy();
+    expect(deletesOf(device)).toBe(0);
   });
 
   it('says when the photo library cannot be opened', async () => {

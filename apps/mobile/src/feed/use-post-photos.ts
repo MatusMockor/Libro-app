@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ApiProblem } from '../api';
+import { SESSION_CHANGED, type ApiProblem } from '../api';
 import { clientProblem, failed, succeeded, type Outcome } from '../auth/outcome';
 import { PHOTO_PICKER_FAILED, PHOTO_UNREADABLE, type PickedPhoto } from '../media/photo-picker';
+import type { StillHere } from '../navigation/use-focus-visit';
 import { useAppServices } from '../services/app-services-context';
+import type { PhotoUploadScope } from './post-photo-uploads';
 import { MAX_POST_PHOTOS, POST_PHOTO } from './posts';
 
 const MEDIA_NOT_FOUND = 'media_not_found';
 
+interface UploadedPhoto {
+  readonly mediaId: string;
+  readonly scope: PhotoUploadScope;
+}
+
 interface DraftPostPhoto {
   readonly key: string;
   readonly photo: PickedPhoto;
-  readonly mediaId: string | undefined;
+  readonly uploaded: UploadedPhoto | undefined;
 }
 
 export interface PostPhotoView {
@@ -18,23 +25,20 @@ export interface PostPhotoView {
   readonly uri: string;
 }
 
+export type SendPost<T> = (photoIds: readonly string[]) => Promise<Outcome<T>>;
+
 export interface PostPhotos {
   readonly photos: readonly PostPhotoView[];
   readonly canAdd: boolean;
   readonly pick: () => Promise<ApiProblem | undefined>;
   readonly remove: (key: string) => void;
-  readonly upload: () => Promise<Outcome<readonly string[]>>;
-  readonly carry: <T>(
-    mediaIds: readonly string[],
-    request: () => Promise<Outcome<T>>,
-  ) => Promise<Outcome<T>>;
-  readonly left: () => boolean;
+  readonly publish: <T>(stillHere: StillHere, send: SendPost<T>) => Promise<Outcome<T> | undefined>;
 }
 
 export function usePostPhotos(): PostPhotos {
   const { photoPicker, photoUploads } = useAppServices().home;
   const [photos, setPhotos] = useState<readonly DraftPostPhoto[]>([]);
-  const unattached = useRef(new Set<string>());
+  const unattached = useRef(new Map<string, PhotoUploadScope>());
   const gone = useRef(false);
   const nextKey = useRef(0);
 
@@ -44,26 +48,27 @@ export function usePostPhotos(): PostPhotos {
 
     return () => {
       gone.current = true;
-      uploads.forEach((mediaId) => void photoUploads.discard(mediaId));
+      uploads.forEach((scope, mediaId) => {
+        scope.discard(mediaId);
+      });
       uploads.clear();
     };
-  }, [photoUploads]);
+  }, []);
 
-  const discard = useCallback(
-    (mediaId: string | undefined) => {
-      if (mediaId === undefined || !unattached.current.delete(mediaId)) {
-        return;
-      }
+  const discard = useCallback((mediaId: string | undefined) => {
+    const scope = mediaId === undefined ? undefined : unattached.current.get(mediaId);
+    if (mediaId === undefined || scope === undefined) {
+      return;
+    }
 
-      void photoUploads.discard(mediaId);
-      setPhotos((current) =>
-        current.map((draft) =>
-          draft.mediaId === mediaId ? { ...draft, mediaId: undefined } : draft,
-        ),
-      );
-    },
-    [photoUploads],
-  );
+    unattached.current.delete(mediaId);
+    scope.discard(mediaId);
+    setPhotos((current) =>
+      current.map((draft) =>
+        draft.uploaded?.mediaId === mediaId ? { ...draft, uploaded: undefined } : draft,
+      ),
+    );
+  }, []);
 
   const pick = useCallback(async (): Promise<ApiProblem | undefined> => {
     if (photos.length >= MAX_POST_PHOTOS) {
@@ -87,7 +92,7 @@ export function usePostPhotos(): PostPhotos {
     const draft: DraftPostPhoto = {
       key: `photo-${String(nextKey.current)}`,
       photo: result.photo,
-      mediaId: undefined,
+      uploaded: undefined,
     };
     setPhotos((current) => (current.length >= MAX_POST_PHOTOS ? current : [...current, draft]));
 
@@ -96,25 +101,25 @@ export function usePostPhotos(): PostPhotos {
 
   const remove = useCallback(
     (key: string) => {
-      discard(photos.find((draft) => draft.key === key)?.mediaId);
+      discard(photos.find((draft) => draft.key === key)?.uploaded?.mediaId);
       setPhotos((current) => current.filter((draft) => draft.key !== key));
     },
     [discard, photos],
   );
 
   const uploadOne = useCallback(
-    async (draft: DraftPostPhoto): Promise<Outcome<string>> => {
-      if (draft.mediaId !== undefined) {
-        return succeeded(draft.mediaId);
+    async (draft: DraftPostPhoto, scope: PhotoUploadScope): Promise<Outcome<string>> => {
+      if (draft.uploaded?.scope.isCurrent() === true) {
+        return succeeded(draft.uploaded.mediaId);
       }
 
-      const outcome = await photoUploads.upload(draft.photo);
+      const outcome = await scope.upload(draft.photo);
       if (!outcome.ok) {
         return outcome;
       }
 
       const mediaId = outcome.value.id;
-      unattached.current.add(mediaId);
+      unattached.current.set(mediaId, scope);
       if (gone.current) {
         discard(mediaId);
 
@@ -122,42 +127,37 @@ export function usePostPhotos(): PostPhotos {
       }
 
       setPhotos((current) =>
-        current.map((entry) => (entry.key === draft.key ? { ...entry, mediaId } : entry)),
+        current.map((entry) =>
+          entry.key === draft.key ? { ...entry, uploaded: { mediaId, scope } } : entry,
+        ),
       );
 
       return succeeded(mediaId);
     },
-    [photoUploads, discard],
+    [discard],
   );
-
-  const upload = useCallback(async (): Promise<Outcome<readonly string[]>> => {
-    const mediaIds: string[] = [];
-    for (const draft of photos) {
-      const outcome = await uploadOne(draft);
-      if (!outcome.ok) {
-        return failed(outcome.problem);
-      }
-
-      mediaIds.push(outcome.value);
-    }
-
-    return succeeded(mediaIds);
-  }, [photos, uploadOne]);
 
   const carry = useCallback(
     async <T>(
+      scope: PhotoUploadScope,
       mediaIds: readonly string[],
-      request: () => Promise<Outcome<T>>,
+      send: SendPost<T>,
     ): Promise<Outcome<T>> => {
-      const sent = mediaIds.filter((mediaId) => unattached.current.delete(mediaId));
-      const outcome = await request();
+      if (!scope.isCurrent()) {
+        return failed(clientProblem(SESSION_CHANGED));
+      }
+
+      const sent = takeUnattached(unattached.current, mediaIds);
+      const outcome = await send(mediaIds);
       if (outcome.ok || !refusedByClientError(outcome.problem.status)) {
         return outcome;
       }
 
-      sent.forEach((mediaId) => unattached.current.add(mediaId));
+      sent.forEach((owner, mediaId) => unattached.current.set(mediaId, owner));
       if (gone.current || outcome.problem.code === MEDIA_NOT_FOUND) {
-        sent.forEach(discard);
+        sent.forEach((_, mediaId) => {
+          discard(mediaId);
+        });
       }
 
       return outcome;
@@ -165,17 +165,57 @@ export function usePostPhotos(): PostPhotos {
     [discard],
   );
 
-  const left = useCallback(() => gone.current, []);
+  const publish = useCallback(
+    async <T>(stillHere: StillHere, send: SendPost<T>): Promise<Outcome<T> | undefined> => {
+      const scope = photoUploads.begin();
+      const mediaIds: string[] = [];
+      for (const draft of photos) {
+        if (!stillHere()) {
+          return undefined;
+        }
+
+        const outcome = await uploadOne(draft, scope);
+        if (!outcome.ok) {
+          return failed(outcome.problem);
+        }
+
+        mediaIds.push(outcome.value);
+      }
+
+      if (!stillHere()) {
+        return undefined;
+      }
+
+      return carry(scope, mediaIds, send);
+    },
+    [photoUploads, photos, uploadOne, carry],
+  );
 
   return {
     photos: photos.map((draft) => ({ key: draft.key, uri: draft.photo.uri })),
     canAdd: photos.length < MAX_POST_PHOTOS,
     pick,
     remove,
-    upload,
-    carry,
-    left,
+    publish,
   };
+}
+
+function takeUnattached(
+  unattached: Map<string, PhotoUploadScope>,
+  mediaIds: readonly string[],
+): Map<string, PhotoUploadScope> {
+  const taken = new Map<string, PhotoUploadScope>();
+  mediaIds.forEach((mediaId) => {
+    const owner = unattached.get(mediaId);
+    if (owner === undefined) {
+      return;
+    }
+
+    unattached.delete(mediaId);
+    taken.set(mediaId, owner);
+  });
+
+  return taken;
 }
 
 function refusedByClientError(status: number): boolean {
