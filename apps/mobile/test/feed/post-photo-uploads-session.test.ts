@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { issuedSession, json, noContent } from '../support/fake-api';
+import { issuedSession, json, noContent, problem } from '../support/fake-api';
 import { heldResponse } from '../support/held-response';
 import { sessionApp, type SessionApp } from '../support/test-app';
 
@@ -86,6 +86,28 @@ describe('post photo uploads across sessions', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(app.api.requestsTo('DELETE', `/v1/media/${MEDIA_ID}`)).toHaveLength(0);
+  });
+
+  it('never replays a rejected post when another account signed in while the token was renewed', async () => {
+    const app = await signedInApp();
+    const refresh = heldResponse();
+    app.api
+      .on('POST', '/v1/auth/refresh', refresh.responder)
+      .on('POST', '/v1/posts', () => problem(401, 'invalid_access_token'));
+    const scope = app.services.home.photoUploads.begin();
+
+    const posting = scope.createPost(NEW_POST);
+    await waitFor(() => app.api.requestsTo('POST', '/v1/auth/refresh').length === 1);
+    await switchAccount(app);
+    refresh.release(
+      issuedSession({ accessToken: 'access-renewed', refreshToken: 'refresh-renewed' }),
+    );
+
+    expect(await posting).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ status: 409, code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('POST', '/v1/posts')).toHaveLength(1);
   });
 
   it('never sends a post of a scope begun before another account signed in', async () => {

@@ -6,6 +6,7 @@ export type {
   ApiClientOptions,
   FailedApiResult,
   Fetch,
+  SessionBoundClientOptions,
   SessionBoundClients,
 } from './client';
 export {

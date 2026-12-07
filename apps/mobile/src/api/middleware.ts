@@ -1,6 +1,7 @@
 import type { Middleware } from 'openapi-fetch';
 import { APP_VERSION_HEADER, PLATFORM_HEADER, type AppClient } from './app-client';
-import { isApiRequest, readJson } from './http';
+import { sessionChanged } from './authenticated-fetch';
+import { isApiRequest, readJson, type Fetch } from './http';
 import { isAppUpdateRequired, isProblemMediaType, toApiProblem } from './problem';
 
 const UPGRADE_REQUIRED_STATUS = 426;
@@ -41,6 +42,18 @@ export function appUpdateRequiredListener(
       }
 
       return undefined;
+    },
+  };
+}
+
+export function onlyThroughTransport(transport: Fetch): Middleware {
+  return {
+    onRequest({ request, options }) {
+      if (options.fetch !== transport) {
+        return sessionChanged();
+      }
+
+      return request;
     },
   };
 }

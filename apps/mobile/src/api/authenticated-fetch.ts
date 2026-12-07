@@ -11,40 +11,62 @@ export function authenticatedFetch(
   send: Fetch,
   credentials: SessionCredentials,
   apiOrigin: string,
-  boundGeneration?: number,
 ): Fetch {
-  return async (request) => {
+  return (request) => {
     if (!isApiRequest(request, apiOrigin)) {
       return send(request);
     }
 
-    const generation = boundGeneration ?? credentials.currentGeneration();
-    if (!credentials.isCurrent(generation)) {
-      return sessionChanged();
-    }
-
-    const token = await credentials.accessToken();
-    if (!credentials.isCurrent(generation)) {
-      return sessionChanged();
-    }
-
-    if (token !== undefined && token.generation !== generation) {
-      return sessionChanged();
-    }
-
-    if (token === undefined) {
-      return send(request);
-    }
-
-    request.headers.set(AUTHORIZATION_HEADER, bearer(token.accessToken));
-    const retry = request.clone();
-    const response = await send(request);
-    if (!(await isInvalidAccessToken(response))) {
-      return response;
-    }
-
-    return retryRenewed(send, credentials, { token, retry, response });
+    return authorized(send, credentials, request, credentials.currentGeneration());
   };
+}
+
+export function sessionBoundFetch(
+  send: Fetch,
+  credentials: SessionCredentials,
+  apiOrigin: string,
+  generation: number,
+): Fetch {
+  return async (request) => {
+    if (!isApiRequest(request, apiOrigin)) {
+      return sessionChanged();
+    }
+
+    return authorized(send, credentials, request, generation);
+  };
+}
+
+async function authorized(
+  send: Fetch,
+  credentials: SessionCredentials,
+  request: Request,
+  generation: number,
+): Promise<Response> {
+  if (!credentials.isCurrent(generation)) {
+    return sessionChanged();
+  }
+
+  const token = await credentials.accessToken();
+  if (!credentials.isCurrent(generation)) {
+    return sessionChanged();
+  }
+
+  if (token !== undefined && token.generation !== generation) {
+    return sessionChanged();
+  }
+
+  if (token === undefined) {
+    return send(request);
+  }
+
+  request.headers.set(AUTHORIZATION_HEADER, bearer(token.accessToken));
+  const retry = request.clone();
+  const response = await send(request);
+  if (!(await isInvalidAccessToken(response))) {
+    return response;
+  }
+
+  return retryRenewed(send, credentials, { token, retry, response });
 }
 
 interface Rejected {
@@ -76,7 +98,7 @@ async function retryRenewed(
   return send(rejected.retry);
 }
 
-function sessionChanged(): Response {
+export function sessionChanged(): Response {
   return new Response(
     JSON.stringify({
       type: 'about:blank',
