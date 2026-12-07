@@ -1258,16 +1258,16 @@ export interface components {
          * @default null
          * @example 9788055100548
          */
-        isbn13: string | null;
+        isbn13?: string | null;
         /** @example sk */
         language: string;
         /**
          * @description Title of this edition when it differs from the work, e.g. a translation
          * @default null
          */
-        title: string | null;
+        title?: string | null;
         /** @default null */
-        publishedYear: number | null;
+        publishedYear?: number | null;
       }[];
     };
     Book: {
@@ -1313,7 +1313,7 @@ export interface components {
        * @default null
        * @example kaviareň
        */
-      place: string | null;
+      place?: string | null;
     };
     ReadingSession: {
       /** Format: uuid */
@@ -1519,7 +1519,7 @@ export interface components {
        * @default null
        * @example kaviareň
        */
-      place: string | null;
+      place?: string | null;
     };
     Reading: {
       /** Format: uuid */
@@ -2023,18 +2023,18 @@ export interface components {
        * @description The book (work) the post is about
        * @default null
        */
-      workId: string | null;
+      workId?: string | null;
       /**
        * @description Where the reader is, as free text of at most 100 characters; blank means no place
        * @default null
        * @example kaviareň
        */
-      place: string | null;
+      place?: string | null;
       /**
        * @description At most 4 distinct ids of your own uploaded photos (POST /v1/media), in the order to show
        * @default []
        */
-      photoIds: string[];
+      photoIds?: string[];
     };
     Post: {
       /** Format: uuid */
@@ -3907,7 +3907,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['JoinReadingSession'];
       };

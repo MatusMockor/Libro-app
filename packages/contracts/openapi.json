@@ -1723,7 +1723,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -7224,10 +7224,13 @@
             "type": "string"
           },
           "avatar": {
-            "nullable": true,
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ProfileAvatar"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -7247,7 +7250,8 @@
               "avatar_09",
               "avatar_10",
               "avatar_11",
-              "avatar_12"
+              "avatar_12",
+              null
             ]
           },
           "official": {
@@ -7431,11 +7435,14 @@
             "additionalProperties": false
           },
           "host": {
-            "nullable": true,
             "description": "The host session, null when you may not see it",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ReadingGroupMember"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -7688,10 +7695,13 @@
             "description": "At most 3 books, best first"
           },
           "avatar": {
-            "nullable": true,
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ProfileAvatar"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -7711,7 +7721,8 @@
               "avatar_09",
               "avatar_10",
               "avatar_11",
-              "avatar_12"
+              "avatar_12",
+              null
             ]
           },
           "official": {
@@ -7857,7 +7868,8 @@
               "avatar_09",
               "avatar_10",
               "avatar_11",
-              "avatar_12"
+              "avatar_12",
+              null
             ]
           },
           "followListsVisibility": {
@@ -8050,10 +8062,13 @@
             "description": "At most 3 books, best first"
           },
           "avatar": {
-            "nullable": true,
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ProfileAvatar"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -8073,7 +8088,8 @@
               "avatar_09",
               "avatar_10",
               "avatar_11",
-              "avatar_12"
+              "avatar_12",
+              null
             ]
           },
           "official": {
@@ -8542,11 +8558,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "author": {
-            "nullable": true,
             "description": "The profile of the author; null when the author has no profile",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ProfileSummary"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -8605,11 +8624,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "author": {
-            "nullable": true,
             "description": "The profile of the author; null when the author has no profile",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ProfileSummary"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -8688,11 +8710,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "author": {
-            "nullable": true,
             "description": "The profile of the author; null when the author has no profile",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/FeedProfile"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -8701,11 +8726,14 @@
             "description": "What the author wrote; empty for a post with only photos"
           },
           "book": {
-            "nullable": true,
             "description": "The book the post is about",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/PostBook"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -8774,10 +8802,13 @@
             "type": "string"
           },
           "avatar": {
-            "nullable": true,
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/FeedProfileAvatar"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -8797,7 +8828,8 @@
               "avatar_09",
               "avatar_10",
               "avatar_11",
-              "avatar_12"
+              "avatar_12",
+              null
             ]
           },
           "official": {
@@ -9120,11 +9152,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "user": {
-            "nullable": true,
             "description": "The profile of the reader who reacted; null when the reader has no profile",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/FeedProfile"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -9184,11 +9219,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "actor": {
-            "nullable": true,
             "description": "The profile of the reader who did it; null when the reader has no profile",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/FeedProfile"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -9198,20 +9236,26 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "post": {
-            "nullable": true,
             "description": "The post of a post activity, else null",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/Post"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
           "reading": {
-            "nullable": true,
             "description": "The reading of a reading_started or book_finished activity, else null",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ActivityReading"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           }
@@ -9229,20 +9273,26 @@
             "description": "The reading, to add an insight or a congratulation to it"
           },
           "book": {
-            "nullable": true,
             "description": "null for a book no longer in the catalogue",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ActivityBook"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
           "review": {
-            "nullable": true,
             "description": "The rating and review of a finished book; null when there is none yet",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ActivityReview"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           }
@@ -9297,11 +9347,14 @@
             "type": "string"
           },
           "photo": {
-            "nullable": true,
             "description": "The photo of the finished book; null without one",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ActivityReviewPhoto"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           }
@@ -9484,20 +9537,26 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "reader": {
-            "nullable": true,
             "description": "The profile of the reader; null when the reader has no profile",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ReviewReader"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
           "book": {
-            "nullable": true,
             "description": "The book read; null when it is no longer in the catalogue",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ReviewBook"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -9527,11 +9586,14 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "photo": {
-            "nullable": true,
             "description": "Photo of the finished book; null without one or once the photo was deleted",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ReviewPhoto"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           }
@@ -9567,10 +9629,13 @@
             "type": "string"
           },
           "avatar": {
-            "nullable": true,
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ReviewReaderAvatar"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -9590,7 +9655,8 @@
               "avatar_09",
               "avatar_10",
               "avatar_11",
-              "avatar_12"
+              "avatar_12",
+              null
             ]
           },
           "official": {
@@ -9915,11 +9981,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "book": {
-            "nullable": true,
             "description": "The book; null when it is no longer in the catalogue",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/LibraryBook"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -10048,20 +10117,26 @@
             "type": "number"
           },
           "book": {
-            "nullable": true,
             "description": "The book of the meetup; null without one or when it left the catalogue",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ClubEventBook"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
           "photo": {
-            "nullable": true,
             "description": "Null without a photo or once the photo was deleted",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ClubEventPhoto"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },
@@ -10093,7 +10168,7 @@
             "nullable": true,
             "description": "Your answer; null when you did not answer",
             "type": "string",
-            "enum": ["going", "maybe"]
+            "enum": ["going", "maybe", null]
           },
           "attendeesPreview": {
             "type": "array",
@@ -10455,11 +10530,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "user": {
-            "nullable": true,
             "description": "The profile of the reader; null when the reader has no profile",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/ProfileSummary"
+              },
+              {
+                "nullable": true,
+                "enum": [null]
               }
             ]
           },

@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "generate": "openapi-typescript openapi.json --output src/openapi.ts && prettier --write openapi.json src/openapi.ts",
+    "generate": "openapi-typescript openapi.json --default-non-nullable=false --output src/openapi.ts && prettier --write openapi.json src/openapi.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },

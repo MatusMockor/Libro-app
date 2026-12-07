@@ -1,5 +1,11 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
-import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../../http/authentication/authenticated-user.js';
 import { CurrentUser } from '../../../http/authentication/current-user.decorator.js';
 import { GroupMembershipService } from '../application/group-membership.service.js';
@@ -42,6 +48,7 @@ export class ReadingGroupsController {
   }
 
   @Post(':sessionId/join')
+  @ApiBody({ required: false })
   @ApiCreatedResponse({
     description:
       'You started your own session of the same book in the reading group of the session (joining a participant joins its host). A session you may not see answers 404 reading_session_not_found, your own 409 cannot_join_own_session, another open session of yours 409 reading_session_already_open, an ended group 409 reading_session_ended, a group you were removed from 403 removed_from_group, a group with 20 participants 409 group_full',

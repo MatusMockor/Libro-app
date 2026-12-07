@@ -12,6 +12,17 @@ describe('navigation', () => {
     }
   });
 
+  it('marks the read tab button as selected only on the read tab', async () => {
+    await renderRouter('./src/app');
+
+    expect(screen.getByRole('tab', { name: 'Čítať' })).not.toBeSelected();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Čítať' }));
+
+    expect(await screen.findByText('Začať čítanie')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Čítať' })).toBeSelected();
+  });
+
   it('opens the reading session from the read tab', async () => {
     await renderRouter('./src/app', { initialUrl: '/read' });
 

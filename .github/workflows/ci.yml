@@ -36,7 +36,9 @@ jobs:
       - name: Check that the API contracts are up to date
         run: |
           pnpm contracts:generate
+          git ls-files --error-unmatch packages/contracts/openapi.json packages/contracts/src/openapi.ts
           git diff --exit-code -- packages/contracts
+          test -z "$(git status --porcelain -- packages/contracts)" || { git status --porcelain -- packages/contracts; exit 1; }
 
       - run: pnpm lint
 

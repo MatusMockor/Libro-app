@@ -147,6 +147,23 @@ describe('api client', () => {
     expect(server.requests[0]?.headers.has('X-Platform')).toBe(false);
   });
 
+  it('sends only the request fields the caller gives', async () => {
+    const server = serverAnswering(() => json(201, {}));
+    const client = await clientFor(server);
+
+    await client.POST('/v1/posts', { body: { text: 'Prvý príspevok' } });
+    await client.POST('/v1/reading-sessions', {
+      body: { workId: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a10' },
+    });
+    await client.POST('/v1/reading-sessions/{sessionId}/join', {
+      params: { path: { sessionId: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a11' } },
+    });
+
+    const [post, session] = server.requests;
+    expect(await post?.json()).toEqual({ text: 'Prvý príspevok' });
+    expect(await session?.json()).toEqual({ workId: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a10' });
+  });
+
   it('keeps fields it does not know', async () => {
     const server = serverAnswering(() =>
       json(200, { id: 'user-1', email: 'reader@example.com', addedLater: 'kept' }),

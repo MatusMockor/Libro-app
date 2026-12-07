@@ -3,12 +3,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../i18n';
 import { colors, radii, sizes, spacing, typography } from '../theme/tokens';
 
-export function ReadTabButton({ onPress, accessibilityState, testID }: BottomTabBarButtonProps) {
+export function ReadTabButton({
+  onPress,
+  'aria-selected': selected,
+  testID,
+}: BottomTabBarButtonProps) {
   return (
     <View style={styles.slot}>
       <Pressable
         accessibilityRole="tab"
-        accessibilityState={accessibilityState}
+        aria-selected={selected}
         onPress={onPress}
         testID={testID}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}
