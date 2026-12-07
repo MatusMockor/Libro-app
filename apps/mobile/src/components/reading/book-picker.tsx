@@ -28,7 +28,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
 
   const search = () => {
     const trimmed = query.trim();
-    const length = trimmed.length;
+    const length = Array.from(trimmed).length;
     if (length < MIN_QUERY_LENGTH) {
       setQueryProblem(t('reading.picker.queryTooShort'));
 

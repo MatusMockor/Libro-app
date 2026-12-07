@@ -117,15 +117,18 @@ export class HeldResponse {
   }
 }
 
-class NativeFetchResponse {}
+type ResponseMethod = (this: Response, ...args: unknown[]) => unknown;
 
 function nativeResponseOf(response: Response): Response {
   return new Proxy(response, {
-    getPrototypeOf: () => NativeFetchResponse.prototype,
+    getPrototypeOf: () => Object.prototype,
     get: (target, key) => {
       const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== 'function') {
+        return value;
+      }
 
-      return typeof value === 'function' ? value.bind(target) : value;
+      return (value as ResponseMethod).bind(target);
     },
   });
 }

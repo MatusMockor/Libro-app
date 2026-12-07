@@ -1,12 +1,15 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { FormMessage } from '../../components/form-message';
+import { OutlineButton } from '../../components/outline-button';
 import { BookRow } from '../../components/reading/book-row';
 import { MutedText } from '../../components/reading/muted-text';
 import { ReadingScreen } from '../../components/reading/reading-screen';
 import { SectionTitle } from '../../components/reading/section-title';
 import { PrimaryButton } from '../../components/primary-button';
 import { t } from '../../i18n';
+import { readingProblemText } from '../../reading/reading-problems';
 import { useOpenSession } from '../../reading/use-open-session';
 import { useRecentlyFinished } from '../../reading/use-recently-finished';
 import { spacing } from '../../theme/tokens';
@@ -31,13 +34,23 @@ export default function ReadScreen() {
       <PrimaryButton
         label={open ? t('reading.read.continue') : t('reading.read.start')}
         onPress={() => {
-          router.push(open ? `/reading-session/${state.session.id}` : '/reading-session');
+          router.push('/reading-session');
         }}
       />
-      {recentlyFinished.readings.length === 0 ? null : (
+      {recentlyFinished.readings.length === 0 && recentlyFinished.problem === undefined ? null : (
         <View style={styles.section}>
           <SectionTitle label={t('reading.read.finished')} />
-          <MutedText text={t('reading.read.finishedHint')} />
+          {recentlyFinished.problem === undefined ? (
+            <MutedText text={t('reading.read.finishedHint')} />
+          ) : (
+            <>
+              <FormMessage message={readingProblemText(recentlyFinished.problem)} />
+              <OutlineButton
+                label={t('reading.common.retry')}
+                onPress={() => void checkFinished()}
+              />
+            </>
+          )}
           {recentlyFinished.readings.map((reading) => (
             <BookRow
               key={reading.readingId}

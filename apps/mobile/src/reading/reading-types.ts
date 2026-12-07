@@ -37,8 +37,6 @@ export interface ReviewDraft {
 
 export interface PickedPhoto {
   readonly uri: string;
-  readonly fileName: string;
-  readonly mimeType: string;
 }
 
 export const MARKED_PART_KINDS: readonly MarkedPartKind[] = ['good', 'slow', 'skipped'];

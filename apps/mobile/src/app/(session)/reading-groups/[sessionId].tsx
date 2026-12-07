@@ -134,7 +134,7 @@ function GroupAction({ view, sessionId, onChanged }: GroupDetailsProps) {
         label={t('home.returnToReading')}
         tone="primary"
         onPress={() => {
-          router.push(`/reading-session/${mySessionId}`);
+          router.push('/reading-session');
         }}
       />
     );

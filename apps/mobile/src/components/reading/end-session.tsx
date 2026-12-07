@@ -35,6 +35,7 @@ export function EndSession({ disabled, onEnd }: EndSessionProps) {
       />
       <TextButton
         label={t('reading.session.endConfirmNo')}
+        disabled={disabled}
         onPress={() => {
           setConfirming(false);
         }}

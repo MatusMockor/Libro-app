@@ -1,8 +1,21 @@
 import { describe, expect, it } from '@jest/globals';
 import { router } from 'expo-router';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
-import { fakeImagePicker, PICKED_PHOTO, PICKED_PHOTO_BYTES } from '../support/fake-image-picker';
-import { bodyOf, formFieldOf, HeldResponse, json, problem } from '../support/fake-api';
+import {
+  fakeImagePicker,
+  PICKED_PHOTO,
+  PICKED_PHOTO_BYTES,
+  PICKED_PHOTO_FILE_NAME,
+} from '../support/fake-image-picker';
+import {
+  bodyOf,
+  formFieldOf,
+  HeldResponse,
+  json,
+  networkFailure,
+  noContent,
+  problem,
+} from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
 import { prepareDevice, renderApp, type Device } from '../support/test-app';
 import {
@@ -19,6 +32,7 @@ import {
 const FINISH = `/v1/readings/${READING_ID}/finish`;
 const REVIEW = `/v1/readings/${READING_ID}/review`;
 const TREE = `/v1/readings/${READING_ID}/tree`;
+const UPLOADED = `/v1/media/${MEDIA_ID}`;
 
 const MEDIA = {
   id: MEDIA_ID,
@@ -71,19 +85,24 @@ describe('finishing a book', () => {
       readingSession({ status: 'ended', activeSeconds: 1800 }),
       readingTree([COUNTED_SESSION]),
     );
-    device.api.on('POST', FINISH, () =>
-      json(200, {
+    device.api.on('POST', FINISH, () => {
+      device.api.on('GET', TREE, () => json(200, readingTree([COUNTED_SESSION], true)));
+
+      return json(200, {
         id: READING_ID,
         workId: readingSession().workId,
         startedAt: '2026-12-07T08:00:00.000Z',
         finishedAt: '2026-12-07T10:00:00.000Z',
-      }),
-    );
+      });
+    });
+    device.api.on('GET', REVIEW, () => problem(404, 'review_not_found'));
     await renderApp(`/reading-session/${SESSION_ID}`);
 
     await press('Knihu mám dočítanú');
 
-    expect(await screen.findByText('Kniha je dočítaná')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Uložiť recenziu' })).toBeEnabled();
+    expect(screen.getByText('Na strome dozreli plody. Chceš knihu ohodnotiť?')).toBeTruthy();
+    expect(screen.getByRole('image', { name: 'Strom: malý stromček' })).toBeTruthy();
     expect(screen).toHavePathname(`/reading-finished/${READING_ID}`);
     expect(device.api.requestsTo('POST', FINISH)).toHaveLength(1);
   });
@@ -126,7 +145,7 @@ describe('review', () => {
     expect(upload?.headers.get('Content-Type')).toMatch(/^multipart\/form-data; boundary=/);
     const file = await formFieldOf(upload, 'file');
     expect(file).toBeInstanceOf(Blob);
-    expect((file as File).name).toBe(PICKED_PHOTO.fileName);
+    expect((file as File).name).toBe(PICKED_PHOTO_FILE_NAME);
     expect((file as File).type).toBe(PICKED_PHOTO.mimeType);
     expect(new Uint8Array(await (file as File).arrayBuffer())).toEqual(PICKED_PHOTO_BYTES);
     expect(await bodyOf(device.api.requestsTo('PUT', REVIEW)[0])).toEqual({
@@ -259,6 +278,7 @@ describe('review', () => {
       text: null,
       photoId: MEDIA_ID,
     });
+    expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(0);
   });
 
   it('does not publish the review when the reader left while the photo was uploading', async () => {
@@ -284,6 +304,68 @@ describe('review', () => {
     });
 
     expect(device.api.requestsTo('PUT', REVIEW)).toHaveLength(0);
+    expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(1);
+  });
+
+  it('deletes the uploaded photo when the reader gives up after the review was refused', async () => {
+    const device = await finishedReading();
+    device.api.on('POST', '/v1/media', () => json(201, MEDIA));
+    device.api.on('PUT', REVIEW, () => problem(500, 'internal_error'));
+    device.api.on('DELETE', UPLOADED, () => noContent());
+    device.api.on('GET', '/v1/reading-sessions/current', () =>
+      problem(404, 'reading_session_not_found'),
+    );
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    await chooseStars(4);
+    await press('Pridať fotku knihy');
+    await screen.findByLabelText('Vybraná fotka knihy');
+    await press('Uložiť recenziu');
+    expect(await screen.findByRole('button', { name: 'Uložiť recenziu' })).toBeEnabled();
+    expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(0);
+    await press('Teraz nie');
+
+    expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
+    expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(1);
+  });
+
+  it('keeps the uploaded photo when it is unknown whether the review was saved', async () => {
+    const device = await finishedReading();
+    device.api.on('POST', '/v1/media', () => json(201, MEDIA));
+    device.api.on('PUT', REVIEW, networkFailure);
+    device.api.on('GET', '/v1/reading-sessions/current', () =>
+      problem(404, 'reading_session_not_found'),
+    );
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    await chooseStars(4);
+    await press('Pridať fotku knihy');
+    await screen.findByLabelText('Vybraná fotka knihy');
+    await press('Uložiť recenziu');
+    expect(await screen.findByRole('button', { name: 'Uložiť recenziu' })).toBeEnabled();
+    await press('Teraz nie');
+
+    expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
+    expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(0);
+  });
+
+  it('shows that the review is being saved', async () => {
+    const device = await finishedReading();
+    const saved = new HeldResponse();
+    device.api.on('PUT', REVIEW, saved.respond);
+    device.api.on('GET', '/v1/reading-sessions/current', () =>
+      problem(404, 'reading_session_not_found'),
+    );
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    await chooseStars(5);
+    await press('Uložiť recenziu');
+
+    expect(await screen.findByRole('button', { name: 'Ukladám recenziu…' })).toBeDisabled();
+    await act(async () => {
+      await saved.release(json(200, savedReview({ rating: 5 })));
+    });
+    expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
   });
 
   it('names the problem of a too long review on the text field', async () => {

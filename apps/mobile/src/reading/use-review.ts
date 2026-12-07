@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Outcome } from '../auth/outcome';
 import type { MessageKey } from '../i18n';
 import type { StillHere } from '../navigation/use-focus-visit';
 import { useAppServices } from '../services/app-services-context';
@@ -19,6 +20,7 @@ export interface ReviewFormState {
   readonly textProblem: MessageKey | undefined;
   readonly message: string | undefined;
   readonly busy: boolean;
+  readonly saving: boolean;
   readonly setRating: (rating: number) => void;
   readonly setText: (text: string) => void;
   readonly pickPhoto: () => Promise<void>;
@@ -38,6 +40,50 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
   const [text, setText] = useState(saved?.text ?? '');
   const [photo, setPhoto] = useState<DraftPhoto>(() => savedPhotoOf(saved));
   const [textProblem, setTextProblem] = useState<MessageKey | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  const unattached = useRef(new Set<string>());
+  const left = useRef(false);
+
+  useEffect(() => {
+    const uploads = unattached.current;
+    left.current = false;
+
+    return () => {
+      left.current = true;
+      uploads.forEach((mediaId) => void photoUploads.discard(mediaId));
+      uploads.clear();
+    };
+  }, [photoUploads]);
+
+  const discard = useCallback(
+    (mediaId: string | undefined) => {
+      if (mediaId === undefined || !unattached.current.delete(mediaId)) {
+        return;
+      }
+
+      void photoUploads.discard(mediaId);
+      setPhoto((current) =>
+        current.kind === 'picked' && current.mediaId === mediaId
+          ? { ...current, mediaId: undefined }
+          : current,
+      );
+    },
+    [photoUploads],
+  );
+
+  const settleAttachment = useCallback(
+    (mediaId: string | undefined, outcome: Outcome<unknown>) => {
+      if (mediaId === undefined || outcome.ok || outcome.problem.status === 0) {
+        return;
+      }
+
+      unattached.current.add(mediaId);
+      if (left.current) {
+        discard(mediaId);
+      }
+    },
+    [discard],
+  );
 
   const pickPhoto = useCallback(
     () =>
@@ -51,17 +97,19 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
         }
 
         if (pick.kind === 'picked') {
+          discard(uploadedIdOf(photo));
           setPhoto({ kind: 'picked', photo: pick.photo, mediaId: undefined });
         }
       }),
-    [operation, feedback, photoLibrary],
+    [operation, feedback, photoLibrary, discard, photo],
   );
 
   const removePhoto = useCallback(() => {
     if (!operation.busy) {
+      discard(uploadedIdOf(photo));
       setPhoto(NO_PHOTO);
     }
-  }, [operation.busy]);
+  }, [operation.busy, discard, photo]);
 
   const photoIdOf = useCallback(
     async (draft: DraftPhoto): Promise<PhotoId> => {
@@ -80,6 +128,7 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
         return { ok: false };
       }
 
+      unattached.current.add(outcome.value);
       const uploaded: DraftPhoto = { ...draft, mediaId: outcome.value };
       setPhoto((current) => (current === draft ? uploaded : current));
 
@@ -88,46 +137,68 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
     [photoUploads, feedback],
   );
 
+  const save = useCallback(
+    async (stillHere: StillHere) => {
+      const draft = { rating, text, photo };
+      feedback.clear();
+      const problem = reviewTextProblem(draft.text);
+      setTextProblem(problem);
+      if (draft.rating === 0) {
+        feedback.show('reading.errors.ratingRequired');
+
+        return false;
+      }
+
+      if (problem !== undefined) {
+        return false;
+      }
+
+      const photoId = await photoIdOf(draft.photo);
+      if (!photoId.ok) {
+        return false;
+      }
+
+      if (!stillHere()) {
+        discard(photoId.id);
+
+        return false;
+      }
+
+      const sent = photoId.id !== undefined && unattached.current.delete(photoId.id);
+      const outcome = await completion.review(readingId, {
+        rating: draft.rating,
+        text: draft.text,
+        photoId: photoId.id,
+      });
+      if (sent) {
+        settleAttachment(photoId.id, outcome);
+      }
+      if (!outcome.ok) {
+        feedback.showProblem(outcome.problem);
+
+        return false;
+      }
+
+      return true;
+    },
+    [feedback, rating, text, photo, photoIdOf, completion, readingId, discard, settleAttachment],
+  );
+
   const submit = useCallback(
     async (stillHere: StillHere) => {
       let done = false;
       await operation.run(async () => {
-        const draft = { rating, text, photo };
-        feedback.clear();
-        const problem = reviewTextProblem(draft.text);
-        setTextProblem(problem);
-        if (draft.rating === 0) {
-          feedback.show('reading.errors.ratingRequired');
-
-          return;
+        setSaving(true);
+        try {
+          done = await save(stillHere);
+        } finally {
+          setSaving(false);
         }
-
-        if (problem !== undefined) {
-          return;
-        }
-
-        const photoId = await photoIdOf(draft.photo);
-        if (!photoId.ok || !stillHere()) {
-          return;
-        }
-
-        const outcome = await completion.review(readingId, {
-          rating: draft.rating,
-          text: draft.text,
-          photoId: photoId.id,
-        });
-        if (!outcome.ok) {
-          feedback.showProblem(outcome.problem);
-
-          return;
-        }
-
-        done = true;
       });
 
       return done;
     },
-    [operation, feedback, rating, text, photo, photoIdOf, completion, readingId],
+    [operation, save],
   );
 
   return {
@@ -137,6 +208,7 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
     textProblem,
     message: feedback.message,
     busy: operation.busy,
+    saving,
     setRating: (next: number) => {
       if (!operation.busy) {
         setRating(next);
@@ -159,6 +231,10 @@ function savedPhotoOf(saved: SavedReview | undefined): DraftPhoto {
   }
 
   return { kind: 'saved', mediaId: saved.photo.mediaId, uri: saved.photo.variants.small.url };
+}
+
+function uploadedIdOf(photo: DraftPhoto): string | undefined {
+  return photo.kind === 'picked' ? photo.mediaId : undefined;
 }
 
 function uriOf(photo: DraftPhoto): string | undefined {

@@ -114,6 +114,30 @@ describe('tree layout v1', () => {
     }
   });
 
+  it('frames parts that grow below the ground', () => {
+    const layout = layoutTree(
+      computeTree({
+        seed: '00000000-0000-4000-8000-0000000063c0',
+        finished: false,
+        sessions: Array.from({ length: 8 }, (_, index) => ({
+          activeSeconds: 7200,
+          checkpoints: [{ page: 100 * (index + 1) }],
+          markedParts: [{ kind: 'skipped' as const, fromPage: 1, toPage: 75 }],
+        })),
+        decorations: [],
+      }),
+    );
+    const lowest = Math.max(
+      ...(layout?.limbs ?? []).flatMap((limb) => [
+        limb.from.y + limb.thickness / 2,
+        limb.to.y + limb.thickness / 2,
+      ]),
+    );
+
+    expect(lowest).toBeGreaterThan(24);
+    expect(layout?.bounds.maxY).toBeGreaterThanOrEqual(lowest);
+  });
+
   it('attaches parts of an unknown branch to the trunk and tolerates unknown decorations', () => {
     const layout = layoutTree(
       handmadeTree({

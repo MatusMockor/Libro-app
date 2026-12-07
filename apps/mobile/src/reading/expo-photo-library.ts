@@ -8,8 +8,6 @@ import type { PhotoLibrary, PhotoPick } from './photos';
 import type { PickedPhoto } from './reading-types';
 
 const PHOTO_QUALITY = 0.85;
-const FALLBACK_FILE_NAME = 'photo.jpg';
-const FALLBACK_MIME_TYPE = 'image/jpeg';
 
 export class ExpoPhotoLibrary implements PhotoLibrary {
   fileOf(photo: PickedPhoto): Blob {
@@ -29,11 +27,7 @@ export class ExpoPhotoLibrary implements PhotoLibrary {
 
     return {
       kind: 'picked',
-      photo: {
-        uri: asset.uri,
-        fileName: asset.fileName ?? FALLBACK_FILE_NAME,
-        mimeType: asset.mimeType ?? FALLBACK_MIME_TYPE,
-      },
+      photo: { uri: asset.uri },
     };
   }
 }

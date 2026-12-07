@@ -31,7 +31,7 @@ async function openSession(overrides: Parameters<typeof readingSession>[0] = {})
 
 type AppStateListener = (state: AppStateStatus) => void;
 
-const addAppStateListener = jest.mocked(AppState.addEventListener);
+const addAppStateListener = jest.spyOn(AppState, 'addEventListener');
 const subscribeToAppState = addAppStateListener.getMockImplementation();
 
 afterEach(() => {
@@ -271,6 +271,21 @@ describe('reading session', () => {
 
     expect(await screen.findByRole('button', { name: 'Ukončiť sedenie' })).toBeTruthy();
     expect(device.api.requestsTo('POST', `${API_SESSION}/end`)).toHaveLength(0);
+  });
+
+  it('keeps the confirmation while the session is being ended', async () => {
+    const device = await openSession();
+    const ended = new HeldResponse();
+    device.api.on('POST', `${API_SESSION}/end`, ended.respond);
+
+    await press('Ukončiť sedenie');
+    await press('Áno, ukončiť');
+
+    expect(screen.getByRole('button', { name: 'Čítať ďalej' })).toBeDisabled();
+    await act(async () => {
+      await ended.release(problem(409, 'invalid_session_transition'));
+    });
+    expect(screen.getByRole('button', { name: 'Čítať ďalej' })).toBeEnabled();
   });
 
   it('closes the screen while the session keeps running', async () => {

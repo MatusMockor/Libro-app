@@ -197,6 +197,7 @@ export const sk = {
   'reading.review.removePhoto': 'Odobrať fotku',
   'reading.review.photoLabel': 'Vybraná fotka knihy',
   'reading.review.submit': 'Uložiť recenziu',
+  'reading.review.saving': 'Ukladám recenziu…',
   'reading.review.skip': 'Teraz nie',
   'reading.errors.pageInvalid': 'Zadaj stranu ako celé číslo od 1 do 100 000.',
   'reading.errors.partRange': 'Posledná strana nemôže byť pred prvou.',

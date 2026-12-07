@@ -86,11 +86,7 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
               join(session.sessionId);
             }}
             onReturn={() => {
-              router.push(
-                openSession === undefined
-                  ? '/reading-session'
-                  : `/reading-session/${openSession.id}`,
-              );
+              router.push('/reading-session');
             }}
             onOpenGroup={() => {
               router.push(`/reading-groups/${session.sessionId}`);

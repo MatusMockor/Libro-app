@@ -14,6 +14,7 @@ export interface PhotoLibrary {
 
 export interface PhotoUploads {
   upload(photo: PickedPhoto): Promise<Outcome<string>>;
+  discard(mediaId: string): Promise<void>;
 }
 
 export class HttpPhotoUploads implements PhotoUploads {
@@ -39,9 +40,15 @@ export class HttpPhotoUploads implements PhotoUploads {
     return succeeded(outcome.value.id);
   }
 
+  async discard(mediaId: string): Promise<void> {
+    await settle(() =>
+      this.client.DELETE('/v1/media/{mediaId}', { params: { path: { mediaId } } }),
+    );
+  }
+
   private formOf(photo: PickedPhoto): FormData {
     const form = new FormData();
-    form.append('file', this.library.fileOf(photo), photo.fileName);
+    form.append('file', this.library.fileOf(photo));
 
     return form;
   }

@@ -70,12 +70,19 @@ export function readingTree(sessions: readonly SessionInput[], finished = false)
   };
 }
 
-export function bookResponse() {
-  return json(200, { ...BOOK, editions: [] });
+type Book = typeof BOOK;
+
+export function bookResponse(book: Book = BOOK) {
+  return json(200, { ...book, editions: [] });
 }
 
-export function serveSession(api: FakeApi, session: ReadingSession, tree: ReadingTree): void {
+export function serveSession(
+  api: FakeApi,
+  session: ReadingSession,
+  tree: ReadingTree,
+  book: Book = BOOK,
+): void {
   api.on('GET', `/v1/reading-sessions/${session.id}`, () => json(200, session));
-  api.on('GET', `/v1/books/${session.workId}`, bookResponse);
+  api.on('GET', `/v1/books/${session.workId}`, () => bookResponse(book));
   api.on('GET', `/v1/readings/${session.readingId}/tree`, () => json(200, tree));
 }

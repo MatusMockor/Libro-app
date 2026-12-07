@@ -23,12 +23,13 @@ export function boundsOf(layout: Omit<TreeLayout, 'bounds'>): Bounds {
     ...reaches.map(({ point, reach }) => Math.abs(point.x) + reach),
   );
   const top = Math.min(-MIN_HEIGHT, ...reaches.map(({ point, reach }) => point.y - reach));
+  const bottom = Math.max(...reaches.map(({ point, reach }) => point.y + reach));
 
   return {
     minX: -halfWidth - PADDING,
     minY: top - PADDING,
     maxX: halfWidth + PADDING,
-    maxY: GROUND_DEPTH,
+    maxY: Math.max(GROUND_DEPTH, bottom + PADDING),
   };
 }
 

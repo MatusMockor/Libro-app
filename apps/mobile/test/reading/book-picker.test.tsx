@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { router } from 'expo-router';
 import { act, screen } from 'expo-router/testing-library';
-import { bodyOf, HeldResponse, json, problem } from '../support/fake-api';
+import { bodyOf, HeldResponse, json, networkFailure, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
 import { prepareDevice, renderApp } from '../support/test-app';
 import {
@@ -73,6 +73,25 @@ describe('read tab', () => {
     expect(screen).toHavePathname(`/reading-finished/${READING_ID}`);
   });
 
+  it('offers to load the recently finished readings again when they could not be loaded', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('GET', CURRENT, () => problem(404, 'reading_session_not_found'));
+    device.api.on('GET', '/v1/me/library', networkFailure, () =>
+      json(200, { items: [shelfItem(BOOK, WORK_ID, READING_ID)], nextOffset: null }),
+    );
+    await renderApp('/read');
+
+    expect(
+      await screen.findByText('Nepodarilo sa spojiť so serverom. Skontroluj pripojenie.'),
+    ).toBeTruthy();
+    await press('Skúsiť znova');
+
+    expect(await screen.findByText(BOOK.title)).toBeTruthy();
+    expect(
+      screen.queryByText('Nepodarilo sa spojiť so serverom. Skontroluj pripojenie.'),
+    ).toBeNull();
+  });
+
   it('stays on the read tab when an open session is found after leaving the picker', async () => {
     const device = await prepareDevice({ signedIn: true });
     const current = new HeldResponse();
@@ -115,6 +134,27 @@ describe('read tab', () => {
     expect(await screen.findByText('1:05')).toBeTruthy();
     expect(screen).toHavePathname(`/reading-session/${SESSION_ID}`);
   });
+
+  it('checks the open session again when continuing, so one ended elsewhere is not reopened', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    const session = readingSession({ status: 'paused', activeSeconds: 65 });
+    device.api.on('GET', CURRENT, () => json(200, session));
+    serveSession(
+      device.api,
+      readingSession({ status: 'ended', activeSeconds: 65 }),
+      readingTree([]),
+    );
+    device.api.on('GET', '/v1/me/library', () => json(200, { items: [], nextOffset: null }));
+    await renderApp('/read');
+    expect(await screen.findByText('Máš otvorené sedenie.')).toBeTruthy();
+    device.api.on('GET', CURRENT, () => problem(404, 'reading_session_not_found'));
+
+    await press('Pokračovať v čítaní');
+
+    expect(await screen.findByText('Čo dnes čítaš?')).toBeTruthy();
+    expect(screen).toHavePathname('/reading-session');
+    expect(screen.queryByText('Sedenie je za tebou')).toBeNull();
+  });
 });
 
 describe('book picker', () => {
@@ -147,7 +187,7 @@ describe('book picker', () => {
       () => json(200, { items: [OTHER_BOOK], nextOffset: null }),
     );
     device.api.on('POST', '/v1/reading-sessions', () => json(201, session));
-    serveSession(device.api, session, readingTree([]));
+    serveSession(device.api, session, readingTree([]), OTHER_BOOK);
     await renderApp('/reading-session');
 
     await typeInto('Hľadať knihu', '  kafka ');
@@ -156,6 +196,8 @@ describe('book picker', () => {
     await press(`${OTHER_BOOK.title}, ${OTHER_BOOK.authors[0]?.name ?? ''}`);
 
     expect(await screen.findByText('Čítaš')).toBeTruthy();
+    expect(await screen.findByRole('header', { name: OTHER_BOOK.title })).toBeTruthy();
+    expect(screen.queryByText(BOOK.title)).toBeNull();
     const [first, more] = device.api.requestsTo('GET', '/v1/books');
     expect(new URL(first?.url ?? '').searchParams.get('q')).toBe('kafka');
     expect(new URL(more?.url ?? '').searchParams.get('offset')).toBe('20');
@@ -302,18 +344,21 @@ describe('book picker', () => {
     expect(queries).toEqual(['malý', 'malý', 'proces', 'proces']);
   });
 
-  it('counts the query length like the catalogue does', async () => {
+  it('counts the query length in code points like the catalogue does', async () => {
     const device = await deviceWithoutOpenSession();
     device.api.on('GET', '/v1/books', () => json(200, { items: [], nextOffset: null }));
     await renderApp('/reading-session');
 
     await typeInto('Hľadať knihu', '𝄞');
     await press('Hľadať');
-    expect(await screen.findByText('Nenašli sme žiadnu knihu. Skús iné slová.')).toBeTruthy();
-    await typeInto('Hľadať knihu', '𝄞'.repeat(51));
+    expect(await screen.findByText('Napíš aspoň 2 znaky.')).toBeTruthy();
+    await typeInto('Hľadať knihu', '𝄞'.repeat(101));
+    await press('Hľadať');
+    expect(await screen.findByText('Hľadaný text môže mať najviac 100 znakov.')).toBeTruthy();
+    await typeInto('Hľadať knihu', '𝄞'.repeat(100));
     await press('Hľadať');
 
-    expect(await screen.findByText('Hľadaný text môže mať najviac 100 znakov.')).toBeTruthy();
+    expect(await screen.findByText('Nenašli sme žiadnu knihu. Skús iné slová.')).toBeTruthy();
     expect(device.api.requestsTo('GET', '/v1/books')).toHaveLength(1);
   });
 });

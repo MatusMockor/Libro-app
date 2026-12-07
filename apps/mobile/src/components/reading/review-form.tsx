@@ -67,7 +67,11 @@ export function ReviewForm({ review, onSubmit, onSkip }: ReviewFormProps) {
         </View>
       )}
       <FormMessage message={review.message} />
-      <PrimaryButton label={t('reading.review.submit')} disabled={review.busy} onPress={onSubmit} />
+      <PrimaryButton
+        label={review.saving ? t('reading.review.saving') : t('reading.review.submit')}
+        disabled={review.busy}
+        onPress={onSubmit}
+      />
       <TextButton label={t('reading.review.skip')} disabled={review.busy} onPress={onSkip} />
     </View>
   );
