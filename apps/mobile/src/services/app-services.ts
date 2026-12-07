@@ -23,10 +23,12 @@ import { PasswordReset } from '../auth/password-reset';
 import { SessionManager } from '../auth/session-manager';
 import { HttpLibraryShelves } from '../library/http-library-shelves';
 import type { LibraryShelves } from '../library/library-shelves';
+import { HttpMediaUploads } from '../media/http-media-uploads';
+import type { LocalFiles } from '../media/local-files';
+import type { PhotoPicker } from '../media/photo-picker';
 import { createProfileServices } from '../profile/create-profile-services';
-import { ExpoPhotoPicker } from '../media/expo-photo-picker';
-import { ExpoLocalFiles } from '../media/expo-local-files';
 import type { ProfileServices } from '../profile/profile-services';
+import { createReadingServices, type ReadingServices } from '../reading/reading-services';
 import { createHomeServices, type HomeServices } from '../home/home-services';
 
 export interface AppServices {
@@ -39,6 +41,7 @@ export interface AppServices {
   readonly accountRemoval: AccountRemoval;
   readonly profile: ProfileServices;
   readonly library: LibraryShelves;
+  readonly reading: ReadingServices;
   readonly home: HomeServices;
 }
 
@@ -49,6 +52,8 @@ export interface AppServicesDependencies {
   readonly googleIdTokens: GoogleIdTokenProvider;
   readonly clock?: Clock;
   readonly fetch?: Fetch;
+  readonly photoPicker: PhotoPicker;
+  readonly localFiles: LocalFiles;
 }
 
 export function createAppServices(dependencies: AppServicesDependencies): AppServices {
@@ -69,6 +74,7 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
   });
   const api = createApiClient({ ...clientOptions, credentials: sessions });
   const googleAuth = new GoogleAuth(authApi, dependencies.googleIdTokens, sessions);
+  const mediaUploads = new HttpMediaUploads(api, dependencies.localFiles);
 
   return {
     api,
@@ -79,11 +85,17 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     passwordRecovery: new PasswordReset(authApi, sessions),
     accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
     profile: createProfileServices(api, {
-      picker: new ExpoPhotoPicker(),
-      files: new ExpoLocalFiles(),
+      picker: dependencies.photoPicker,
+      uploads: mediaUploads,
       sessions,
     }),
     library: new HttpLibraryShelves(api, sessions),
+    reading: createReadingServices({
+      api,
+      photoPicker: dependencies.photoPicker,
+      photoUploads: mediaUploads,
+      clock: dependencies.clock ?? systemClock,
+    }),
     home: createHomeServices(api),
   };
 }

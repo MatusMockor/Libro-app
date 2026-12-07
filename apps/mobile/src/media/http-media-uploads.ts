@@ -29,6 +29,12 @@ export class HttpMediaUploads implements MediaUploads {
 
     return succeeded({ id: outcome.value.id });
   }
+
+  async discard(mediaId: string): Promise<void> {
+    await settle(() =>
+      this.client.DELETE('/v1/media/{mediaId}', { params: { path: { mediaId } } }),
+    );
+  }
 }
 
 export function mediaFormOf(file: Blob): FormData {

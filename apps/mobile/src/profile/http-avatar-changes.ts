@@ -4,11 +4,18 @@ import { clientProblem, failed, succeeded, type Outcome } from '../auth/outcome'
 import { SerialQueue } from '../auth/serial-queue';
 import type { SessionGenerations } from '../auth/session-ports';
 import type { MediaUploads } from '../media/media-uploads';
-import { PHOTO_PICKER_FAILED, PHOTO_UNREADABLE, type PhotoPicker } from '../media/photo-picker';
+import {
+  PHOTO_PICKER_FAILED,
+  PHOTO_UNREADABLE,
+  type PhotoPickOptions,
+  type PhotoPicker,
+} from '../media/photo-picker';
 import type { AvatarChanges, Profiles } from './profile-services';
 import type { AvatarPreset, OwnProfile, ProfileChanges } from './profile-types';
 
 export type AvatarSessions = Pick<SessionGenerations, 'currentGeneration' | 'isCurrent'>;
+
+export const AVATAR_PHOTO: PhotoPickOptions = { squareCrop: true, reencodeAsJpeg: true };
 
 const TOO_MANY_REQUESTS = 429;
 const SERVER_ERROR = 500;
@@ -52,7 +59,7 @@ export class HttpAvatarChanges implements AvatarChanges {
   async choosePhoto(): Promise<Outcome<OwnProfile | undefined>> {
     const operation = this.begin();
     const generation = this.sessions.currentGeneration();
-    const pick = await this.picker.pick();
+    const pick = await this.picker.pick(AVATAR_PHOTO);
     if (pick.kind === 'failed') {
       return failed(clientProblem(PHOTO_PICKER_FAILED));
     }

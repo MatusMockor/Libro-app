@@ -5,6 +5,11 @@ export interface PickedPhoto {
   readonly uri: string;
 }
 
+export interface PhotoPickOptions {
+  readonly squareCrop: boolean;
+  readonly reencodeAsJpeg: boolean;
+}
+
 export type PhotoPick =
   | { readonly kind: 'picked'; readonly photo: PickedPhoto }
   | { readonly kind: 'cancelled' }
@@ -12,5 +17,5 @@ export type PhotoPick =
   | { readonly kind: 'failed' };
 
 export interface PhotoPicker {
-  pick(): Promise<PhotoPick>;
+  pick(options: PhotoPickOptions): Promise<PhotoPick>;
 }

@@ -18,10 +18,10 @@ export class FakeApi {
     const responders = this.routes.get(routeKey(request.method, request.url));
     const responder = responders?.length === 1 ? responders[0] : responders?.shift();
     if (responder === undefined) {
-      return problem(404, 'not_found');
+      return nativeResponseOf(problem(404, 'not_found'));
     }
 
-    return responder(request);
+    return nativeResponseOf(await responder(request));
   };
 
   requestsTo(method: string, url: string): Request[] {
@@ -90,4 +90,45 @@ function routeKey(method: string, url: string): string {
   const parsed = new URL(url, API_URL);
 
   return `${method.toUpperCase()} ${parsed.origin}${parsed.pathname}`;
+}
+
+interface FormFields {
+  get(name: string): unknown;
+}
+
+export async function formFieldOf(request: Request | undefined, name: string): Promise<unknown> {
+  const form = (await request?.clone().formData()) as FormFields | undefined;
+
+  return form?.get(name);
+}
+
+export class HeldResponse {
+  private resolve: (response: Response) => void = () => undefined;
+  readonly answer: Promise<Response> = new Promise((resolve) => {
+    this.resolve = resolve;
+  });
+
+  readonly respond: Responder = () => this.answer;
+
+  release(response: Response): Promise<Response> {
+    this.resolve(response);
+
+    return this.answer;
+  }
+}
+
+type ResponseMethod = (this: Response, ...args: unknown[]) => unknown;
+
+function nativeResponseOf(response: Response): Response {
+  return new Proxy(response, {
+    getPrototypeOf: () => Object.prototype,
+    get: (target, key) => {
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== 'function') {
+        return value;
+      }
+
+      return (value as ResponseMethod).bind(target);
+    },
+  });
 }

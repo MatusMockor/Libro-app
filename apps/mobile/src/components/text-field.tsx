@@ -4,7 +4,12 @@ import { colors, radii, sizes, spacing, typography } from '../theme/tokens';
 
 type TextFieldInputProps = Pick<
   TextInputProps,
-  'autoComplete' | 'keyboardType' | 'secureTextEntry' | 'textContentType' | 'onSubmitEditing'
+  | 'autoComplete'
+  | 'editable'
+  | 'keyboardType'
+  | 'secureTextEntry'
+  | 'textContentType'
+  | 'onSubmitEditing'
 >;
 
 interface TextFieldProps extends TextFieldInputProps {

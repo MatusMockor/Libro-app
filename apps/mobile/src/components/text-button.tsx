@@ -26,9 +26,6 @@ export function TextButton({ label, onPress, disabled = false }: TextButtonProps
 }
 
 const styles = StyleSheet.create({
-  disabled: {
-    color: colors.textMuted,
-  },
   button: {
     alignItems: 'center',
     paddingVertical: spacing.sm,
@@ -39,5 +36,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     color: colors.primaryPressed,
+  },
+  disabled: {
+    color: colors.textMuted,
   },
 });

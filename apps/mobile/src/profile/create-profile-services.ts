@@ -1,6 +1,5 @@
 import type { ApiClient } from '../api';
-import { HttpMediaUploads } from '../media/http-media-uploads';
-import type { LocalFiles } from '../media/local-files';
+import type { MediaUploads } from '../media/media-uploads';
 import type { PhotoPicker } from '../media/photo-picker';
 import { HttpForests } from './forest';
 import { HttpAvatarChanges, type AvatarSessions } from './http-avatar-changes';
@@ -13,7 +12,7 @@ import type { ProfileServices } from './profile-services';
 
 export interface ProfileDevice {
   readonly picker: PhotoPicker;
-  readonly files: LocalFiles;
+  readonly uploads: MediaUploads;
   readonly sessions: AvatarSessions;
 }
 
@@ -27,11 +26,6 @@ export function createProfileServices(api: ApiClient, device: ProfileDevice): Pr
     forests: new HttpForests(api),
     reviews: new HttpProfileReviews(api),
     books: new HttpBookFinder(api),
-    avatar: new HttpAvatarChanges(
-      profiles,
-      device.picker,
-      new HttpMediaUploads(api, device.files),
-      device.sessions,
-    ),
+    avatar: new HttpAvatarChanges(profiles, device.picker, device.uploads, device.sessions),
   };
 }

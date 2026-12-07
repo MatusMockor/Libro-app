@@ -7,4 +7,5 @@ export interface UploadedMedia {
 
 export interface MediaUploads {
   upload(photo: PickedPhoto): Promise<Outcome<UploadedMedia>>;
+  discard(mediaId: string): Promise<void>;
 }

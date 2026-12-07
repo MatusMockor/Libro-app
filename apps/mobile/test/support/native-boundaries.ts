@@ -46,6 +46,11 @@ function mockPhotoLibrary(): FakePhotos['fakePhotoLibrary'] {
 }
 
 jest.mock('expo-image-picker', () => ({
+  UIImagePickerPreferredAssetRepresentationMode: {
+    Automatic: 'automatic',
+    Compatible: 'compatible',
+    Current: 'current',
+  },
   launchImageLibraryAsync: (options: Record<string, unknown>) => mockPhotoLibrary().launch(options),
 }));
 

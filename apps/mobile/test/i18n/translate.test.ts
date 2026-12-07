@@ -12,6 +12,10 @@ describe('translate', () => {
     expect(t('common.fieldWithError', { label: 'Heslo' })).toBe('Heslo, {error}');
   });
 
+  it('writes numbers into the placeholders', () => {
+    expect(t('reading.session.page', { page: 41 })).toBe('Strana 41');
+  });
+
   it('answers a text without placeholders unchanged', () => {
     expect(t('common.back')).toBe('Späť');
   });

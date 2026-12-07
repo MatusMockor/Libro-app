@@ -2,6 +2,7 @@ import { fakeFileSystem } from './fake-file-system';
 
 export interface FakePhoto {
   readonly uri: string;
+  readonly fileName?: string;
   readonly width?: number;
   readonly height?: number;
   readonly mimeType?: string;
@@ -11,6 +12,8 @@ export interface PickerOptions {
   readonly mediaTypes?: unknown;
   readonly allowsEditing?: boolean;
   readonly aspect?: readonly number[];
+  readonly quality?: number;
+  readonly preferredAssetRepresentationMode?: string;
 }
 
 export interface Manipulation {
@@ -30,6 +33,11 @@ export class FakePhotoLibrary {
   readonly manipulations: Manipulation[] = [];
   private pending: ((result: unknown) => void) | undefined = undefined;
   holdNext = false;
+
+  offer(photo: FakePhoto, bytes: Uint8Array<ArrayBuffer>): void {
+    this.next = photo;
+    fakeFileSystem.write(photo.uri, bytes);
+  }
 
   launch(options: PickerOptions): Promise<unknown> {
     this.launches.push(options);

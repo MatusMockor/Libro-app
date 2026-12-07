@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import type { ApiProblem } from '../../api';
 import type { LiveSession } from '../../home/live-reading';
 import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
-import { useFocusVisit } from '../../home/use-focus-visit';
+import { useFocusVisit } from '../../navigation/use-focus-visit';
 import { usePagedList } from '../../home/use-paged-list';
 import { useRemote } from '../../home/use-remote';
 import { t } from '../../i18n';
@@ -40,7 +40,7 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
   const submission = useSubmission();
   const beginVisit = useFocusVisit();
   const [joinProblem, setJoinProblem] = useState<JoinProblem | undefined>(undefined);
-  const hasOpenSession = current.state.status === 'loaded' && current.state.value !== undefined;
+  const openSession = current.state.status === 'loaded' ? current.state.value : undefined;
 
   const join = (sessionId: string) =>
     void submission.run(async () => {
@@ -53,7 +53,7 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
       }
 
       if (stillHere()) {
-        router.push('/reading-session');
+        router.push(`/reading-session/${outcome.value.id}`);
       }
     });
 
@@ -62,7 +62,7 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
       return 'joined';
     }
 
-    return hasOpenSession ? 'return' : 'join';
+    return openSession === undefined ? 'join' : 'return';
   };
 
   return (

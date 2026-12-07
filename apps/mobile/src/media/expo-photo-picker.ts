@@ -1,10 +1,12 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import type { PhotoPick, PhotoPicker } from './photo-picker';
+import type { PhotoPick, PhotoPickOptions, PhotoPicker } from './photo-picker';
 
 export const MAX_PHOTO_SIDE = 2048;
 const SQUARE: [number, number] = [1, 1];
 const JPEG_QUALITY = 0.9;
+const PICKED_QUALITY = 0.85;
+const FULL_QUALITY = 1;
 
 interface PhotoSize {
   readonly width: number;
@@ -12,8 +14,8 @@ interface PhotoSize {
 }
 
 export class ExpoPhotoPicker implements PhotoPicker {
-  async pick(): Promise<PhotoPick> {
-    const result = await launch();
+  async pick(options: PhotoPickOptions): Promise<PhotoPick> {
+    const result = await launch(options);
     if (result === undefined) {
       return { kind: 'failed' };
     }
@@ -27,6 +29,10 @@ export class ExpoPhotoPicker implements PhotoPicker {
       return { kind: 'cancelled' };
     }
 
+    if (!options.reencodeAsJpeg) {
+      return { kind: 'picked', photo: { uri: asset.uri } };
+    }
+
     const uri = await asJpeg(asset.uri, asset);
     if (uri === undefined) {
       return { kind: 'unreadable' };
@@ -36,13 +42,16 @@ export class ExpoPhotoPicker implements PhotoPicker {
   }
 }
 
-async function launch(): Promise<ImagePicker.ImagePickerResult | undefined> {
+async function launch(
+  options: PhotoPickOptions,
+): Promise<ImagePicker.ImagePickerResult | undefined> {
   try {
     return await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: SQUARE,
-      quality: 1,
+      quality: options.reencodeAsJpeg ? FULL_QUALITY : PICKED_QUALITY,
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      ...(options.squareCrop ? { allowsEditing: true, aspect: SQUARE } : {}),
     });
   } catch {
     return undefined;

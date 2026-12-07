@@ -14,6 +14,7 @@ import {
   PETER,
   profile,
   quietHome,
+  serveOwnSession,
   uuidFor,
 } from './home-fixtures';
 
@@ -81,17 +82,16 @@ describe('reading group', () => {
 
   it('joins the group as an outsider', async () => {
     const device = await groupDevice(undefined);
-    device.api
+    const joined = ownSession(MY_SESSION, { groupHostSessionId: HOST_SESSION });
+    serveOwnSession(device.api, joined)
       .on('GET', GROUP_PATH, () => json(200, GROUP))
-      .on('POST', `/v1/reading-sessions/${HOST_SESSION}/join`, () =>
-        json(201, ownSession(MY_SESSION, { groupHostSessionId: HOST_SESSION })),
-      );
+      .on('POST', `/v1/reading-sessions/${HOST_SESSION}/join`, () => json(201, joined));
 
     await renderApp(`/reading-groups/${HOST_SESSION}`);
     await press('Pridať sa');
 
-    expect(await screen.findByText('Čítanie')).toBeTruthy();
-    expect(screen).toHavePathname('/reading-session');
+    expect(await screen.findByRole('button', { name: 'Ukončiť sedenie' })).toBeTruthy();
+    expect(screen).toHavePathname(`/reading-session/${MY_SESSION}`);
   });
 
   it('leaves the group and offers to return to my own reading', async () => {
