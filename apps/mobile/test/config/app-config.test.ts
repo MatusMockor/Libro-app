@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { resolveApiUrl } from '../../app.config';
+import { appSchemes, resolveApiUrl, resolveGoogleIosClientId } from '../../app.config';
+import { googleClientIdFor } from '../../src/config/google-client';
 
 describe('api url', () => {
   it('defaults to the local api in development', () => {
@@ -33,5 +34,33 @@ describe('api url', () => {
     expect(() =>
       resolveApiUrl({ EAS_BUILD_PROFILE: 'production', EXPO_PUBLIC_API_URL: 'not a url' }),
     ).toThrow(/https/);
+  });
+});
+
+describe('google client id', () => {
+  const IOS = '1234-ios.apps.googleusercontent.com';
+
+  it('reads the iOS client id and leaves out a blank one', () => {
+    expect(resolveGoogleIosClientId({ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ` ${IOS} ` })).toBe(IOS);
+    expect(resolveGoogleIosClientId({ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ' ' })).toBeUndefined();
+    expect(resolveGoogleIosClientId({})).toBeUndefined();
+  });
+
+  it('refuses a value that is no Google client id', () => {
+    expect(() => resolveGoogleIosClientId({ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 'abc' })).toThrow(
+      /googleusercontent/,
+    );
+  });
+
+  it('registers the app scheme and the redirect scheme of the client id', () => {
+    expect(appSchemes(undefined)).toEqual(['readmore']);
+    expect(appSchemes(IOS)).toEqual(['readmore', 'com.googleusercontent.apps.1234-ios']);
+  });
+
+  it('offers Google only on iOS', () => {
+    expect(googleClientIdFor({ platform: 'ios', version: '1.0.0' }, IOS)).toBe(IOS);
+    expect(googleClientIdFor({ platform: 'android', version: '1.0.0' }, IOS)).toBeUndefined();
+    expect(googleClientIdFor(undefined, IOS)).toBeUndefined();
+    expect(googleClientIdFor({ platform: 'ios', version: '1.0.0' }, undefined)).toBeUndefined();
   });
 });

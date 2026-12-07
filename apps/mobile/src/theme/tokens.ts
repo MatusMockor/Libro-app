@@ -15,6 +15,9 @@ export const colors = {
   leaf: '#6F7F45',
   leafLight: '#B3BE86',
   leafDark: '#5F7A3A',
+  surface: '#FFFCF7',
+  error: '#A3261C',
+  errorSurface: '#F7E1DC',
 } as const;
 
 export const spacing = {
@@ -39,6 +42,9 @@ export const radii = {
 
 export const sizes = {
   readTabButton: 64,
+  inputHeight: 48,
+  hairline: 1,
+  formMaxWidth: 480,
 } as const;
 
 export const typography = {

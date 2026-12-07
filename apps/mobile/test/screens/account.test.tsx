@@ -1,0 +1,130 @@
+import { describe, expect, it } from '@jest/globals';
+import { screen } from 'expo-router/testing-library';
+import { bearerOf, bodyOf, json, networkFailure, noContent, problem } from '../support/fake-api';
+import { press, typeInto } from '../support/screen-actions';
+import {
+  googleIssuesIdToken,
+  prepareDevice,
+  renderApp,
+  STORED_TOKENS,
+  type Device,
+} from '../support/test-app';
+
+async function googleConfirmingDevice(): Promise<Device> {
+  const device = await prepareDevice({ signedIn: true });
+  device.api.on('POST', '/v1/auth/google/nonce', () =>
+    json(201, { nonce: 'server-nonce', expiresIn: 600 }),
+  );
+  googleIssuesIdToken(device.api);
+
+  return device;
+}
+
+describe('settings', () => {
+  it('signs out locally even when the logout request fails', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('POST', '/v1/auth/logout', networkFailure);
+    await renderApp('/settings');
+
+    await press('Odhlásiť sa');
+
+    expect(await screen.findByText('Vytvoriť účet')).toBeTruthy();
+    expect(await device.tokens.read()).toBeUndefined();
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/auth/logout')[0])).toEqual({
+      refreshToken: STORED_TOKENS.refreshToken,
+    });
+  });
+
+  it('opens from the profile tab', async () => {
+    await prepareDevice({ signedIn: true });
+    await renderApp('/profile');
+
+    await press('Nastavenia');
+
+    expect(await screen.findByRole('button', { name: 'Odhlásiť sa' })).toBeTruthy();
+  });
+});
+
+describe('account deletion', () => {
+  it('deletes the account with the password and signs out', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('POST', '/v1/me/deletion', () => noContent());
+    await renderApp('/settings');
+
+    await press('Zmazať účet');
+    await typeInto('Heslo', 'correct horse battery');
+    await press('Zmazať účet natrvalo');
+
+    expect(await screen.findByText('Vytvoriť účet')).toBeTruthy();
+    const [deletion] = device.api.requestsTo('POST', '/v1/me/deletion');
+    expect(bearerOf(deletion)).toBe(`Bearer ${STORED_TOKENS.accessToken}`);
+    expect(await bodyOf(deletion)).toEqual({ password: 'correct horse battery' });
+    expect(await device.tokens.read()).toBeUndefined();
+    expect(device.api.requestsTo('POST', '/v1/auth/logout')).toHaveLength(0);
+  });
+
+  it('keeps the account on a wrong password', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('POST', '/v1/me/deletion', () => problem(401, 'invalid_credentials'));
+    await renderApp('/delete-account');
+
+    await typeInto('Heslo', 'wrong password');
+    await press('Zmazať účet natrvalo');
+
+    expect(await screen.findByText('Nesprávny e-mail alebo heslo.')).toBeTruthy();
+    expect((await device.tokens.read())?.refreshToken).toBe(STORED_TOKENS.refreshToken);
+  });
+
+  it('does not show the new password rule for a rejected confirmation', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('POST', '/v1/me/deletion', () =>
+      problem(400, 'validation_failed', {
+        errors: [{ path: 'password', message: 'Too big', code: 'too_big' }],
+      }),
+    );
+    await renderApp('/delete-account');
+
+    await typeInto('Heslo', 'x'.repeat(200));
+    await press('Zmazať účet natrvalo');
+
+    expect(await screen.findByText('Skontroluj heslo.')).toBeTruthy();
+    expect(screen.queryByText('Heslo môže mať najviac 128 znakov.')).toBeNull();
+  });
+
+  it('deletes the account after a fresh Google sign-in', async () => {
+    const device = await googleConfirmingDevice();
+    device.api.on('POST', '/v1/me/deletion', () => noContent());
+    await renderApp('/delete-account');
+
+    await press('Potvrdiť cez Google a zmazať');
+
+    expect(await screen.findByText('Vytvoriť účet')).toBeTruthy();
+    expect(device.browser.opened[0]?.url.searchParams.get('nonce')).toBe('server-nonce');
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/me/deletion')[0])).toEqual({
+      provider: 'google',
+      idToken: 'google-id-token',
+    });
+    expect(await device.tokens.read()).toBeUndefined();
+  });
+
+  it('shows a Google account that is not linked', async () => {
+    const device = await googleConfirmingDevice();
+    device.api.on('POST', '/v1/me/deletion', () => problem(401, 'identity_not_linked'));
+    await renderApp('/delete-account');
+
+    await press('Potvrdiť cez Google a zmazať');
+
+    expect(
+      await screen.findByText('Tento Google účet nie je prepojený s tvojím účtom.'),
+    ).toBeTruthy();
+    expect((await device.tokens.read())?.refreshToken).toBe(STORED_TOKENS.refreshToken);
+  });
+
+  it('offers only the password without Google in the app', async () => {
+    await prepareDevice({ signedIn: true, googleConfigured: false });
+    await renderApp('/delete-account');
+
+    expect(await screen.findByRole('button', { name: 'Zmazať účet natrvalo' })).toBeTruthy();
+    expect(screen.queryByText('Potvrdiť cez Google a zmazať')).toBeNull();
+  });
+});

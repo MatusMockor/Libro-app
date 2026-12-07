@@ -1,5 +1,4 @@
 import * as SecureStore from 'expo-secure-store';
-import type { AccessTokenSource } from './access-token-source';
 import type { SessionTokens, TokenStore } from './token-store';
 
 const SESSION_TOKENS_KEY = 'libro.sessionTokens';
@@ -9,7 +8,7 @@ export type SecureKeyValueStore = Pick<
   'getItemAsync' | 'setItemAsync' | 'deleteItemAsync'
 >;
 
-export class SecureStoreTokenStore implements TokenStore, AccessTokenSource {
+export class SecureStoreTokenStore implements TokenStore {
   private readonly secureStore: SecureKeyValueStore;
 
   constructor(secureStore: SecureKeyValueStore = SecureStore) {
@@ -33,18 +32,16 @@ export class SecureStoreTokenStore implements TokenStore, AccessTokenSource {
   async save(tokens: SessionTokens): Promise<void> {
     await this.secureStore.setItemAsync(
       SESSION_TOKENS_KEY,
-      JSON.stringify({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }),
+      JSON.stringify({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+      }),
     );
   }
 
   async clear(): Promise<void> {
     await this.secureStore.deleteItemAsync(SESSION_TOKENS_KEY);
-  }
-
-  async current(): Promise<string | undefined> {
-    const tokens = await this.read();
-
-    return tokens?.accessToken;
   }
 }
 
@@ -54,12 +51,16 @@ function parseSessionTokens(stored: string): SessionTokens | undefined {
     return undefined;
   }
 
-  const { accessToken, refreshToken } = value as Record<string, unknown>;
+  const { accessToken, refreshToken, accessTokenExpiresAt } = value as Record<string, unknown>;
   if (typeof accessToken !== 'string' || typeof refreshToken !== 'string') {
     return undefined;
   }
 
-  return { accessToken, refreshToken };
+  if (typeof accessTokenExpiresAt !== 'number' || !Number.isFinite(accessTokenExpiresAt)) {
+    return undefined;
+  }
+
+  return { accessToken, refreshToken, accessTokenExpiresAt };
 }
 
 function parseJson(stored: string): unknown {

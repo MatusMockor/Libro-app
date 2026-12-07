@@ -1,21 +1,63 @@
 import type { SecureKeyValueStore } from '../../src/api';
 
+export interface Barrier {
+  readonly reached: Promise<void>;
+  release(): void;
+}
+
+interface HeldWrite {
+  readonly reached: () => void;
+  readonly released: Promise<void>;
+}
+
 export class InMemorySecureStore implements SecureKeyValueStore {
   readonly entries = new Map<string, string>();
+  failWrites = false;
+  failDeletes = false;
+  private heldWrites: HeldWrite[] = [];
 
   getItemAsync(key: string): Promise<string | null> {
     return Promise.resolve(this.entries.get(key) ?? null);
   }
 
-  setItemAsync(key: string, value: string): Promise<void> {
+  async setItemAsync(key: string, value: string): Promise<void> {
+    const held = this.heldWrites.shift();
+    if (held !== undefined) {
+      held.reached();
+      await held.released;
+    }
+
+    if (this.failWrites) {
+      return Promise.reject(new Error('Secure store write failed'));
+    }
+
     this.entries.set(key, value);
+  }
+
+  deleteItemAsync(key: string): Promise<void> {
+    if (this.failDeletes) {
+      return Promise.reject(new Error('Secure store delete failed'));
+    }
+
+    this.entries.delete(key);
 
     return Promise.resolve();
   }
 
-  deleteItemAsync(key: string): Promise<void> {
-    this.entries.delete(key);
+  holdNextWrite(): Barrier {
+    let reached: () => void = () => undefined;
+    let release: () => void = () => undefined;
+    const reachedPromise = new Promise<void>((resolve) => (reached = resolve));
+    const released = new Promise<void>((resolve) => (release = resolve));
+    this.heldWrites.push({ reached, released });
 
-    return Promise.resolve();
+    return { reached: reachedPromise, release };
+  }
+
+  reset(): void {
+    this.entries.clear();
+    this.failWrites = false;
+    this.failDeletes = false;
+    this.heldWrites = [];
   }
 }

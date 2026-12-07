@@ -1,17 +1,14 @@
-import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { colors } from '../theme/tokens';
+import { useState } from 'react';
+import { RootNavigator } from '../navigation/root-navigator';
+import { AppServicesProvider } from '../services/app-services-context';
+import { defaultAppServices } from '../services/default-app-services';
 
 export default function RootLayout() {
+  const [services] = useState(defaultAppServices);
+
   return (
-    <>
-      <StatusBar style="dark" />
-      <Stack
-        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}
-      >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="(session)" />
-      </Stack>
-    </>
+    <AppServicesProvider services={services}>
+      <RootNavigator />
+    </AppServicesProvider>
   );
 }

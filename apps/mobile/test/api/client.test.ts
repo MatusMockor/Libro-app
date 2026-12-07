@@ -10,13 +10,20 @@ import {
   type Fetch,
   type SessionTokens,
 } from '../../src/api';
+import { HttpAuthApi } from '../../src/auth/auth-api';
+import { SessionManager } from '../../src/auth/session-manager';
 import { InMemorySecureStore } from '../support/in-memory-secure-store';
+import { ManualClock } from '../support/manual-clock';
 
 const BASE_URL = 'http://api.test';
 
 const IOS_CLIENT: AppClient = { version: '1.2.3', platform: 'ios' };
 
-const SIGNED_IN: SessionTokens = { accessToken: 'access-token', refreshToken: 'refresh-token' };
+const SIGNED_IN: SessionTokens = {
+  accessToken: 'access-token',
+  refreshToken: 'refresh-token',
+  accessTokenExpiresAt: new ManualClock().now() + 900_000,
+};
 
 interface FakeServer {
   readonly fetch: Fetch;
@@ -56,24 +63,34 @@ function problem(status: number, code: string, extra: Record<string, unknown> = 
   );
 }
 
-async function tokenStore(tokens?: SessionTokens): Promise<SecureStoreTokenStore> {
+async function sessionWith(server: FakeServer, tokens: SessionTokens): Promise<SessionManager> {
   const store = new SecureStoreTokenStore(new InMemorySecureStore());
-  if (tokens !== undefined) {
-    await store.save(tokens);
-  }
+  await store.save(tokens);
+  const sessions = new SessionManager({
+    store,
+    api: new HttpAuthApi(
+      createApiClient({
+        baseUrl: BASE_URL,
+        appClient: IOS_CLIENT,
+        onAppUpdateRequired: () => undefined,
+        fetch: server.fetch,
+      }),
+    ),
+    clock: new ManualClock(),
+  });
+  await sessions.restore();
 
-  return store;
+  return sessions;
 }
 
 type ClientOverrides = Partial<
-  Pick<ApiClientOptions, 'appClient' | 'tokens' | 'onAppUpdateRequired'>
+  Pick<ApiClientOptions, 'appClient' | 'credentials' | 'onAppUpdateRequired'>
 >;
 
-async function clientFor(server: FakeServer, overrides: ClientOverrides = {}) {
+function clientFor(server: FakeServer, overrides: ClientOverrides = {}) {
   return createApiClient({
     baseUrl: BASE_URL,
     appClient: IOS_CLIENT,
-    tokens: await tokenStore(),
     onAppUpdateRequired: () => undefined,
     ...overrides,
     fetch: server.fetch,
@@ -94,7 +111,7 @@ function countingUpdates(): { readonly count: () => number; readonly listener: (
 describe('api client', () => {
   it('sends the app version, the platform and the stored access token', async () => {
     const server = serverAnswering(() => json(200, { id: 'user-1', email: 'reader@example.com' }));
-    const client = await clientFor(server, { tokens: await tokenStore(SIGNED_IN) });
+    const client = clientFor(server, { credentials: await sessionWith(server, SIGNED_IN) });
 
     const { data } = await client.GET('/v1/me');
 
@@ -109,17 +126,18 @@ describe('api client', () => {
   it('sends no authorization when nobody is signed in', async () => {
     const server = serverAnswering(() => json(200, { status: 'ok' }));
 
-    await (await clientFor(server)).GET('/health');
+    await clientFor(server).GET('/health');
 
     expect(server.requests[0]?.headers.has('Authorization')).toBe(false);
   });
 
   it('sends no authorization after the tokens were cleared', async () => {
     const server = serverAnswering(() => json(200, { status: 'ok' }));
-    const tokens = await tokenStore(SIGNED_IN);
-    const client = await clientFor(server, { tokens });
+    const sessions = await sessionWith(server, SIGNED_IN);
+    const client = clientFor(server, { credentials: sessions });
 
-    await tokens.clear();
+    await sessions.signOut();
+    server.requests.length = 0;
     await client.GET('/health');
 
     expect(server.requests[0]?.headers.has('Authorization')).toBe(false);
@@ -127,7 +145,7 @@ describe('api client', () => {
 
   it('sends neither the token nor the app headers to another origin', async () => {
     const server = serverAnswering(() => json(200, { status: 'ok' }));
-    const client = await clientFor(server, { tokens: await tokenStore(SIGNED_IN) });
+    const client = clientFor(server, { credentials: await sessionWith(server, SIGNED_IN) });
 
     await client.GET('/health', { baseUrl: 'https://elsewhere.test' });
 
@@ -138,10 +156,28 @@ describe('api client', () => {
     expect(request?.headers.has('X-Platform')).toBe(false);
   });
 
+  it('refuses to follow redirects', async () => {
+    const server = serverAnswering(() => json(200, { status: 'ok' }));
+
+    await clientFor(server).GET('/health');
+
+    expect(server.requests[0]?.redirect).toBe('error');
+  });
+
+  it('ignores a 426 from another origin', async () => {
+    const server = serverAnswering(() => problem(426, 'app_update_required'));
+    const updates = countingUpdates();
+    const client = clientFor(server, { onAppUpdateRequired: updates.listener });
+
+    await client.GET('/health', { baseUrl: 'https://elsewhere.test' });
+
+    expect(updates.count()).toBe(0);
+  });
+
   it('sends no app headers outside ios and android', async () => {
     const server = serverAnswering(() => json(200, { status: 'ok' }));
 
-    await (await clientFor(server, { appClient: appClientOf('web', '1.2.3') })).GET('/health');
+    await clientFor(server, { appClient: appClientOf('web', '1.2.3') }).GET('/health');
 
     expect(server.requests[0]?.headers.has('X-App-Version')).toBe(false);
     expect(server.requests[0]?.headers.has('X-Platform')).toBe(false);
@@ -149,7 +185,7 @@ describe('api client', () => {
 
   it('sends only the request fields the caller gives', async () => {
     const server = serverAnswering(() => json(201, {}));
-    const client = await clientFor(server);
+    const client = clientFor(server);
 
     await client.POST('/v1/posts', { body: { text: 'Prvý príspevok' } });
     await client.POST('/v1/reading-sessions', {
@@ -169,7 +205,7 @@ describe('api client', () => {
       json(200, { id: 'user-1', email: 'reader@example.com', addedLater: 'kept' }),
     );
 
-    const { data } = await (await clientFor(server)).GET('/v1/me');
+    const { data } = await clientFor(server).GET('/v1/me');
 
     expect(data).toEqual({ id: 'user-1', email: 'reader@example.com', addedLater: 'kept' });
   });
@@ -177,7 +213,7 @@ describe('api client', () => {
   it('reports an outdated app distinctly', async () => {
     const server = serverAnswering(() => problem(426, 'app_update_required'));
     const updates = countingUpdates();
-    const client = await clientFor(server, { onAppUpdateRequired: updates.listener });
+    const client = clientFor(server, { onAppUpdateRequired: updates.listener });
 
     const apiProblem = problemOf(await client.GET('/v1/me'));
 
@@ -189,7 +225,7 @@ describe('api client', () => {
   it('ignores a 426 that is no problem details', async () => {
     const server = serverAnswering(() => json(426, { code: 'app_update_required' }));
     const updates = countingUpdates();
-    const client = await clientFor(server, { onAppUpdateRequired: updates.listener });
+    const client = clientFor(server, { onAppUpdateRequired: updates.listener });
 
     const apiProblem = problemOf(await client.GET('/v1/me'));
 
@@ -203,7 +239,7 @@ describe('api client', () => {
       problem(401, 'invalid_access_token', { addedLater: 'ignored' }),
     );
     const updates = countingUpdates();
-    const client = await clientFor(server, { onAppUpdateRequired: updates.listener });
+    const client = clientFor(server, { onAppUpdateRequired: updates.listener });
 
     const apiProblem = problemOf(await client.GET('/v1/me'));
 
@@ -230,9 +266,9 @@ describe('api client', () => {
       }),
     );
 
-    const result = await (
-      await clientFor(server)
-    ).POST('/v1/auth/login', { body: { email: 'not-an-email', password: 'secret-password' } });
+    const result = await clientFor(server).POST('/v1/auth/login', {
+      body: { email: 'not-an-email', password: 'secret-password' },
+    });
 
     expect(problemOf(result)).toMatchObject({
       status: 400,
@@ -245,7 +281,7 @@ describe('api client', () => {
   it('maps a json error that is no problem details', async () => {
     const server = serverAnswering(() => json(400, { code: 'validation_failed' }));
 
-    const apiProblem = problemOf(await (await clientFor(server)).GET('/v1/me'));
+    const apiProblem = problemOf(await clientFor(server).GET('/v1/me'));
 
     expect(apiProblem.code).toBe('unexpected_response');
   });
@@ -253,7 +289,7 @@ describe('api client', () => {
   it('maps a response that is no problem', async () => {
     const server = serverAnswering(() => new Response('<html>Bad gateway</html>', { status: 502 }));
 
-    const apiProblem = problemOf(await (await clientFor(server)).GET('/v1/me'));
+    const apiProblem = problemOf(await clientFor(server).GET('/v1/me'));
 
     expect(apiProblem).toEqual({
       status: 502,

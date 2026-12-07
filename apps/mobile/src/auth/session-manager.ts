@@ -1,0 +1,255 @@
+import type { BoundAccessToken, SessionCredentials, SessionTokens, TokenStore } from '../api';
+import type { IssuedSession, SessionRenewalApi } from './auth-api';
+import type { AuthStatus, SessionControl } from './auth-services';
+import type { Clock } from './clock';
+import { ObservableValue, type ReadableValue } from './observable-value';
+import { clientProblem, failed, succeeded, type Outcome } from './outcome';
+import { SerialQueue } from './serial-queue';
+import type {
+  SessionEnding,
+  SessionGenerations,
+  SignInAttempt,
+  SignInAttempts,
+} from './session-ports';
+
+export const REFRESH_AHEAD_MS = 60_000;
+export const SIGN_IN_SUPERSEDED = 'sign_in_superseded';
+export const STORAGE_UNAVAILABLE = 'storage_unavailable';
+
+const SESSION_ENDING_PROBLEMS: ReadonlySet<string> = new Set([
+  'invalid_refresh_token',
+  'validation_failed',
+]);
+
+export interface SessionManagerOptions {
+  readonly store: TokenStore;
+  readonly api: SessionRenewalApi;
+  readonly clock: Clock;
+}
+
+export class SessionManager
+  implements SessionCredentials, SessionControl, SignInAttempts, SessionEnding, SessionGenerations
+{
+  private readonly store: TokenStore;
+  private readonly api: SessionRenewalApi;
+  private readonly clock: Clock;
+  private readonly storage = new SerialQueue();
+  private readonly authStatus = new ObservableValue<AuthStatus>('restoring');
+  private tokens: SessionTokens | undefined;
+  private refreshing: Promise<void> | undefined;
+  private generation = 0;
+  private attempts = 0;
+  private endings = 0;
+
+  constructor(options: SessionManagerOptions) {
+    this.store = options.store;
+    this.api = options.api;
+    this.clock = options.clock;
+  }
+
+  get status(): ReadableValue<AuthStatus> {
+    return this.authStatus;
+  }
+
+  currentGeneration(): number {
+    return this.generation;
+  }
+
+  isCurrent(generation: number): boolean {
+    return generation === this.generation;
+  }
+
+  async restore(): Promise<void> {
+    if (this.authStatus.get() !== 'restoring') {
+      return;
+    }
+
+    const generation = this.generation;
+    const stored = await this.storage.run(() => this.store.read()).catch(() => undefined);
+    if (!this.isCurrent(generation)) {
+      return;
+    }
+
+    this.tokens = stored;
+    this.authStatus.set(stored === undefined ? 'signedOut' : 'signedIn');
+  }
+
+  begin(): SignInAttempt {
+    this.attempts += 1;
+    const attempt = this.attempts;
+    const endings = this.endings;
+
+    return {
+      complete: (session) => this.complete(attempt, endings, session),
+    };
+  }
+
+  async accessToken(): Promise<BoundAccessToken | undefined> {
+    const tokens = this.tokens;
+    if (tokens !== undefined && this.expiresSoon(tokens)) {
+      await this.refreshOnce();
+    }
+
+    return this.bound();
+  }
+
+  async renew(rejected: BoundAccessToken): Promise<BoundAccessToken | undefined> {
+    if (!this.isCurrent(rejected.generation) || this.tokens?.accessToken !== rejected.accessToken) {
+      return this.bound();
+    }
+
+    await this.refreshOnce();
+
+    return this.bound();
+  }
+
+  async signOut(): Promise<Outcome<void>> {
+    const tokens = this.tokens;
+    const ended = await this.end();
+    if (tokens !== undefined) {
+      await this.api.logout(tokens.refreshToken);
+    }
+
+    return ended;
+  }
+
+  async end(): Promise<Outcome<void>> {
+    this.generation += 1;
+    this.endings += 1;
+    this.tokens = undefined;
+    this.refreshing = undefined;
+    this.authStatus.set('signedOut');
+    const cleared = await this.storage
+      .run(() => this.store.clear())
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!cleared) {
+      return failed(clientProblem(STORAGE_UNAVAILABLE));
+    }
+
+    return succeeded(undefined);
+  }
+
+  endIfCurrent(generation: number): Promise<Outcome<void>> {
+    if (!this.isCurrent(generation)) {
+      return Promise.resolve(succeeded(undefined));
+    }
+
+    return this.end();
+  }
+
+  private async complete(
+    attempt: number,
+    endings: number,
+    session: IssuedSession,
+  ): Promise<Outcome<void>> {
+    if (attempt !== this.attempts || endings !== this.endings) {
+      return this.discard(session);
+    }
+
+    this.generation += 1;
+    const generation = this.generation;
+    this.refreshing = undefined;
+    const tokens = this.tokensOf(session);
+    this.tokens = tokens;
+    const saved = await this.persist(tokens);
+    if (!this.isCurrent(generation)) {
+      return this.discard(session);
+    }
+
+    if (!saved) {
+      this.generation += 1;
+      this.tokens = undefined;
+      await this.api.logout(session.refreshToken);
+
+      return failed(clientProblem(STORAGE_UNAVAILABLE));
+    }
+
+    this.authStatus.set('signedIn');
+
+    return succeeded(undefined);
+  }
+
+  private async discard(session: IssuedSession): Promise<Outcome<void>> {
+    await this.api.logout(session.refreshToken);
+
+    return failed(clientProblem(SIGN_IN_SUPERSEDED));
+  }
+
+  private refreshOnce(): Promise<void> {
+    if (this.refreshing !== undefined) {
+      return this.refreshing;
+    }
+
+    const refreshing = this.refresh().finally(() => {
+      if (this.refreshing === refreshing) {
+        this.refreshing = undefined;
+      }
+    });
+    this.refreshing = refreshing;
+
+    return refreshing;
+  }
+
+  private async refresh(): Promise<void> {
+    const tokens = this.tokens;
+    if (tokens === undefined) {
+      return;
+    }
+
+    const generation = this.generation;
+    const outcome = await this.api.refresh(tokens.refreshToken);
+    if (!this.isCurrent(generation)) {
+      return;
+    }
+
+    if (!outcome.ok) {
+      await this.endIfRejected(generation, outcome.problem.code);
+
+      return;
+    }
+
+    const renewed = this.tokensOf(outcome.value);
+    this.tokens = renewed;
+    await this.persist(renewed);
+  }
+
+  private async endIfRejected(generation: number, code: string): Promise<void> {
+    if (!SESSION_ENDING_PROBLEMS.has(code)) {
+      return;
+    }
+
+    await this.endIfCurrent(generation);
+  }
+
+  private persist(tokens: SessionTokens): Promise<boolean> {
+    return this.storage
+      .run(() => this.store.save(tokens))
+      .then(
+        () => true,
+        () => false,
+      );
+  }
+
+  private bound(): BoundAccessToken | undefined {
+    if (this.tokens === undefined) {
+      return undefined;
+    }
+
+    return { accessToken: this.tokens.accessToken, generation: this.generation };
+  }
+
+  private expiresSoon(tokens: SessionTokens): boolean {
+    return tokens.accessTokenExpiresAt - this.clock.now() <= REFRESH_AHEAD_MS;
+  }
+
+  private tokensOf(session: IssuedSession): SessionTokens {
+    return {
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      accessTokenExpiresAt: this.clock.now() + session.expiresIn * 1000,
+    };
+  }
+}
