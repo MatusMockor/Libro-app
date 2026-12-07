@@ -1,5 +1,6 @@
 import {
   createApiClient,
+  sessionBoundClients,
   type ApiClient,
   type AppClient,
   type Fetch,
@@ -99,7 +100,8 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     home: createHomeServices({
       api,
       photoPicker: dependencies.photoPicker,
-      photoUploads: mediaUploads,
+      sessionBoundApi: sessionBoundClients({ ...clientOptions, credentials: sessions }),
+      localFiles: dependencies.localFiles,
       sessions,
     }),
   };

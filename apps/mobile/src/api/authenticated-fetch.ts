@@ -11,15 +11,24 @@ export function authenticatedFetch(
   send: Fetch,
   credentials: SessionCredentials,
   apiOrigin: string,
+  boundGeneration?: number,
 ): Fetch {
   return async (request) => {
     if (!isApiRequest(request, apiOrigin)) {
       return send(request);
     }
 
-    const generation = credentials.currentGeneration();
+    const generation = boundGeneration ?? credentials.currentGeneration();
+    if (!credentials.isCurrent(generation)) {
+      return sessionChanged();
+    }
+
     const token = await credentials.accessToken();
     if (!credentials.isCurrent(generation)) {
+      return sessionChanged();
+    }
+
+    if (token !== undefined && token.generation !== generation) {
       return sessionChanged();
     }
 

@@ -569,6 +569,37 @@ describe('photos in a new post', () => {
     expect(deletesOf(device)).toBe(0);
   });
 
+  it('uploads the photos again after a network failure when the retry says a photo is gone', async () => {
+    const device = await photoDevice();
+    device.api.on(
+      'POST',
+      '/v1/posts',
+      networkFailure,
+      () => problem(404, 'media_not_found'),
+      () => json(201, post(NEW_POST_ID)),
+    );
+
+    await openNewPost();
+    await addPhoto(1);
+    await press('Zverejniť');
+    expect(await screen.findByRole('button', { name: 'Zverejniť' })).toBeEnabled();
+    await press('Zverejniť');
+    expect(
+      await screen.findByText('Niektorá fotka sa nenašla. Skús príspevok zverejniť znova.'),
+    ).toBeTruthy();
+    await press('Zverejniť');
+
+    await publishedSoon();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(2);
+    expect(await bodyOf(device.api.requestsTo('POST', '/v1/posts')[2])).toEqual({
+      text: null,
+      workId: null,
+      place: null,
+      photoIds: [SECOND_MEDIA_ID],
+    });
+    expect(deletesOf(device)).toBe(0);
+  });
+
   it('ignores a remove pressed together with publishing', async () => {
     const device = await photoDevice();
     device.api.on('POST', '/v1/posts', () => problem(429, 'post_limit_reached'));

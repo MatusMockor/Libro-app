@@ -4,7 +4,7 @@ import { clientProblem, failed, succeeded, type Outcome } from '../auth/outcome'
 import { PHOTO_PICKER_FAILED, PHOTO_UNREADABLE, type PickedPhoto } from '../media/photo-picker';
 import type { StillHere } from '../navigation/use-focus-visit';
 import { useAppServices } from '../services/app-services-context';
-import type { PhotoUploadScope } from './post-photo-uploads';
+import type { PhotoUploadScope, PostCreation } from './post-photo-uploads';
 import { MAX_POST_PHOTOS, POST_PHOTO } from './posts';
 
 const MEDIA_NOT_FOUND = 'media_not_found';
@@ -25,7 +25,7 @@ export interface PostPhotoView {
   readonly uri: string;
 }
 
-export type SendPost<T> = (photoIds: readonly string[]) => Promise<Outcome<T>>;
+export type SendPost<T> = (photoIds: readonly string[], posts: PostCreation) => Promise<Outcome<T>>;
 
 export interface PostPhotos {
   readonly photos: readonly PostPhotoView[];
@@ -53,6 +53,16 @@ export function usePostPhotos(): PostPhotos {
       });
       uploads.clear();
     };
+  }, []);
+
+  const forget = useCallback((mediaIds: readonly string[]) => {
+    setPhotos((current) =>
+      current.map((draft) =>
+        draft.uploaded !== undefined && mediaIds.includes(draft.uploaded.mediaId)
+          ? { ...draft, uploaded: undefined }
+          : draft,
+      ),
+    );
   }, []);
 
   const discard = useCallback((mediaId: string | undefined) => {
@@ -148,13 +158,18 @@ export function usePostPhotos(): PostPhotos {
       }
 
       const sent = takeUnattached(unattached.current, mediaIds);
-      const outcome = await send(mediaIds);
+      const outcome = await send(mediaIds, { create: (post) => scope.createPost(post) });
       if (outcome.ok || !refusedByClientError(outcome.problem.status)) {
         return outcome;
       }
 
       sent.forEach((owner, mediaId) => unattached.current.set(mediaId, owner));
-      if (gone.current || outcome.problem.code === MEDIA_NOT_FOUND) {
+      const mediaMissing = outcome.problem.code === MEDIA_NOT_FOUND;
+      if (mediaMissing) {
+        forget(mediaIds);
+      }
+
+      if (gone.current || mediaMissing) {
         sent.forEach((_, mediaId) => {
           discard(mediaId);
         });
@@ -162,7 +177,7 @@ export function usePostPhotos(): PostPhotos {
 
       return outcome;
     },
-    [discard],
+    [discard, forget],
   );
 
   const publish = useCallback(

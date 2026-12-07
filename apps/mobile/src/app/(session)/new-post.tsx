@@ -13,12 +13,10 @@ import { usePostPhotos } from '../../feed/use-post-photos';
 import { textLength } from '../../home/format';
 import { t } from '../../i18n';
 import { useFocusVisit } from '../../navigation/use-focus-visit';
-import { useAppServices } from '../../services/app-services-context';
 import { useSubmission } from '../../services/use-submission';
 import { colors, typography } from '../../theme/tokens';
 
 export default function NewPostScreen() {
-  const { home } = useAppServices();
   const submission = useSubmission();
   const [text, setText] = useState('');
   const [place, setPlace] = useState('');
@@ -32,8 +30,8 @@ export default function NewPostScreen() {
 
   const publish = async () => {
     setProblem(undefined);
-    const outcome = await photos.publish(beginVisit(), (photoIds) =>
-      home.posts.create({ text, place, workId: book?.id, photoIds }),
+    const outcome = await photos.publish(beginVisit(), (photoIds, posts) =>
+      posts.create({ text, place, workId: book?.id, photoIds }),
     );
     if (outcome === undefined) {
       return;

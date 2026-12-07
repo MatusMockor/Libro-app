@@ -37,7 +37,70 @@ async function waitFor(condition: () => boolean): Promise<void> {
   expect(condition()).toBe(true);
 }
 
+const NEW_POST = { text: 'Krásna kapitola', place: '', workId: undefined, photoIds: [] };
+
+async function signInAgain(app: SessionApp, ending: Promise<unknown>): Promise<void> {
+  await ending;
+  await app.services.emailAuth.signIn(CREDENTIALS);
+}
+
 describe('post photo uploads across sessions', () => {
+  it('never sends an upload once the session changed while the request was being prepared', async () => {
+    const app = await signedInApp();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    const scope = app.services.home.photoUploads.begin();
+
+    const uploading = scope.upload(PHOTO);
+    await signInAgain(app, app.services.session.signOut());
+
+    expect(await uploading).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('POST', '/v1/media')).toHaveLength(0);
+  });
+
+  it('never sends a post once the session changed while the request was being prepared', async () => {
+    const app = await signedInApp();
+    app.api.on('POST', '/v1/posts', () => json(201, {}));
+    const scope = app.services.home.photoUploads.begin();
+
+    const posting = scope.createPost(NEW_POST);
+    await signInAgain(app, app.services.session.signOut());
+
+    expect(await posting).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('POST', '/v1/posts')).toHaveLength(0);
+  });
+
+  it('never deletes a photo once the session changed while the request was being prepared', async () => {
+    const app = await signedInApp();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    const scope = app.services.home.photoUploads.begin();
+    expect((await scope.upload(PHOTO)).ok).toBe(true);
+
+    scope.discard(MEDIA_ID);
+    await signInAgain(app, app.services.session.signOut());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(app.api.requestsTo('DELETE', `/v1/media/${MEDIA_ID}`)).toHaveLength(0);
+  });
+
+  it('never sends a post of a scope begun before another account signed in', async () => {
+    const app = await signedInApp();
+    app.api.on('POST', '/v1/posts', () => json(201, {}));
+    const scope = app.services.home.photoUploads.begin();
+    await switchAccount(app);
+
+    expect(await scope.createPost(NEW_POST)).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('POST', '/v1/posts')).toHaveLength(0);
+  });
+
   it('uploads nothing once another account signed in', async () => {
     const app = await signedInApp();
     const scope = app.services.home.photoUploads.begin();

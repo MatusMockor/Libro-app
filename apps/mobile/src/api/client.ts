@@ -15,6 +15,7 @@ export interface ApiClientOptions {
   readonly baseUrl: string;
   readonly appClient: AppClient | undefined;
   readonly credentials?: SessionCredentials;
+  readonly sessionGeneration?: number;
   readonly onAppUpdateRequired: () => void;
   readonly fetch?: Fetch;
 }
@@ -41,7 +42,17 @@ function transportFor(options: ApiClientOptions, apiOrigin: string): Fetch {
     return send;
   }
 
-  return authenticatedFetch(send, options.credentials, apiOrigin);
+  return authenticatedFetch(send, options.credentials, apiOrigin, options.sessionGeneration);
+}
+
+export interface SessionBoundClients {
+  boundTo(generation: number): ApiClient;
+}
+
+export function sessionBoundClients(options: ApiClientOptions): SessionBoundClients {
+  return {
+    boundTo: (generation) => createApiClient({ ...options, sessionGeneration: generation }),
+  };
 }
 
 export interface FailedApiResult {

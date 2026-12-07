@@ -1,10 +1,11 @@
-import type { ApiClient } from '../api';
+import type { ApiClient, SessionBoundClients } from '../api';
 import { HttpClubEvents, type ClubEvents } from '../club-events/club-events';
 import { HttpActivityFeed, type ActivityFeed, type PostResponses } from '../feed/activity-feed';
 import { HttpEncouragements, type Encouragements } from '../feed/encouragements';
 import { HttpPostReports, type PostReports } from '../feed/post-reports';
 import { HttpPosts, type Posts } from '../feed/posts';
-import type { MediaUploads } from '../media/media-uploads';
+import { HttpMediaUploads } from '../media/http-media-uploads';
+import type { LocalFiles } from '../media/local-files';
 import {
   SessionScopedPostPhotoUploads,
   type PostPhotoSessions,
@@ -32,12 +33,13 @@ export interface HomeServices {
 export interface HomeServicesDependencies {
   readonly api: ApiClient;
   readonly photoPicker: PhotoPicker;
-  readonly photoUploads: MediaUploads;
+  readonly sessionBoundApi: SessionBoundClients;
+  readonly localFiles: LocalFiles;
   readonly sessions: PostPhotoSessions;
 }
 
 export function createHomeServices(dependencies: HomeServicesDependencies): HomeServices {
-  const { api, photoPicker, photoUploads, sessions } = dependencies;
+  const { api, photoPicker, sessionBoundApi, localFiles, sessions } = dependencies;
   const feed = new HttpActivityFeed(api);
 
   return {
@@ -51,6 +53,9 @@ export function createHomeServices(dependencies: HomeServicesDependencies): Home
     encouragements: new HttpEncouragements(api),
     postReports: new HttpPostReports(api),
     photoPicker,
-    photoUploads: new SessionScopedPostPhotoUploads(photoUploads, sessions),
+    photoUploads: new SessionScopedPostPhotoUploads(sessionBoundApi, sessions, (bound) => ({
+      uploads: new HttpMediaUploads(bound, localFiles),
+      posts: new HttpPosts(bound),
+    })),
   };
 }
