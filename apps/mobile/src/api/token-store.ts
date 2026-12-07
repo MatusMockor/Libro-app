@@ -1,6 +1,7 @@
 export interface SessionTokens {
   readonly accessToken: string;
   readonly refreshToken: string;
+  readonly accessTokenExpiresAt: number;
 }
 
 export interface TokenStore {

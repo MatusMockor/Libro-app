@@ -1,7 +1,9 @@
 export const APP_UPDATE_REQUIRED = 'app_update_required';
 export const UNEXPECTED_RESPONSE = 'unexpected_response';
+export const NETWORK_UNAVAILABLE = 'network_unavailable';
+export const SESSION_CHANGED = 'session_changed';
 
-const PROBLEM_MEDIA_TYPE = 'application/problem+json';
+export const PROBLEM_MEDIA_TYPE = 'application/problem+json';
 
 export interface ApiProblemFieldError {
   readonly path: string;
@@ -33,6 +35,10 @@ export function toApiProblem(
     detail: stringOf(body.detail),
     errors: Array.isArray(body.errors) ? body.errors.flatMap(toFieldError) : [],
   };
+}
+
+export function networkProblem(): ApiProblem {
+  return { status: 0, code: NETWORK_UNAVAILABLE, title: undefined, detail: undefined, errors: [] };
 }
 
 export function isAppUpdateRequired(problem: ApiProblem): boolean {

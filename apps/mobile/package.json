@@ -15,11 +15,14 @@
     "@libro/contracts": "workspace:*",
     "@libro/tree-engine": "workspace:*",
     "expo": "58.1.1",
+    "expo-auth-session": "58.0.20",
     "expo-constants": "58.0.16",
+    "expo-crypto": "58.0.9",
     "expo-linking": "58.0.17",
     "expo-router": "58.0.34",
     "expo-secure-store": "58.0.3",
     "expo-status-bar": "58.0.5",
+    "expo-web-browser": "58.1.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -41,6 +44,9 @@
     "preset": "jest-expo",
     "testMatch": [
       "<rootDir>/test/**/*.test.ts?(x)"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/test/support/native-boundaries.ts"
     ]
   }
 }

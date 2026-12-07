@@ -1,10 +1,12 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { appClientOf, type AppClient } from '../api/app-client';
+import { googleClientFor, type GoogleClient } from './google-client';
 
 export interface AppEnvironment {
   readonly apiUrl: string;
   readonly appClient: AppClient | undefined;
+  readonly googleClient: GoogleClient | undefined;
 }
 
 export function appEnvironment(): AppEnvironment {
@@ -14,5 +16,11 @@ export function appEnvironment(): AppEnvironment {
     throw new Error('The app config must define version and extra.apiUrl (see app.config.ts).');
   }
 
-  return { apiUrl, appClient: appClientOf(Platform.OS, config.version) };
+  const appClient = appClientOf(Platform.OS, config.version);
+
+  return {
+    apiUrl,
+    appClient,
+    googleClient: googleClientFor(appClient, config.extra),
+  };
 }

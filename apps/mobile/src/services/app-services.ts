@@ -1,0 +1,72 @@
+import {
+  createApiClient,
+  type ApiClient,
+  type AppClient,
+  type Fetch,
+  type TokenStore,
+} from '../api';
+import { AccountDeletion } from '../auth/account-deletion';
+import { HttpAccountApi, HttpAuthApi } from '../auth/auth-api';
+import type {
+  AccountRemoval,
+  EmailAuthentication,
+  GoogleAuthentication,
+  PasswordRecovery,
+  SessionControl,
+} from '../auth/auth-services';
+import { systemClock, type Clock } from '../auth/clock';
+import { CredentialsAuth } from '../auth/credentials-auth';
+import { GoogleAuth } from '../auth/google/google-auth';
+import type { GoogleIdTokenProvider } from '../auth/google/google-id-token-provider';
+import { ObservableValue, type ReadableValue } from '../auth/observable-value';
+import { PasswordReset } from '../auth/password-reset';
+import { SessionManager } from '../auth/session-manager';
+
+export interface AppServices {
+  readonly api: ApiClient;
+  readonly session: SessionControl;
+  readonly appUpdateRequired: ReadableValue<boolean>;
+  readonly emailAuth: EmailAuthentication;
+  readonly googleAuth: GoogleAuthentication;
+  readonly passwordRecovery: PasswordRecovery;
+  readonly accountRemoval: AccountRemoval;
+}
+
+export interface AppServicesDependencies {
+  readonly baseUrl: string;
+  readonly appClient: AppClient | undefined;
+  readonly tokenStore: TokenStore;
+  readonly googleIdTokens: GoogleIdTokenProvider;
+  readonly clock?: Clock;
+  readonly fetch?: Fetch;
+}
+
+export function createAppServices(dependencies: AppServicesDependencies): AppServices {
+  const appUpdateRequired = new ObservableValue(false);
+  const clientOptions = {
+    baseUrl: dependencies.baseUrl,
+    appClient: dependencies.appClient,
+    onAppUpdateRequired: () => {
+      appUpdateRequired.set(true);
+    },
+    ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+  };
+  const authApi = new HttpAuthApi(createApiClient(clientOptions));
+  const sessions = new SessionManager({
+    store: dependencies.tokenStore,
+    api: authApi,
+    clock: dependencies.clock ?? systemClock,
+  });
+  const api = createApiClient({ ...clientOptions, credentials: sessions });
+  const googleAuth = new GoogleAuth(authApi, dependencies.googleIdTokens, sessions);
+
+  return {
+    api,
+    session: sessions,
+    appUpdateRequired,
+    emailAuth: new CredentialsAuth(authApi, sessions),
+    googleAuth,
+    passwordRecovery: new PasswordReset(authApi, sessions),
+    accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
+  };
+}
