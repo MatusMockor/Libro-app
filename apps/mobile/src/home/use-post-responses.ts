@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
 import type { Outcome } from '../auth/outcome';
 import type { Post, PostResponses, ReactionOption } from '../feed/activity-feed';
@@ -55,13 +55,18 @@ export function usePostResponses({
 }: PostResponseDependencies): PostResponseControl {
   const [ledger, setLedger] = useState<Ledger>(EMPTY_LEDGER);
   const pending = useRef(new Set<string>());
+  const latestOnRemoved = useRef(onRemoved);
+
+  useEffect(() => {
+    latestOnRemoved.current = onRemoved;
+  }, [onRemoved]);
 
   return useMemo(() => {
     const view = (post: Post) => viewOf(post, ledger, reactionOptions);
 
     const gone = (postId: string) => {
       setLedger((current) => ({ ...current, removed: withItem(current.removed, postId) }));
-      onRemoved();
+      latestOnRemoved.current();
     };
 
     const run = (
@@ -126,7 +131,7 @@ export function usePostResponses({
         });
       },
     };
-  }, [ledger, responses, posts, reactionOptions, onRemoved]);
+  }, [ledger, responses, posts, reactionOptions]);
 }
 
 function viewOf(post: Post, ledger: Ledger, options: readonly ReactionOption[]): Post {

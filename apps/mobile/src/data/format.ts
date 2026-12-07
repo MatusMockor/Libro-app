@@ -31,7 +31,7 @@ export function readerName(profile: NamedProfile | null | undefined): string {
     return t('home.unknownReader');
   }
 
-  return profile.displayName ?? `@${profile.handle}`;
+  return profile.displayName ?? handleOf(profile.handle);
 }
 
 export function bookTitle(book: Book | null | undefined): string {
@@ -60,7 +60,7 @@ export function bookLine(book: Book | null | undefined): string {
 }
 
 export function handleOf(handle: string): string {
-  return fill('profile.format.handle', { handle });
+  return fill('format.handle', { handle });
 }
 
 export function labelsOf(labels: readonly string[]): string {

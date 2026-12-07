@@ -40,7 +40,7 @@ export function PagedListView<T>({
       <StateMessage
         message={failedMessage}
         actionLabel={t('profile.retry')}
-        onAction={() => void retryOf(list)()}
+        onAction={() => void list.retryFailed()}
       />
     );
   }
@@ -59,13 +59,12 @@ export function PagedListView<T>({
 
 function PagedListFooter<T>({ list }: { readonly list: PagedList<T> }) {
   const problemKey = list.problem === undefined ? undefined : profileMessageOf(list.problem);
-  const retry = retryOf(list);
 
   return (
     <>
       <FormMessage message={problemKey === undefined ? undefined : t(problemKey)} />
       {list.problem === undefined || list.loadingMore ? null : (
-        <OutlineButton label={t('profile.retry')} onPress={() => void retry()} />
+        <OutlineButton label={t('profile.retry')} onPress={() => void list.retryFailed()} />
       )}
       {list.loadingMore ? (
         <ActivityIndicator accessibilityLabel={t('common.loading')} color={colors.primary} />
@@ -75,10 +74,6 @@ function PagedListFooter<T>({ list }: { readonly list: PagedList<T> }) {
       ) : null}
     </>
   );
-}
-
-function retryOf<T>(list: PagedList<T>): () => Promise<void> {
-  return list.failure === 'more' ? list.loadMore : list.reload;
 }
 
 const styles = StyleSheet.create({

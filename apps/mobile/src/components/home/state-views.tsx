@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { ApiProblem } from '../../api';
 import { homeMessageOf } from '../../home/home-problem-messages';
+import type { PagedList } from '../../data/use-paged-list';
 import type { Remote } from '../../data/use-remote';
 import { t } from '../../i18n';
 import { colors, spacing, typography } from '../../theme/tokens';
@@ -34,6 +35,20 @@ export function ProblemState({ problem, onRetry }: ProblemStateProps) {
       <SmallButton label={t('home.retry')} onPress={onRetry} />
     </View>
   );
+}
+
+interface ListProblemStateProps {
+  readonly list: Pick<PagedList<unknown>, 'status' | 'problem' | 'retry' | 'retryFailed'>;
+}
+
+export function ListProblemState({ list }: ListProblemStateProps) {
+  if (list.problem === undefined) {
+    return null;
+  }
+
+  const retry = list.status === 'failed' ? list.retry : () => void list.retryFailed();
+
+  return <ProblemState problem={list.problem} onRetry={retry} />;
 }
 
 interface EmptyStateProps {

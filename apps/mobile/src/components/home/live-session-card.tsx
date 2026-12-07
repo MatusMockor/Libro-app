@@ -9,7 +9,7 @@ import { ReaderLabel } from './reader-label';
 import { SmallButton } from './small-button';
 import { InlineProblem } from './state-views';
 
-export type LiveSessionAction = 'join' | 'return' | 'joined';
+export type LiveSessionAction = 'join' | 'return' | 'joined' | 'unknown';
 
 interface LiveSessionCardProps {
   readonly session: LiveSession;
@@ -52,9 +52,10 @@ export function LiveSessionCard({
             onPress={onJoin}
             accessibilityLabel={fill('home.joinReader', { name })}
           />
-        ) : (
+        ) : null}
+        {action === 'return' || action === 'joined' ? (
           <SmallButton label={t('home.returnToReading')} tone="primary" onPress={onReturn} />
-        )}
+        ) : null}
         <SmallButton
           label={t('home.showGroup')}
           onPress={onOpenGroup}

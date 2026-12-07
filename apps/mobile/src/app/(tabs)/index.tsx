@@ -15,7 +15,7 @@ import { LiveReadingSection } from '../../components/home/live-reading-section';
 import { LoadMore } from '../../components/home/load-more';
 import { Section } from '../../components/home/section';
 import { SmallButton } from '../../components/home/small-button';
-import { EmptyState, LoadingState, ProblemState } from '../../components/home/state-views';
+import { EmptyState, LoadingState, ListProblemState } from '../../components/home/state-views';
 import type { Activity, ActivityFilter, ReactionOption } from '../../feed/activity-feed';
 import { useRefreshGroup, useRefreshMember } from '../../home/refresh-group';
 import { useCongratulations } from '../../home/use-congratulations';
@@ -156,7 +156,7 @@ function FeedState({ feed }: { readonly feed: PagedList<Activity> }) {
   }
 
   if (feed.problem !== undefined && feed.items.length === 0) {
-    return <ProblemState problem={feed.problem} onRetry={feed.retry} />;
+    return <ListProblemState list={feed} />;
   }
 
   if (feed.hasMore) {

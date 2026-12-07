@@ -8,7 +8,7 @@ import { SmallButton } from './small-button';
 interface LoadMoreProps {
   readonly list: Pick<
     PagedList<unknown>,
-    'status' | 'items' | 'problem' | 'failure' | 'hasMore' | 'loadingMore' | 'loadMore' | 'reload'
+    'status' | 'items' | 'problem' | 'hasMore' | 'loadingMore' | 'loadMore' | 'retryFailed'
   >;
   readonly label?: string;
 }
@@ -19,12 +19,10 @@ export function LoadMore({ list, label = t('home.showMore') }: LoadMoreProps) {
   }
 
   if (list.problem !== undefined && list.items.length > 0 && !list.loadingMore) {
-    const retry = list.failure === 'more' ? list.loadMore : list.reload;
-
     return (
       <View style={styles.footer}>
         <InlineProblem problem={list.problem} />
-        <SmallButton label={t('home.retry')} onPress={() => void retry()} />
+        <SmallButton label={t('home.retry')} onPress={() => void list.retryFailed()} />
       </View>
     );
   }

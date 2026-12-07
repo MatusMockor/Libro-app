@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
 import type { Outcome } from '../auth/outcome';
-import { isNotFound } from './not-found';
+import { isNotFound, PROFILE_NOT_FOUND, type NotFoundCodes } from './not-found';
 import { useForegroundRefresh } from './use-foreground-refresh';
 
 export type RemoteState<T> =
@@ -12,6 +12,7 @@ export type RemoteState<T> =
 
 export interface Remote<T> {
   readonly state: RemoteState<T>;
+  readonly refreshProblem: ApiProblem | undefined;
   readonly reload: () => Promise<void>;
   readonly retry: () => void;
   readonly replace: (value: T) => void;
@@ -20,16 +21,22 @@ export interface Remote<T> {
 
 type Loader<T> = () => Promise<Outcome<T>>;
 
+export interface RemoteOptions {
+  readonly notFound?: NotFoundCodes;
+}
+
 interface OwnedState<T> {
   readonly load: Loader<T>;
   readonly state: RemoteState<T>;
+  readonly refreshProblem: ApiProblem | undefined;
 }
 
 const LOADING = { status: 'loading' } as const;
 
-export function useRemote<T>(load: Loader<T>): Remote<T> {
-  const [owned, setOwned] = useState<OwnedState<T>>({ load, state: LOADING });
-  const state = owned.load === load ? owned.state : LOADING;
+export function useRemote<T>(load: Loader<T>, options: RemoteOptions = {}): Remote<T> {
+  const notFound = options.notFound ?? PROFILE_NOT_FOUND;
+  const [owned, setOwned] = useState<OwnedState<T>>(() => ownedBy(load, LOADING));
+  const current = owned.load === load ? owned : ownedBy(load, LOADING);
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
@@ -40,21 +47,20 @@ export function useRemote<T>(load: Loader<T>): Remote<T> {
       return;
     }
 
-    setOwned((current) => ({
-      load,
-      state: nextState(current.load === load ? current.state : LOADING, outcome),
-    }));
-  }, [load]);
+    setOwned((stored) =>
+      nextState(stored.load === load ? stored : ownedBy(load, LOADING), outcome, notFound),
+    );
+  }, [load, notFound]);
 
   const retry = useCallback(() => {
-    setOwned({ load, state: LOADING });
+    setOwned(ownedBy(load, LOADING));
     void reload();
   }, [load, reload]);
 
   const replace = useCallback(
     (value: T) => {
       latest.current += 1;
-      setOwned({ load, state: { status: 'loaded', value } });
+      setOwned(ownedBy(load, { status: 'loaded', value }));
     },
     [load],
   );
@@ -62,10 +68,10 @@ export function useRemote<T>(load: Loader<T>): Remote<T> {
   const update = useCallback(
     (change: (value: T) => T) => {
       latest.current += 1;
-      setOwned((current) =>
-        current.load === load && current.state.status === 'loaded'
-          ? { load, state: { status: 'loaded', value: change(current.state.value) } }
-          : current,
+      setOwned((stored) =>
+        stored.load === load && stored.state.status === 'loaded'
+          ? { ...stored, state: { status: 'loaded', value: change(stored.state.value) } }
+          : stored,
       );
     },
     [load],
@@ -91,17 +97,32 @@ export function useRemote<T>(load: Loader<T>): Remote<T> {
     }
   });
 
-  return { state, reload, retry, replace, update };
+  return {
+    state: current.state,
+    refreshProblem: current.refreshProblem,
+    reload,
+    retry,
+    replace,
+    update,
+  };
 }
 
-function nextState<T>(current: RemoteState<T>, outcome: Outcome<T>): RemoteState<T> {
+function ownedBy<T>(load: Loader<T>, state: RemoteState<T>): OwnedState<T> {
+  return { load, state, refreshProblem: undefined };
+}
+
+function nextState<T>(
+  current: OwnedState<T>,
+  outcome: Outcome<T>,
+  notFound: NotFoundCodes,
+): OwnedState<T> {
   if (outcome.ok) {
-    return { status: 'loaded', value: outcome.value };
+    return ownedBy(current.load, { status: 'loaded', value: outcome.value });
   }
 
-  if (current.status === 'loaded' && !isNotFound(outcome.problem)) {
-    return current;
+  if (current.state.status === 'loaded' && !isNotFound(outcome.problem, notFound)) {
+    return { ...current, refreshProblem: outcome.problem };
   }
 
-  return { status: 'failed', problem: outcome.problem };
+  return ownedBy(current.load, { status: 'failed', problem: outcome.problem });
 }
