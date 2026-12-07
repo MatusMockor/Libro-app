@@ -111,8 +111,14 @@ export class SessionManager
 
   async signOut(): Promise<Outcome<void>> {
     const refreshToken = this.tokens?.refreshToken;
-    const ended = await this.end();
+    const ending = this.end();
+    const generation = this.generation;
+    const ended = await ending;
     const revoked = await this.revoke(refreshToken);
+    if (!this.isCurrent(generation)) {
+      return ended;
+    }
+
     if (ended.ok) {
       this.forgetUnfinishedSignOut();
 
@@ -134,15 +140,15 @@ export class SessionManager
     const refreshToken = this.unrevokedRefreshToken;
     const cleared = await this.clearStorage(() => this.clearIfCurrent(generation));
     const revoked = await this.revoke(refreshToken);
-    if (revoked && this.unrevokedRefreshToken === refreshToken) {
-      this.unrevokedRefreshToken = undefined;
-    }
-
     if (!cleared) {
+      this.forgetRevokedToken(generation, revoked);
+
       return failed(clientProblem(STORAGE_UNAVAILABLE));
     }
 
-    this.forgetUnfinishedSignOut();
+    if (this.isCurrent(generation)) {
+      this.forgetUnfinishedSignOut();
+    }
 
     return succeeded(undefined);
   }
@@ -181,6 +187,12 @@ export class SessionManager
     }
 
     return (await this.api.logout(refreshToken)).ok;
+  }
+
+  private forgetRevokedToken(generation: number, revoked: boolean): void {
+    if (revoked && this.isCurrent(generation)) {
+      this.unrevokedRefreshToken = undefined;
+    }
   }
 
   private forgetUnfinishedSignOut(): void {

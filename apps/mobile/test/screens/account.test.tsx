@@ -70,6 +70,42 @@ describe('settings', () => {
     expect(await bodyOf(logouts[2])).toEqual({ refreshToken: STORED_TOKENS.refreshToken });
   });
 
+  it('shows an unfinished sign-out on the sign-in screen the reader moved to meanwhile', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    let answerLogout: (response: Response) => void = () => undefined;
+    device.api.on(
+      'POST',
+      '/v1/auth/logout',
+      () => new Promise((resolve) => (answerLogout = resolve)),
+      () => noContent(),
+    );
+    await renderApp('/settings');
+    device.secureStore.failWrites = true;
+    device.secureStore.failDeletes = true;
+
+    await press('Odhlásiť sa');
+    await press('Mám účet, prihlásiť sa');
+    expect(await screen.findByRole('header', { name: 'Prihlásenie' })).toBeTruthy();
+    answerLogout(problem(503, 'service_unavailable'));
+
+    expect(
+      await screen.findByText(
+        'Odhlásenie sa na tomto zariadení nedokončilo. Po reštarte aplikácie by prihlásenie mohlo ostať platné.',
+      ),
+    ).toBeTruthy();
+
+    device.secureStore.failWrites = false;
+    device.secureStore.failDeletes = false;
+    await press('Dokončiť odhlásenie');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Dokončiť odhlásenie' })).toBeNull();
+    });
+    expect(screen.getByRole('header', { name: 'Prihlásenie' })).toBeTruthy();
+    expect(device.secureStore.entries.size).toBe(0);
+    expect(device.api.requestsTo('POST', '/v1/auth/logout')).toHaveLength(2);
+  });
+
   it('opens from the profile tab', async () => {
     await prepareDevice({ signedIn: true });
     await renderApp('/profile');

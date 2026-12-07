@@ -45,6 +45,35 @@ async function signedInApp(secureStore = new InMemorySecureStore()): Promise<Ses
   return app;
 }
 
+interface HeldResponse {
+  readonly responder: Responder;
+  answer(response: Response): void;
+}
+
+function heldResponse(): HeldResponse {
+  let answer: (response: Response) => void = () => undefined;
+
+  return {
+    responder: () => new Promise((resolve) => (answer = resolve)),
+    answer: (response) => {
+      answer(response);
+    },
+  };
+}
+
+function signInAs(app: SessionApp, refreshToken: string): Promise<unknown> {
+  app.api.on('POST', '/v1/auth/login', () =>
+    issuedSession({ accessToken: `access-of-${refreshToken}`, refreshToken }),
+  );
+
+  return app.services.emailAuth.signIn(CREDENTIALS);
+}
+
+function failStorage(secureStore: InMemorySecureStore, failing: boolean): void {
+  secureStore.failWrites = failing;
+  secureStore.failDeletes = failing;
+}
+
 function nextTick(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -397,6 +426,89 @@ describe('session storage', () => {
     expect(app.services.session.signOutUnfinished.get()).toBe(false);
     expect(app.services.session.status.get()).toBe('signedIn');
     expect((await app.tokens.read())?.refreshToken).toBe('refresh-1');
+  });
+
+  it('keeps the unfinished state of a newer sign-out when an older logout settles late', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    const firstLogout = heldResponse();
+    app.api.on('POST', '/v1/auth/logout', firstLogout.responder, networkFailure, () => noContent());
+
+    const first = app.services.session.signOut();
+    await nextTick();
+    await signInAs(app, 'refresh-2');
+    failStorage(secureStore, true);
+    const second = await app.services.session.signOut();
+    firstLogout.answer(problem(503, 'service_unavailable'));
+
+    expect((await first).ok).toBe(true);
+    expect(second).toMatchObject({ ok: false, problem: { code: 'storage_unavailable' } });
+    expect(app.services.session.signOutUnfinished.get()).toBe(true);
+
+    failStorage(secureStore, false);
+    const retried = await app.services.session.retrySignOut();
+
+    expect(retried.ok).toBe(true);
+    const logouts = app.api.requestsTo('POST', '/v1/auth/logout');
+    expect(logouts).toHaveLength(3);
+    expect(await bodyOf(logouts[2])).toEqual({ refreshToken: 'refresh-2' });
+  });
+
+  it('never records an older failed sign-out into a newer session', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    const firstLogout = heldResponse();
+    app.api.on('POST', '/v1/auth/logout', firstLogout.responder, () => noContent());
+    failStorage(secureStore, true);
+
+    const first = app.services.session.signOut();
+    await nextTick();
+    failStorage(secureStore, false);
+    await signInAs(app, 'refresh-2');
+    firstLogout.answer(problem(503, 'service_unavailable'));
+
+    expect(await first).toMatchObject({ ok: false, problem: { code: 'storage_unavailable' } });
+    expect(app.services.session.signOutUnfinished.get()).toBe(false);
+    expect((await app.services.session.retrySignOut()).ok).toBe(true);
+    expect(app.services.session.status.get()).toBe('signedIn');
+    expect((await app.tokens.read())?.refreshToken).toBe('refresh-2');
+    expect(app.api.requestsTo('POST', '/v1/auth/logout')).toHaveLength(1);
+  });
+
+  it('keeps the unfinished state of a newer sign-out when an older retry settles late', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    const retriedLogout = heldResponse();
+    app.api.on(
+      'POST',
+      '/v1/auth/logout',
+      networkFailure,
+      retriedLogout.responder,
+      networkFailure,
+      () => noContent(),
+    );
+    failStorage(secureStore, true);
+    await app.services.session.signOut();
+    failStorage(secureStore, false);
+
+    const retry = app.services.session.retrySignOut();
+    await nextTick();
+    await signInAs(app, 'refresh-2');
+    failStorage(secureStore, true);
+    await app.services.session.signOut();
+    retriedLogout.answer(noContent());
+
+    expect((await retry).ok).toBe(true);
+    expect(app.services.session.signOutUnfinished.get()).toBe(true);
+
+    failStorage(secureStore, false);
+    const retried = await app.services.session.retrySignOut();
+
+    expect(retried.ok).toBe(true);
+    expect(app.services.session.signOutUnfinished.get()).toBe(false);
+    const logouts = app.api.requestsTo('POST', '/v1/auth/logout');
+    expect(logouts).toHaveLength(4);
+    expect(await bodyOf(logouts[3])).toEqual({ refreshToken: 'refresh-2' });
   });
 
   it('saves refreshed tokens later when their first save fails', async () => {
