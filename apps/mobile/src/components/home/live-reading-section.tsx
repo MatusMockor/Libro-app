@@ -60,12 +60,12 @@ export function LiveReadingSection({ refreshGroup }: LiveReadingSectionProps) {
     });
 
   const actionOf = (session: LiveSession): LiveSessionAction => {
-    if (session.joinedByMe) {
-      return 'joined';
-    }
-
     if (!ownSessionKnown) {
       return 'unknown';
+    }
+
+    if (session.joinedByMe) {
+      return 'joined';
     }
 
     return openSession === undefined ? 'join' : 'return';

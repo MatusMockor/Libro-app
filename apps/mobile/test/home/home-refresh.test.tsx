@@ -32,6 +32,29 @@ function activityPage(name: string, text: string, nextCursor: string | null) {
   return json(200, { items: [postActivity(post(uuidFor(name), { text }))], nextCursor });
 }
 
+async function pullToRefresh() {
+  const control = refreshControlAbove(screen.getByRole('header', { name: 'Domov' }));
+  expect(control).toBeDefined();
+  if (control !== undefined) {
+    await fireEvent(control, 'refresh');
+  }
+  await settleApp();
+}
+
+type HostNode = ReturnType<typeof screen.getByText>;
+
+function refreshControlAbove(node: HostNode | null): HostNode | undefined {
+  if (node === null) {
+    return undefined;
+  }
+
+  const control = node.children.find(
+    (child): child is HostNode => typeof child !== 'string' && child.type === 'RCTRefreshControl',
+  );
+
+  return control ?? refreshControlAbove(node.parent);
+}
+
 function cursorsOf(requests: readonly Request[]): (string | null)[] {
   return requests.map((request) => queryOf(request).get('cursor'));
 }
@@ -149,6 +172,7 @@ describe('home refresh', () => {
     expect(
       await screen.findByText('Nepodarilo sa spojiť so serverom. Skontroluj pripojenie.'),
     ).toBeTruthy();
+    expect(screen.queryByText('Zobraziť staršie')).toBeNull();
     await press('Skúsiť znova');
 
     expect(await screen.findByText('Staršia myšlienka')).toBeTruthy();
@@ -174,6 +198,7 @@ describe('home refresh', () => {
     expect(
       await screen.findByText('Nepodarilo sa spojiť so serverom. Skontroluj pripojenie.'),
     ).toBeTruthy();
+    expect(screen.queryByText('Zobraziť ďalšie')).toBeNull();
     await press('Skúsiť znova');
 
     expect(await screen.findByText('Jana Nováková')).toBeTruthy();
@@ -246,6 +271,62 @@ describe('own reading on home', () => {
     expect(
       await screen.findByRole('button', { name: 'Pridať sa k čítaniu: Jana Nováková' }),
     ).toBeTruthy();
+  });
+
+  it('does not offer returning to a group I joined while it is not known whether I read', async () => {
+    const device = await homeDevice();
+    device.api
+      .on('GET', '/v1/reading-sessions/live', () =>
+        json(200, { items: [liveSession(SESSION_ID, { joinedByMe: true })], nextOffset: null }),
+      )
+      .on(
+        'GET',
+        '/v1/reading-sessions/current',
+        () => json(200, ownSession(MY_SESSION_ID)),
+        networkFailure,
+      );
+
+    await renderApp();
+    expect(await screen.findByRole('button', { name: 'Späť k čítaniu' })).toBeTruthy();
+
+    await returnToForeground();
+
+    expect(
+      await screen.findByText(
+        'Nepodarilo sa zistiť, či práve čítaš. Pridať sa ani vrátiť k čítaniu sa teraz nedá.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Späť k čítaniu' })).toBeNull();
+  });
+});
+
+describe('home sections on a failed refresh', () => {
+  it('keeps the next event and offers a retry when pulling to refresh fails', async () => {
+    const device = await homeDevice();
+    device.api.on(
+      'GET',
+      '/v1/club-events',
+      () => json(200, { items: [clubEvent(EVENT_ID)], nextOffset: null }),
+      networkFailure,
+      () => json(200, { items: [], nextOffset: null }),
+    );
+
+    await renderApp();
+    expect(await screen.findByText('Večer s Malým princom')).toBeTruthy();
+
+    await pullToRefresh();
+
+    expect(
+      await screen.findByText('Nepodarilo sa obnoviť údaje, zobrazené môžu byť staršie.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Večer s Malým princom')).toBeTruthy();
+
+    await press('Skúsiť znova');
+
+    expect(await screen.findByText('Libro Club zatiaľ nechystá žiadne podujatie.')).toBeTruthy();
+    expect(
+      screen.queryByText('Nepodarilo sa obnoviť údaje, zobrazené môžu byť staršie.'),
+    ).toBeNull();
   });
 });
 

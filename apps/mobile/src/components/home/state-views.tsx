@@ -100,6 +100,14 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.error,
   },
+  refreshProblem: {
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+  },
+  refreshText: {
+    ...typography.body,
+    color: colors.textSecondary,
+  },
 });
 
 interface RemoteViewProps<T> {
@@ -116,5 +124,29 @@ export function RemoteView<T>({ remote, children }: RemoteViewProps<T>) {
     return <ProblemState problem={remote.state.problem} onRetry={remote.retry} />;
   }
 
-  return children(remote.state.value);
+  return (
+    <>
+      {children(remote.state.value)}
+      <RefreshProblem problem={remote.refreshProblem} onRetry={() => void remote.reload()} />
+    </>
+  );
+}
+
+interface RefreshProblemProps {
+  readonly problem: ApiProblem | undefined;
+  readonly onRetry: () => void;
+}
+
+function RefreshProblem({ problem, onRetry }: RefreshProblemProps) {
+  if (problem === undefined) {
+    return null;
+  }
+
+  return (
+    <View style={styles.refreshProblem}>
+      <Text style={styles.refreshText}>{t('home.refreshFailed')}</Text>
+      <InlineProblem problem={problem} />
+      <SmallButton label={t('home.retry')} onPress={onRetry} />
+    </View>
+  );
 }

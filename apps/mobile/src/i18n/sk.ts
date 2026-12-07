@@ -565,6 +565,7 @@ export const sk = {
   'home.groupWaiting': 'Zatiaľ sa k tebe nikto nepridal.',
   'home.ownSessionUnknown':
     'Nepodarilo sa zistiť, či práve čítaš. Pridať sa ani vrátiť k čítaniu sa teraz nedá.',
+  'home.refreshFailed': 'Nepodarilo sa obnoviť údaje, zobrazené môžu byť staršie.',
   'home.groupRoleUnknown': 'Nepodarilo sa zistiť, či v tejto skupine čítaš.',
   'home.photoFailed': 'Fotku sa nepodarilo načítať.',
   'home.photoRetry': 'Načítať fotku znova',

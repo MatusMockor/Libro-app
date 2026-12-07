@@ -18,7 +18,11 @@ export function LoadMore({ list, label = t('home.showMore') }: LoadMoreProps) {
     return null;
   }
 
-  if (list.problem !== undefined && list.items.length > 0 && !list.loadingMore) {
+  if (list.problem !== undefined && list.items.length === 0) {
+    return null;
+  }
+
+  if (list.problem !== undefined) {
     return (
       <View style={styles.footer}>
         <InlineProblem problem={list.problem} />
