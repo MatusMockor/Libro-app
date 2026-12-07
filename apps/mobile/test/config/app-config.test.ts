@@ -1,6 +1,6 @@
-import { describe, expect, it } from '@jest/globals';
-import { appSchemes, resolveApiUrl, resolveGoogleIosClientId } from '../../app.config';
-import { googleClientIdFor } from '../../src/config/google-client';
+import { afterEach, describe, expect, it } from '@jest/globals';
+import appConfig, { appSchemes, resolveApiUrl, resolveGoogleIosClientId } from '../../app.config';
+import { googleClientFor } from '../../src/config/google-client';
 
 describe('api url', () => {
   it('defaults to the local api in development', () => {
@@ -39,6 +39,19 @@ describe('api url', () => {
 
 describe('google client id', () => {
   const IOS = '1234-ios.apps.googleusercontent.com';
+  const REDIRECT_SCHEME = 'com.googleusercontent.apps.1234-ios';
+  const IOS_APP = { platform: 'ios', version: '1.0.0' } as const;
+  const configured = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+
+  afterEach(() => {
+    if (configured === undefined) {
+      delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+
+      return;
+    }
+
+    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = configured;
+  });
 
   it('reads the iOS client id and leaves out a blank one', () => {
     expect(resolveGoogleIosClientId({ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ` ${IOS} ` })).toBe(IOS);
@@ -57,10 +70,27 @@ describe('google client id', () => {
     expect(appSchemes(IOS)).toEqual(['readmore', 'com.googleusercontent.apps.1234-ios']);
   });
 
+  it('passes the client id and its redirect scheme to the app', () => {
+    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = IOS;
+
+    const { extra } = appConfig();
+
+    expect(extra).toMatchObject({
+      googleIosClientId: IOS,
+      googleIosRedirectScheme: REDIRECT_SCHEME,
+    });
+    expect(googleClientFor(IOS_APP, extra)).toEqual({
+      clientId: IOS,
+      redirectScheme: REDIRECT_SCHEME,
+    });
+  });
+
   it('offers Google only on iOS', () => {
-    expect(googleClientIdFor({ platform: 'ios', version: '1.0.0' }, IOS)).toBe(IOS);
-    expect(googleClientIdFor({ platform: 'android', version: '1.0.0' }, IOS)).toBeUndefined();
-    expect(googleClientIdFor(undefined, IOS)).toBeUndefined();
-    expect(googleClientIdFor({ platform: 'ios', version: '1.0.0' }, undefined)).toBeUndefined();
+    const extra = { googleIosClientId: IOS, googleIosRedirectScheme: REDIRECT_SCHEME };
+
+    expect(googleClientFor({ platform: 'android', version: '1.0.0' }, extra)).toBeUndefined();
+    expect(googleClientFor(undefined, extra)).toBeUndefined();
+    expect(googleClientFor(IOS_APP, {})).toBeUndefined();
+    expect(googleClientFor(IOS_APP, undefined)).toBeUndefined();
   });
 });

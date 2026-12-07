@@ -21,7 +21,7 @@ export function TextField({ label, value, onChangeText, error, hint, ...input }:
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={error === undefined ? label : `${label}, ${error}`}
         autoCapitalize="none"
         autoCorrect={false}
         onChangeText={onChangeText}

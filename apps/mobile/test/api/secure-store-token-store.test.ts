@@ -34,6 +34,46 @@ describe('secure store token store', () => {
     expect(secureStore.entries.size).toBe(0);
   });
 
+  it('never reads tokens back that a failed clear left behind', async () => {
+    const secureStore = new InMemorySecureStore();
+    const store = new SecureStoreTokenStore(secureStore);
+    await store.save(FIRST);
+    secureStore.failDeletes = true;
+
+    await expect(store.clear()).rejects.toThrow();
+
+    expect(await new SecureStoreTokenStore(secureStore).read()).toBeUndefined();
+    secureStore.failDeletes = false;
+    expect(await store.read()).toBeUndefined();
+    expect(secureStore.entries.size).toBe(0);
+  });
+
+  it('reads the tokens of a sign-in saved after a failed clear', async () => {
+    const secureStore = new InMemorySecureStore();
+    const store = new SecureStoreTokenStore(secureStore);
+    await store.save(FIRST);
+    secureStore.failDeletes = true;
+    await expect(store.clear()).rejects.toThrow();
+    secureStore.failDeletes = false;
+
+    await store.save(SECOND);
+
+    expect(await store.read()).toEqual(SECOND);
+    expect(secureStore.entries.size).toBe(1);
+  });
+
+  it('answers a failed save when the sign-out marker cannot be removed', async () => {
+    const secureStore = new InMemorySecureStore();
+    const store = new SecureStoreTokenStore(secureStore);
+    await store.save(FIRST);
+    secureStore.failDeletes = true;
+    await expect(store.clear()).rejects.toThrow();
+
+    await expect(store.save(SECOND)).rejects.toThrow();
+
+    expect(await store.read()).toBeUndefined();
+  });
+
   it.each([
     'not json',
     'null',

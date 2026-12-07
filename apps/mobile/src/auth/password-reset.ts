@@ -1,15 +1,15 @@
 import type { AuthApi } from './auth-api';
-import type { PasswordRecovery } from './auth-services';
+import type { PasswordRecovery, PasswordResetCompletion } from './auth-services';
 import { succeeded, type Outcome } from './outcome';
-import type { SessionEnding } from './session-ports';
+import type { SessionGenerations } from './session-ports';
 
 type PasswordResetApi = Pick<AuthApi, 'requestPasswordReset' | 'confirmPasswordReset'>;
 
 export class PasswordReset implements PasswordRecovery {
   private readonly api: PasswordResetApi;
-  private readonly sessions: SessionEnding;
+  private readonly sessions: SessionGenerations;
 
-  constructor(api: PasswordResetApi, sessions: SessionEnding) {
+  constructor(api: PasswordResetApi, sessions: SessionGenerations) {
     this.api = api;
     this.sessions = sessions;
   }
@@ -18,14 +18,15 @@ export class PasswordReset implements PasswordRecovery {
     return this.api.requestPasswordReset(email);
   }
 
-  async complete(token: string, password: string): Promise<Outcome<void>> {
+  async complete(token: string, password: string): Promise<Outcome<PasswordResetCompletion>> {
+    const generation = this.sessions.currentGeneration();
     const outcome = await this.api.confirmPasswordReset(token, password);
     if (!outcome.ok) {
       return outcome;
     }
 
-    await this.sessions.end();
+    const ended = await this.sessions.endIfCurrent(generation);
 
-    return succeeded(undefined);
+    return succeeded({ deviceSignedOut: ended.ok });
   }
 }

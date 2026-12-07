@@ -6,7 +6,7 @@ import {
   type AuthSessionResult,
 } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import { googleRedirectScheme } from '../../config/google-client';
+import type { GoogleClient } from '../../config/google-client';
 import type { GoogleIdTokenProvider, GoogleIdTokenResult } from './google-id-token-provider';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -22,32 +22,33 @@ const CANCELLED: GoogleIdTokenResult = { kind: 'cancelled' };
 const FAILED: GoogleIdTokenResult = { kind: 'failed' };
 
 export class ExpoGoogleIdTokenProvider implements GoogleIdTokenProvider {
-  private readonly clientId: string | undefined;
+  private readonly client: GoogleClient | undefined;
 
-  constructor(clientId: string | undefined) {
-    this.clientId = clientId;
+  constructor(client: GoogleClient | undefined) {
+    this.client = client;
   }
 
   isAvailable(): boolean {
-    return this.clientId !== undefined;
+    return this.client !== undefined;
   }
 
   async idTokenFor(nonce: string): Promise<GoogleIdTokenResult> {
-    if (this.clientId === undefined) {
+    if (this.client === undefined) {
       return FAILED;
     }
 
     try {
-      return await this.signIn(this.clientId, nonce);
+      return await this.signIn(this.client, nonce);
     } catch {
       return FAILED;
     }
   }
 
-  private async signIn(clientId: string, nonce: string): Promise<GoogleIdTokenResult> {
-    const redirectUri = makeRedirectUri({
-      native: `${googleRedirectScheme(clientId)}:/oauthredirect`,
-    });
+  private async signIn(
+    { clientId, redirectScheme }: GoogleClient,
+    nonce: string,
+  ): Promise<GoogleIdTokenResult> {
+    const redirectUri = makeRedirectUri({ native: `${redirectScheme}:/oauthredirect` });
     const request = new AuthRequest({
       clientId,
       redirectUri,

@@ -70,14 +70,15 @@ export function bearerAuthentication(
       }
 
       const renewed = await credentials.renew(original.token);
+      if (!credentials.isCurrent(original.token.generation)) {
+        return sessionChanged();
+      }
+
       if (renewed === undefined || renewed.accessToken === original.token.accessToken) {
         return undefined;
       }
 
-      if (
-        renewed.generation !== original.token.generation ||
-        !credentials.isCurrent(renewed.generation)
-      ) {
+      if (renewed.generation !== original.token.generation) {
         return sessionChanged();
       }
 

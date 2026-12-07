@@ -9,10 +9,6 @@ export interface SignInAttempts {
   begin(): SignInAttempt;
 }
 
-export interface SessionEnding {
-  end(): Promise<Outcome<void>>;
-}
-
 export interface SessionGenerations {
   currentGeneration(): number;
   isCurrent(generation: number): boolean;

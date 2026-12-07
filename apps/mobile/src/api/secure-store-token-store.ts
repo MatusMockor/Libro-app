@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { SessionTokens, TokenStore } from './token-store';
 
 const SESSION_TOKENS_KEY = 'libro.sessionTokens';
+const SESSION_ENDED_KEY = 'libro.sessionEnded';
 
 export type SecureKeyValueStore = Pick<
   typeof SecureStore,
@@ -22,8 +23,10 @@ export class SecureStoreTokenStore implements TokenStore {
     }
 
     const tokens = parseSessionTokens(stored);
-    if (tokens === undefined) {
-      await this.clear();
+    if (tokens === undefined || (await this.isEnded())) {
+      await bestEffort(this.clear());
+
+      return undefined;
     }
 
     return tokens;
@@ -38,11 +41,24 @@ export class SecureStoreTokenStore implements TokenStore {
         accessTokenExpiresAt: tokens.accessTokenExpiresAt,
       }),
     );
+    if (await this.isEnded()) {
+      await this.secureStore.deleteItemAsync(SESSION_ENDED_KEY);
+    }
   }
 
   async clear(): Promise<void> {
+    await bestEffort(this.secureStore.setItemAsync(SESSION_ENDED_KEY, 'true'));
     await this.secureStore.deleteItemAsync(SESSION_TOKENS_KEY);
+    await bestEffort(this.secureStore.deleteItemAsync(SESSION_ENDED_KEY));
   }
+
+  private async isEnded(): Promise<boolean> {
+    return (await this.secureStore.getItemAsync(SESSION_ENDED_KEY)) !== null;
+  }
+}
+
+async function bestEffort(operation: Promise<void>): Promise<void> {
+  await operation.catch(() => undefined);
 }
 
 function parseSessionTokens(stored: string): SessionTokens | undefined {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { problemOf } from '../../src/api';
 import { REFRESH_AHEAD_MS } from '../../src/auth/session-manager';
 import {
   bearerOf,
@@ -10,6 +11,7 @@ import {
   problem,
   type Responder,
 } from '../support/fake-api';
+import { InMemorySecureStore } from '../support/in-memory-secure-store';
 import { sessionApp, type SessionApp } from '../support/test-app';
 
 const ME = { id: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a10', email: 'reader@example.com' };
@@ -30,8 +32,8 @@ function refreshingTo(accessToken: string, refreshToken: string): Responder {
   return () => issuedSession({ accessToken, refreshToken, expiresIn: 900 });
 }
 
-async function signedInApp(): Promise<SessionApp> {
-  const app = sessionApp();
+async function signedInApp(secureStore = new InMemorySecureStore()): Promise<SessionApp> {
+  const app = sessionApp(secureStore);
   app.api
     .on('POST', '/v1/auth/login', () =>
       issuedSession({ accessToken: 'access-1', refreshToken: 'refresh-1', expiresIn: 900 }),
@@ -225,9 +227,10 @@ describe('session manager', () => {
       .on('POST', '/v1/auth/refresh', () => problem(401, 'invalid_refresh_token'))
       .on('GET', '/v1/me', () => problem(401, 'invalid_access_token'));
 
-    const { response } = await app.services.api.GET('/v1/me');
+    const result = await app.services.api.GET('/v1/me');
 
-    expect(response.status).toBe(401);
+    expect(result.response.status).toBe(409);
+    expect(problemOf(result).code).toBe('session_changed');
     expect(app.services.session.status.get()).toBe('signedOut');
     expect(await app.tokens.read()).toBeUndefined();
     expect(app.api.requestsTo('GET', '/v1/me')).toHaveLength(1);
@@ -298,6 +301,41 @@ describe('session storage', () => {
     expect(await bodyOf(app.api.requestsTo('POST', '/v1/auth/logout')[0])).toEqual({
       refreshToken: 'refresh-1',
     });
+  });
+
+  it('never restores on the next launch the tokens a failed sign-out could not delete', async () => {
+    const secureStore = new InMemorySecureStore();
+    const app = await signedInApp(secureStore);
+    secureStore.failDeletes = true;
+    await app.services.session.signOut();
+
+    const nextLaunch = sessionApp(secureStore);
+    await nextLaunch.services.session.restore();
+
+    expect(nextLaunch.services.session.status.get()).toBe('signedOut');
+    expect(nextLaunch.api.requests).toHaveLength(0);
+  });
+
+  it('saves refreshed tokens later when their first save fails', async () => {
+    const app = await signedInApp();
+    app.api
+      .on('POST', '/v1/auth/refresh', refreshingTo('access-2', 'refresh-2'))
+      .on('GET', '/v1/me', acceptingOnly('access-2'));
+    app.clock.advance(900_000);
+    app.secureStore.failWrites = true;
+    await app.services.api.GET('/v1/me');
+
+    expect((await app.tokens.read())?.refreshToken).toBe('refresh-1');
+
+    app.secureStore.failWrites = false;
+    const { data } = await app.services.api.GET('/v1/me');
+
+    expect(data).toEqual(ME);
+    expect(await app.tokens.read()).toMatchObject({
+      accessToken: 'access-2',
+      refreshToken: 'refresh-2',
+    });
+    expect(app.api.requestsTo('POST', '/v1/auth/refresh')).toHaveLength(1);
   });
 
   it('answers a storage problem and stays signed out when a sign-in cannot be saved', async () => {
@@ -418,5 +456,36 @@ describe('session storage', () => {
     expect(await bodyOf(app.api.requestsTo('POST', '/v1/auth/logout')[0])).toEqual({
       refreshToken: 'first-refresh',
     });
+  });
+
+  it('supersedes a sign-in whose save finishes after a newer attempt began', async () => {
+    const app = sessionApp();
+    let answerSecond: (response: Response) => void = () => undefined;
+    app.api
+      .on('POST', '/v1/auth/login', () =>
+        issuedSession({ accessToken: 'first-access', refreshToken: 'first-refresh' }),
+      )
+      .on('POST', '/v1/auth/register', () => new Promise((resolve) => (answerSecond = resolve)))
+      .on('POST', '/v1/auth/logout', () => noContent());
+    await app.services.session.restore();
+    const save = app.secureStore.holdNextWrite();
+
+    const first = app.services.emailAuth.signIn(CREDENTIALS);
+    await save.reached;
+    const second = app.services.emailAuth.register(CREDENTIALS);
+    save.release();
+
+    expect(await first).toMatchObject({ ok: false, problem: { code: 'sign_in_superseded' } });
+    expect(app.services.session.status.get()).toBe('signedOut');
+    expect(await app.tokens.read()).toBeUndefined();
+    expect(await bodyOf(app.api.requestsTo('POST', '/v1/auth/logout')[0])).toEqual({
+      refreshToken: 'first-refresh',
+    });
+
+    answerSecond(issuedSession({ accessToken: 'second-access', refreshToken: 'second-refresh' }));
+
+    expect((await second).ok).toBe(true);
+    expect(app.services.session.status.get()).toBe('signedIn');
+    expect((await app.tokens.read())?.refreshToken).toBe('second-refresh');
   });
 });

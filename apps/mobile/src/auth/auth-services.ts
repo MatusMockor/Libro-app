@@ -20,9 +20,13 @@ export interface GoogleAuthentication {
   signIn(): Promise<Outcome<void>>;
 }
 
+export interface PasswordResetCompletion {
+  readonly deviceSignedOut: boolean;
+}
+
 export interface PasswordRecovery {
   request(email: string): Promise<Outcome<void>>;
-  complete(token: string, password: string): Promise<Outcome<void>>;
+  complete(token: string, password: string): Promise<Outcome<PasswordResetCompletion>>;
 }
 
 export interface AccountRemoval {

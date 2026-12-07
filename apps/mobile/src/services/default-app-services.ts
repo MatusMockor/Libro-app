@@ -10,6 +10,6 @@ export function defaultAppServices(): AppServices {
     baseUrl: environment.apiUrl,
     appClient: environment.appClient,
     tokenStore: new SecureStoreTokenStore(),
-    googleIdTokens: new ExpoGoogleIdTokenProvider(environment.googleClientId),
+    googleIdTokens: new ExpoGoogleIdTokenProvider(environment.googleClient),
   });
 }

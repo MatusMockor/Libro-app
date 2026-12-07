@@ -1,8 +1,9 @@
 import type { ExpoConfig } from 'expo/config';
-import { googleRedirectScheme, isGoogleClientId } from './src/config/google-client';
 
 const DEVELOPMENT_API_URL = 'http://localhost:3000';
 const APP_SCHEME = 'readmore';
+const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
+const GOOGLE_REDIRECT_SCHEME_PREFIX = 'com.googleusercontent.apps.';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -19,7 +20,9 @@ export default function appConfig(): ExpoConfig {
     plugins: ['expo-router', 'expo-secure-store', 'expo-web-browser'],
     extra: {
       apiUrl: resolveApiUrl(process.env),
-      ...(googleIosClientId === undefined ? {} : { googleIosClientId }),
+      ...(googleIosClientId === undefined
+        ? {}
+        : { googleIosClientId, googleIosRedirectScheme: googleRedirectScheme(googleIosClientId) }),
     },
   };
 }
@@ -56,6 +59,14 @@ export function appSchemes(googleIosClientId: string | undefined): string[] {
   }
 
   return [APP_SCHEME, googleRedirectScheme(googleIosClientId)];
+}
+
+function googleRedirectScheme(clientId: string): string {
+  return `${GOOGLE_REDIRECT_SCHEME_PREFIX}${clientId.slice(0, -GOOGLE_CLIENT_ID_SUFFIX.length)}`;
+}
+
+function isGoogleClientId(value: string): boolean {
+  return value.endsWith(GOOGLE_CLIENT_ID_SUFFIX) && value.length > GOOGLE_CLIENT_ID_SUFFIX.length;
 }
 
 function isRelease(env: Environment): boolean {

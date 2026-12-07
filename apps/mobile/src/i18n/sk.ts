@@ -40,6 +40,8 @@ export const sk = {
   'auth.resetPassword.intro': 'Zvoľ si nové heslo. Na všetkých zariadeniach ťa potom odhlásime.',
   'auth.resetPassword.submit': 'Uložiť heslo',
   'auth.resetPassword.done': 'Heslo je zmenené. Prihlás sa novým heslom.',
+  'auth.resetPassword.deviceNotSignedOut':
+    'Uložené prihlásenie sa z tohto zariadenia nepodarilo vymazať. Ak ťa aplikácia po spustení prihlási, odhlás sa v nastaveniach.',
   'auth.resetPassword.missingToken': 'Odkaz na obnovu hesla je neúplný. Požiadaj o nový.',
   'auth.resetPassword.continue': 'Pokračovať na prihlásenie',
   'auth.errors.emailInvalid': 'Zadaj platný e-mail.',

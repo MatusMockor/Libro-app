@@ -5,16 +5,19 @@ import {
   fakeApi,
   fakeBrowser,
   GOOGLE_IOS_CLIENT_ID,
+  GOOGLE_REDIRECT_SCHEME,
   GOOGLE_REDIRECT_URI,
   GOOGLE_TOKEN_ENDPOINT,
 } from '../../support/fake-device';
 import { sha256 } from '../../support/sha256';
 import { googleIssuesIdToken } from '../../support/test-app';
 
+const GOOGLE_CLIENT = { clientId: GOOGLE_IOS_CLIENT_ID, redirectScheme: GOOGLE_REDIRECT_SCHEME };
+
 describe('expo google id token provider', () => {
   it('asks Google with the nonce, PKCE and the redirect uri and exchanges the code', async () => {
     googleIssuesIdToken(fakeApi(), 'issued-id-token');
-    const provider = new ExpoGoogleIdTokenProvider(GOOGLE_IOS_CLIENT_ID);
+    const provider = new ExpoGoogleIdTokenProvider(GOOGLE_CLIENT);
 
     const result = await provider.idTokenFor('server-nonce');
 
@@ -48,7 +51,7 @@ describe('expo google id token provider', () => {
   it('answers cancelled when the reader closes the browser', async () => {
     fakeBrowser.answer = 'cancel';
 
-    const result = await new ExpoGoogleIdTokenProvider(GOOGLE_IOS_CLIENT_ID).idTokenFor('nonce');
+    const result = await new ExpoGoogleIdTokenProvider(GOOGLE_CLIENT).idTokenFor('nonce');
 
     expect(result).toEqual({ kind: 'cancelled' });
     expect(fakeApi().requestsTo('POST', GOOGLE_TOKEN_ENDPOINT)).toHaveLength(0);
@@ -57,7 +60,7 @@ describe('expo google id token provider', () => {
   it('answers failed when Google refuses the code', async () => {
     fakeApi().on('POST', GOOGLE_TOKEN_ENDPOINT, () => problem(400, 'invalid_grant'));
 
-    const result = await new ExpoGoogleIdTokenProvider(GOOGLE_IOS_CLIENT_ID).idTokenFor('nonce');
+    const result = await new ExpoGoogleIdTokenProvider(GOOGLE_CLIENT).idTokenFor('nonce');
 
     expect(result).toEqual({ kind: 'failed' });
   });

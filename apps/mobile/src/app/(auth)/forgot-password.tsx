@@ -21,6 +21,7 @@ export default function ForgotPasswordScreen() {
 
   const submit = () =>
     submission.run(async () => {
+      setSent(false);
       const entered = email.trim();
       const invalid = emailProblem(entered);
       if (invalid !== undefined) {

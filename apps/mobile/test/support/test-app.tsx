@@ -22,10 +22,9 @@ export interface SessionApp {
   readonly tokens: SecureStoreTokenStore;
 }
 
-export function sessionApp(): SessionApp {
+export function sessionApp(secureStore = new InMemorySecureStore()): SessionApp {
   const api = new FakeApi();
   const clock = new ManualClock();
-  const secureStore = new InMemorySecureStore();
   const tokens = new SecureStoreTokenStore(secureStore);
   const services = createAppServices({
     baseUrl: API_URL,

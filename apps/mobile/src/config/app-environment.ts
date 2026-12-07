@@ -1,12 +1,12 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { appClientOf, type AppClient } from '../api/app-client';
-import { googleClientIdFor } from './google-client';
+import { googleClientFor, type GoogleClient } from './google-client';
 
 export interface AppEnvironment {
   readonly apiUrl: string;
   readonly appClient: AppClient | undefined;
-  readonly googleClientId: string | undefined;
+  readonly googleClient: GoogleClient | undefined;
 }
 
 export function appEnvironment(): AppEnvironment {
@@ -21,6 +21,6 @@ export function appEnvironment(): AppEnvironment {
   return {
     apiUrl,
     appClient,
-    googleClientId: googleClientIdFor(appClient, config.extra?.googleIosClientId),
+    googleClient: googleClientFor(appClient, config.extra),
   };
 }

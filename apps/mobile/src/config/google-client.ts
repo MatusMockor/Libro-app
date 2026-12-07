@@ -1,23 +1,28 @@
 import type { AppClient } from '../api/app-client';
 
-const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
-const GOOGLE_REDIRECT_SCHEME_PREFIX = 'com.googleusercontent.apps.';
-
-export function googleRedirectScheme(clientId: string): string {
-  return `${GOOGLE_REDIRECT_SCHEME_PREFIX}${clientId.slice(0, -GOOGLE_CLIENT_ID_SUFFIX.length)}`;
+export interface GoogleClient {
+  readonly clientId: string;
+  readonly redirectScheme: string;
 }
 
-export function isGoogleClientId(value: string): boolean {
-  return value.endsWith(GOOGLE_CLIENT_ID_SUFFIX) && value.length > GOOGLE_CLIENT_ID_SUFFIX.length;
+export interface GoogleClientConfig {
+  readonly googleIosClientId?: unknown;
+  readonly googleIosRedirectScheme?: unknown;
 }
 
-export function googleClientIdFor(
+export function googleClientFor(
   appClient: AppClient | undefined,
-  iosClientId: unknown,
-): string | undefined {
-  if (appClient?.platform !== 'ios' || typeof iosClientId !== 'string') {
+  config: GoogleClientConfig | undefined,
+): GoogleClient | undefined {
+  if (appClient?.platform !== 'ios') {
     return undefined;
   }
 
-  return iosClientId;
+  const clientId = config?.googleIosClientId;
+  const redirectScheme = config?.googleIosRedirectScheme;
+  if (typeof clientId !== 'string' || typeof redirectScheme !== 'string') {
+    return undefined;
+  }
+
+  return { clientId, redirectScheme };
 }

@@ -5,12 +5,7 @@ import type { Clock } from './clock';
 import { ObservableValue, type ReadableValue } from './observable-value';
 import { clientProblem, failed, succeeded, type Outcome } from './outcome';
 import { SerialQueue } from './serial-queue';
-import type {
-  SessionEnding,
-  SessionGenerations,
-  SignInAttempt,
-  SignInAttempts,
-} from './session-ports';
+import type { SessionGenerations, SignInAttempt, SignInAttempts } from './session-ports';
 
 export const REFRESH_AHEAD_MS = 60_000;
 export const SIGN_IN_SUPERSEDED = 'sign_in_superseded';
@@ -28,7 +23,7 @@ export interface SessionManagerOptions {
 }
 
 export class SessionManager
-  implements SessionCredentials, SessionControl, SignInAttempts, SessionEnding, SessionGenerations
+  implements SessionCredentials, SessionControl, SignInAttempts, SessionGenerations
 {
   private readonly store: TokenStore;
   private readonly api: SessionRenewalApi;
@@ -37,6 +32,7 @@ export class SessionManager
   private readonly authStatus = new ObservableValue<AuthStatus>('restoring');
   private tokens: SessionTokens | undefined;
   private refreshing: Promise<void> | undefined;
+  private tokensUnsaved = false;
   private generation = 0;
   private attempts = 0;
   private endings = 0;
@@ -90,6 +86,8 @@ export class SessionManager
       await this.refreshOnce();
     }
 
+    await this.saveUnsavedTokens();
+
     return this.bound();
   }
 
@@ -113,11 +111,10 @@ export class SessionManager
     return ended;
   }
 
-  async end(): Promise<Outcome<void>> {
+  private async end(): Promise<Outcome<void>> {
     this.generation += 1;
     this.endings += 1;
-    this.tokens = undefined;
-    this.refreshing = undefined;
+    this.forgetTokens();
     this.authStatus.set('signedOut');
     const cleared = await this.storage
       .run(() => this.store.clear())
@@ -151,7 +148,7 @@ export class SessionManager
 
     this.generation += 1;
     const generation = this.generation;
-    this.refreshing = undefined;
+    this.forgetTokens();
     const tokens = this.tokensOf(session);
     this.tokens = tokens;
     const saved = await this.persist(tokens);
@@ -159,9 +156,13 @@ export class SessionManager
       return this.discard(session);
     }
 
+    if (attempt !== this.attempts) {
+      return this.supersede(session);
+    }
+
     if (!saved) {
       this.generation += 1;
-      this.tokens = undefined;
+      this.forgetTokens();
       await this.api.logout(session.refreshToken);
 
       return failed(clientProblem(STORAGE_UNAVAILABLE));
@@ -170,6 +171,14 @@ export class SessionManager
     this.authStatus.set('signedIn');
 
     return succeeded(undefined);
+  }
+
+  private async supersede(session: IssuedSession): Promise<Outcome<void>> {
+    this.generation += 1;
+    this.forgetTokens();
+    await this.storage.run(() => this.store.clear()).catch(() => undefined);
+
+    return this.discard(session);
   }
 
   private async discard(session: IssuedSession): Promise<Outcome<void>> {
@@ -213,7 +222,26 @@ export class SessionManager
 
     const renewed = this.tokensOf(outcome.value);
     this.tokens = renewed;
-    await this.persist(renewed);
+    this.tokensUnsaved = true;
+    await this.saveUnsavedTokens();
+  }
+
+  private async saveUnsavedTokens(): Promise<void> {
+    const tokens = this.tokens;
+    if (!this.tokensUnsaved || tokens === undefined) {
+      return;
+    }
+
+    const saved = await this.persist(tokens);
+    if (saved && this.tokens === tokens) {
+      this.tokensUnsaved = false;
+    }
+  }
+
+  private forgetTokens(): void {
+    this.tokens = undefined;
+    this.refreshing = undefined;
+    this.tokensUnsaved = false;
   }
 
   private async endIfRejected(generation: number, code: string): Promise<void> {
