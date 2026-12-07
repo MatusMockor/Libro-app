@@ -21,6 +21,7 @@ import type { GoogleIdTokenProvider } from '../auth/google/google-id-token-provi
 import { ObservableValue, type ReadableValue } from '../auth/observable-value';
 import { PasswordReset } from '../auth/password-reset';
 import { SessionManager } from '../auth/session-manager';
+import { createHomeServices, type HomeServices } from '../home/home-services';
 
 export interface AppServices {
   readonly api: ApiClient;
@@ -30,6 +31,7 @@ export interface AppServices {
   readonly googleAuth: GoogleAuthentication;
   readonly passwordRecovery: PasswordRecovery;
   readonly accountRemoval: AccountRemoval;
+  readonly home: HomeServices;
 }
 
 export interface AppServicesDependencies {
@@ -68,5 +70,6 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     googleAuth,
     passwordRecovery: new PasswordReset(authApi, sessions),
     accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
+    home: createHomeServices(api),
   };
 }
