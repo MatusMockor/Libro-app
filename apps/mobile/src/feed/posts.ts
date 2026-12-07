@@ -1,7 +1,9 @@
 import type { components } from '@libro/contracts';
 import type { ApiClient } from '../api';
 import { settle, type Outcome } from '../auth/outcome';
-import { mapOutcome, offsetPage, type Page } from '../home/page';
+import { mapOutcome } from '../data/map-outcome';
+import { offsetPage, type Page } from '../data/paging';
+import type { PhotoPickOptions } from '../media/photo-picker';
 import type { Post } from './activity-feed';
 
 export type BookChoice = components['schemas']['BookSearch']['items'][number];
@@ -11,11 +13,14 @@ export const POST_PLACE_MAX_LENGTH = 100;
 export const BOOK_QUERY_MIN_LENGTH = 2;
 export const BOOK_QUERY_MAX_LENGTH = 100;
 export const BOOK_RESULTS_PAGE_SIZE = 8;
+export const MAX_POST_PHOTOS = 4;
+export const POST_PHOTO: PhotoPickOptions = { squareCrop: false, reencodeAsJpeg: false };
 
 export interface NewPost {
   readonly text: string;
   readonly place: string;
   readonly workId: string | undefined;
+  readonly photoIds: readonly string[];
 }
 
 export interface Posts {
@@ -35,14 +40,16 @@ export class HttpPosts implements Posts {
   }
 
   create(post: NewPost): Promise<Outcome<Post>> {
+    const text = post.text.trim();
     const place = post.place.trim();
 
     return settle(() =>
       this.client.POST('/v1/posts', {
         body: {
-          text: post.text.trim(),
+          text: text === '' ? null : text,
           workId: post.workId ?? null,
           place: place === '' ? null : place,
+          photoIds: [...post.photoIds],
         },
       }),
     );

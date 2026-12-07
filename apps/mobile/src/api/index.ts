@@ -1,7 +1,14 @@
 export { APP_PLATFORMS, appClientOf } from './app-client';
 export type { AppClient, AppPlatform } from './app-client';
-export { createApiClient, problemOf } from './client';
-export type { ApiClient, ApiClientOptions, FailedApiResult, Fetch } from './client';
+export { createApiClient, problemOf, sessionBoundClients } from './client';
+export type {
+  ApiClient,
+  ApiClientOptions,
+  FailedApiResult,
+  Fetch,
+  SessionBoundClientOptions,
+  SessionBoundClients,
+} from './client';
 export {
   APP_UPDATE_REQUIRED,
   isAppUpdateRequired,

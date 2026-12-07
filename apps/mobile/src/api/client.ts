@@ -1,9 +1,9 @@
 import type { paths } from '@libro/contracts';
-import createClient, { type Client } from 'openapi-fetch';
+import createClient, { type Client, type Middleware } from 'openapi-fetch';
 import type { AppClient } from './app-client';
-import { authenticatedFetch } from './authenticated-fetch';
+import { authenticatedFetch, sessionBoundFetch } from './authenticated-fetch';
 import type { Fetch } from './http';
-import { appClientHeaders, appUpdateRequiredListener } from './middleware';
+import { appClientHeaders, appUpdateRequiredListener, onlyThroughTransport } from './middleware';
 import { toApiProblem, type ApiProblem } from './problem';
 import type { SessionCredentials } from './session-credentials';
 
@@ -19,15 +19,50 @@ export interface ApiClientOptions {
   readonly fetch?: Fetch;
 }
 
+export interface SessionBoundClientOptions extends ApiClientOptions {
+  readonly credentials: SessionCredentials;
+}
+
+export interface SessionBoundClients {
+  boundTo(generation: number): ApiClient;
+}
+
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const apiOrigin = new URL(options.baseUrl).origin;
+
+  return clientOver(options, apiOrigin, unboundTransport(options, apiOrigin));
+}
+
+export function sessionBoundClients(options: SessionBoundClientOptions): SessionBoundClients {
+  const apiOrigin = new URL(options.baseUrl).origin;
+
+  return {
+    boundTo: (generation) => {
+      const transport = sessionBoundFetch(
+        senderOf(options),
+        options.credentials,
+        apiOrigin,
+        generation,
+      );
+
+      return clientOver(options, apiOrigin, transport, [onlyThroughTransport(transport)]);
+    },
+  };
+}
+
+function clientOver(
+  options: ApiClientOptions,
+  apiOrigin: string,
+  transport: Fetch,
+  guards: readonly Middleware[] = [],
+): ApiClient {
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     redirect: 'error',
-    fetch: transportFor(options, apiOrigin),
+    fetch: transport,
   });
 
-  client.use(appUpdateRequiredListener(options.onAppUpdateRequired, apiOrigin));
+  client.use(...guards, appUpdateRequiredListener(options.onAppUpdateRequired, apiOrigin));
   if (options.appClient !== undefined) {
     client.use(appClientHeaders(options.appClient, apiOrigin));
   }
@@ -35,8 +70,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   return client;
 }
 
-function transportFor(options: ApiClientOptions, apiOrigin: string): Fetch {
-  const send: Fetch = (request) => (options.fetch ?? globalThis.fetch)(request);
+function senderOf(options: ApiClientOptions): Fetch {
+  return (request) => (options.fetch ?? globalThis.fetch)(request);
+}
+
+function unboundTransport(options: ApiClientOptions, apiOrigin: string): Fetch {
+  const send = senderOf(options);
   if (options.credentials === undefined) {
     return send;
   }

@@ -5,6 +5,7 @@ import {
   isAppUpdateRequired,
   problemOf,
   SecureStoreTokenStore,
+  sessionBoundClients,
   type ApiClientOptions,
   type AppClient,
   type Fetch,
@@ -298,5 +299,53 @@ describe('api client', () => {
       detail: undefined,
       errors: [],
     });
+  });
+});
+
+describe('session bound clients', () => {
+  async function boundClient(server: FakeServer) {
+    const sessions = await sessionWith(server, SIGNED_IN);
+    const client = sessionBoundClients({
+      baseUrl: BASE_URL,
+      appClient: IOS_CLIENT,
+      onAppUpdateRequired: () => undefined,
+      credentials: sessions,
+      fetch: server.fetch,
+    }).boundTo(sessions.currentGeneration());
+    server.requests.length = 0;
+
+    return client;
+  }
+
+  it('sends a request of the current session with its token', async () => {
+    const server = serverAnswering(() => json(200, { id: 'user-1', email: 'reader@example.com' }));
+    const client = await boundClient(server);
+
+    const { response } = await client.GET('/v1/me');
+
+    expect(response.status).toBe(200);
+    expect(server.requests[0]?.headers.get('Authorization')).toBe('Bearer access-token');
+  });
+
+  it('answers session_changed without sending a request to another origin', async () => {
+    const server = serverAnswering(() => json(200, { status: 'ok' }));
+    const client = await boundClient(server);
+
+    const result = await client.GET('/health', { baseUrl: 'https://elsewhere.test' });
+
+    expect(problemOf(result).code).toBe('session_changed');
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it('answers session_changed without sending a request through another fetch', async () => {
+    const server = serverAnswering(() => json(200, { status: 'ok' }));
+    const other = serverAnswering(() => json(200, { status: 'ok' }));
+    const client = await boundClient(server);
+
+    const result = await client.GET('/v1/me', { fetch: other.fetch });
+
+    expect(problemOf(result).code).toBe('session_changed');
+    expect(server.requests).toHaveLength(0);
+    expect(other.requests).toHaveLength(0);
   });
 });
