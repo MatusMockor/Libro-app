@@ -58,6 +58,7 @@ describe('new post', () => {
       text: 'Čapek je stále aktuálny.',
       workId: KRAKATIT.id,
       place: 'park',
+      photoIds: [],
     });
   });
 
@@ -99,6 +100,7 @@ describe('new post', () => {
       text: 'Ešte jedna myšlienka',
       workId: null,
       place: null,
+      photoIds: [],
     });
   });
 

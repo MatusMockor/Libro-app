@@ -3,11 +3,13 @@ import { StyleSheet, Text } from 'react-native';
 import type { ApiProblem } from '../../api';
 import { BookPicker } from '../../components/home/book-picker';
 import { DetailFrame } from '../../components/home/detail-frame';
+import { PostPhotoPicker } from '../../components/home/post-photo-picker';
 import { InlineProblem } from '../../components/home/state-views';
 import { TextArea } from '../../components/home/text-area';
 import { FormMessage } from '../../components/form-message';
 import { PrimaryButton } from '../../components/primary-button';
 import { POST_PLACE_MAX_LENGTH, POST_TEXT_MAX_LENGTH, type BookChoice } from '../../feed/posts';
+import { usePostPhotos } from '../../feed/use-post-photos';
 import { textLength } from '../../home/format';
 import { t } from '../../i18n';
 import { useAppServices } from '../../services/app-services-context';
@@ -22,6 +24,33 @@ export default function NewPostScreen() {
   const [book, setBook] = useState<BookChoice | undefined>(undefined);
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
   const [published, setPublished] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const photos = usePostPhotos();
+  const locked = submission.busy;
+
+  const publish = async () => {
+    setProblem(undefined);
+    const uploaded = await photos.upload();
+    if (!uploaded.ok) {
+      setProblem(uploaded.problem);
+      return;
+    }
+
+    if (photos.left()) {
+      return;
+    }
+
+    const photoIds = uploaded.value;
+    const outcome = await photos.carry(photoIds, () =>
+      home.posts.create({ text, place, workId: book?.id, photoIds }),
+    );
+    if (!outcome.ok) {
+      setProblem(outcome.problem);
+      return;
+    }
+
+    setPublished(true);
+  };
 
   if (published) {
     return (
@@ -33,7 +62,7 @@ export default function NewPostScreen() {
 
   const textCount = textLength(text);
   const valid =
-    textCount > 0 &&
+    (textCount > 0 || photos.photos.length > 0) &&
     textCount <= POST_TEXT_MAX_LENGTH &&
     textLength(place) <= POST_PLACE_MAX_LENGTH;
 
@@ -43,31 +72,60 @@ export default function NewPostScreen() {
       <TextArea
         label={t('feed.postText')}
         value={text}
-        onChangeText={setText}
+        onChangeText={(next) => {
+          if (!locked) {
+            setText(next);
+          }
+        }}
         maxLength={POST_TEXT_MAX_LENGTH}
       />
-      <BookPicker selected={book} onSelect={setBook} />
+      <PostPhotoPicker
+        photos={photos.photos}
+        canAdd={photos.canAdd}
+        disabled={locked}
+        onAdd={() =>
+          void submission.run(async () => {
+            setProblem(undefined);
+            setProblem(await photos.pick());
+          })
+        }
+        onRemove={(key) => {
+          if (!locked) {
+            photos.remove(key);
+          }
+        }}
+      />
+      <BookPicker
+        selected={book}
+        onSelect={(next) => {
+          if (!locked) {
+            setBook(next);
+          }
+        }}
+      />
       <TextArea
         label={t('feed.postPlace')}
         value={place}
-        onChangeText={setPlace}
+        onChangeText={(next) => {
+          if (!locked) {
+            setPlace(next);
+          }
+        }}
         maxLength={POST_PLACE_MAX_LENGTH}
         multiline={false}
       />
       <InlineProblem problem={problem} />
       <PrimaryButton
-        label={t('feed.publish')}
-        disabled={!valid || submission.busy}
+        label={publishing ? t('feed.publishing') : t('feed.publish')}
+        disabled={!valid || locked}
         onPress={() =>
           void submission.run(async () => {
-            setProblem(undefined);
-            const outcome = await home.posts.create({ text, place, workId: book?.id });
-            if (!outcome.ok) {
-              setProblem(outcome.problem);
-              return;
+            setPublishing(true);
+            try {
+              await publish();
+            } finally {
+              setPublishing(false);
             }
-
-            setPublished(true);
           })
         }
       />

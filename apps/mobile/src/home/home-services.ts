@@ -4,6 +4,8 @@ import { HttpActivityFeed, type ActivityFeed, type PostResponses } from '../feed
 import { HttpEncouragements, type Encouragements } from '../feed/encouragements';
 import { HttpPostReports, type PostReports } from '../feed/post-reports';
 import { HttpPosts, type Posts } from '../feed/posts';
+import type { MediaUploads } from '../media/media-uploads';
+import type { PhotoPicker } from '../media/photo-picker';
 import { HttpCurrentReader, type CurrentReader } from './current-reader';
 import { HttpGrowingTrees, type GrowingTrees } from './growing-trees';
 import { HttpLiveReading, type LiveReading } from './live-reading';
@@ -18,9 +20,18 @@ export interface HomeServices {
   readonly posts: Posts;
   readonly encouragements: Encouragements;
   readonly postReports: PostReports;
+  readonly photoPicker: PhotoPicker;
+  readonly photoUploads: MediaUploads;
 }
 
-export function createHomeServices(api: ApiClient): HomeServices {
+export interface HomeServicesDependencies {
+  readonly api: ApiClient;
+  readonly photoPicker: PhotoPicker;
+  readonly photoUploads: MediaUploads;
+}
+
+export function createHomeServices(dependencies: HomeServicesDependencies): HomeServices {
+  const { api, photoPicker, photoUploads } = dependencies;
   const feed = new HttpActivityFeed(api);
 
   return {
@@ -33,5 +44,7 @@ export function createHomeServices(api: ApiClient): HomeServices {
     posts: new HttpPosts(api),
     encouragements: new HttpEncouragements(api),
     postReports: new HttpPostReports(api),
+    photoPicker,
+    photoUploads,
   };
 }
