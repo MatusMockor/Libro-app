@@ -1,0 +1,105 @@
+import type { ReactNode } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import type { ApiProblem } from '../../api';
+import { homeMessageOf } from '../../home/home-problem-messages';
+import type { Remote } from '../../home/use-remote';
+import { t } from '../../i18n';
+import { colors, spacing, typography } from '../../theme/tokens';
+import { SmallButton } from './small-button';
+
+export function LoadingState() {
+  return (
+    <View style={styles.box}>
+      <ActivityIndicator accessibilityLabel={t('common.loading')} color={colors.primary} />
+    </View>
+  );
+}
+
+interface ProblemStateProps {
+  readonly problem: ApiProblem;
+  readonly onRetry: () => void;
+}
+
+export function ProblemState({ problem, onRetry }: ProblemStateProps) {
+  const message = homeMessageOf(problem);
+  if (message === undefined) {
+    return null;
+  }
+
+  return (
+    <View style={styles.box}>
+      <Text role="alert" style={styles.problem}>
+        {message}
+      </Text>
+      <SmallButton label={t('home.retry')} onPress={onRetry} />
+    </View>
+  );
+}
+
+interface EmptyStateProps {
+  readonly message: string;
+}
+
+export function EmptyState({ message }: EmptyStateProps) {
+  return (
+    <View style={styles.box}>
+      <Text style={styles.empty}>{message}</Text>
+    </View>
+  );
+}
+
+interface InlineProblemProps {
+  readonly problem: ApiProblem | undefined;
+}
+
+export function InlineProblem({ problem }: InlineProblemProps) {
+  const message = problem === undefined ? undefined : homeMessageOf(problem);
+  if (message === undefined) {
+    return null;
+  }
+
+  return (
+    <Text accessibilityLiveRegion="polite" role="alert" style={styles.inline}>
+      {message}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.lg,
+  },
+  problem: {
+    ...typography.body,
+    color: colors.error,
+    textAlign: 'center',
+  },
+  empty: {
+    ...typography.body,
+    color: colors.textMuted,
+    textAlign: 'center',
+  },
+  inline: {
+    ...typography.caption,
+    color: colors.error,
+  },
+});
+
+interface RemoteViewProps<T> {
+  readonly remote: Remote<T>;
+  readonly children: (value: T) => ReactNode;
+}
+
+export function RemoteView<T>({ remote, children }: RemoteViewProps<T>) {
+  if (remote.state.status === 'loading') {
+    return <LoadingState />;
+  }
+
+  if (remote.state.status === 'failed') {
+    return <ProblemState problem={remote.state.problem} onRetry={remote.retry} />;
+  }
+
+  return children(remote.state.value);
+}

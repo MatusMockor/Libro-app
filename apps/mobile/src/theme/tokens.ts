@@ -52,6 +52,8 @@ export const sizes = {
   treeLarge: 300,
   starButton: 44,
   photoPreview: 120,
+  minTouchTarget: 44,
+  multilineInputHeight: 144,
 } as const;
 
 export const typography = {

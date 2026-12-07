@@ -27,6 +27,7 @@ import {
   UNAVAILABLE_PHOTO_LIBRARY,
   type ReadingServices,
 } from '../reading/reading-services';
+import { createHomeServices, type HomeServices } from '../home/home-services';
 
 export interface AppServices {
   readonly api: ApiClient;
@@ -37,6 +38,7 @@ export interface AppServices {
   readonly passwordRecovery: PasswordRecovery;
   readonly accountRemoval: AccountRemoval;
   readonly reading: ReadingServices;
+  readonly home: HomeServices;
 }
 
 export interface AppServicesDependencies {
@@ -81,5 +83,6 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
       photoLibrary: dependencies.photoLibrary ?? UNAVAILABLE_PHOTO_LIBRARY,
       clock: dependencies.clock ?? systemClock,
     }),
+    home: createHomeServices(api),
   };
 }
