@@ -13,6 +13,7 @@ interface SegmentedControlProps<K extends string> {
   readonly onSelect: (key: K) => void;
   readonly role?: 'tab' | 'radio';
   readonly testID?: string;
+  readonly disabled?: boolean;
 }
 
 export function SegmentedControl<K extends string>({
@@ -22,6 +23,7 @@ export function SegmentedControl<K extends string>({
   onSelect,
   role = 'tab',
   testID,
+  disabled = false,
 }: SegmentedControlProps<K>) {
   return (
     <View
@@ -37,7 +39,10 @@ export function SegmentedControl<K extends string>({
           <Pressable
             key={segment.key}
             accessibilityRole={role}
-            accessibilityState={role === 'tab' ? { selected: active } : { checked: active }}
+            accessibilityState={
+              role === 'tab' ? { selected: active, disabled } : { checked: active, disabled }
+            }
+            disabled={disabled}
             onPress={() => {
               onSelect(segment.key);
             }}

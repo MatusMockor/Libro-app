@@ -1,6 +1,7 @@
 import type { ApiProblem } from '../api';
 import { messageOf } from '../auth/problem-messages';
 import type { MessageKey } from '../i18n';
+import { PHOTO_PICKER_FAILED } from './http-avatar-changes';
 
 const PROFILE_PROBLEM_MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ['handle_taken', 'profile.errors.handleTaken'],
@@ -19,6 +20,7 @@ const PROFILE_PROBLEM_MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string
   ['cannot_report_own_content', 'profile.errors.cannotReportOwn'],
   ['profile_provisioning_unavailable', 'profile.errors.provisioning'],
   ['want_to_read_limit_reached', 'library.errors.limit'],
+  [PHOTO_PICKER_FAILED, 'profile.errors.photoPickerFailed'],
 ]);
 
 export function profileMessageOf(problem: ApiProblem): MessageKey | undefined {

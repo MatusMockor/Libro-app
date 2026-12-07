@@ -75,6 +75,7 @@ export default function PrivacyScreen() {
                 <SegmentedControl
                   label={t(READING_LABELS[key])}
                   role="radio"
+                  disabled={submission.busy}
                   testID={`privacy-${key}`}
                   segments={AUDIENCES}
                   selected={known(AUDIENCES, state.reading[key])}
@@ -91,6 +92,7 @@ export default function PrivacyScreen() {
               <SegmentedControl
                 label={t('profile.privacy.followLists')}
                 role="radio"
+                disabled={submission.busy}
                 testID="privacy-followLists"
                 segments={FOLLOW_LIST_AUDIENCES}
                 selected={known(FOLLOW_LIST_AUDIENCES, state.followLists)}

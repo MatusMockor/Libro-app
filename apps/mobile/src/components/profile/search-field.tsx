@@ -5,15 +5,17 @@ interface SearchFieldProps {
   readonly label: string;
   readonly value: string;
   readonly onChangeText: (value: string) => void;
+  readonly maxLength: number;
 }
 
-export function SearchField({ label, value, onChangeText }: SearchFieldProps) {
+export function SearchField({ label, value, onChangeText, maxLength }: SearchFieldProps) {
   return (
     <TextInput
       accessibilityLabel={label}
       autoCapitalize="none"
       autoCorrect={false}
       clearButtonMode="while-editing"
+      maxLength={maxLength}
       onChangeText={onChangeText}
       placeholder={label}
       placeholderTextColor={colors.textMuted}

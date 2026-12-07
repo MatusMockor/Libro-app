@@ -107,8 +107,13 @@ describe('privacy', () => {
 
   it('lists blocked readers and unblocks one', async () => {
     const device = await privacyDevice();
-    device.api.on('GET', '/v1/me/blocks', () => json(200, page([summary()])));
-    device.api.on('DELETE', `/v1/profiles/${JANA_ID}/block`, () => noContent());
+    let unblocked = false;
+    device.api.on('GET', '/v1/me/blocks', () => json(200, page(unblocked ? [] : [summary()])));
+    device.api.on('DELETE', `/v1/profiles/${JANA_ID}/block`, () => {
+      unblocked = true;
+
+      return noContent();
+    });
     await renderApp('/profile-privacy');
 
     await press('Zablokovaní čitatelia');

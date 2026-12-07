@@ -127,7 +127,9 @@ describe('own profile', () => {
     expect(screen.getByText('Košatý strom · Dočítané 1. 10. 2026')).toBeTruthy();
     expect(queryOf(device.api.requestsTo('GET', '/v1/me/forest')[0], 'offset')).toBe('0');
 
-    await fireEvent.press(screen.getByRole('button', { name: BOOK.title }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Malý princ, Mladý strom · Dočítané 20. 11. 2026' }),
+    );
 
     expect(await screen.findByText('Strom')).toBeTruthy();
     expect(await screen.findByText('2 h 30 min')).toBeTruthy();
@@ -204,7 +206,11 @@ describe('own profile', () => {
     expect(screen.getByText('@jana.novakova')).toBeTruthy();
     expect(screen).toHavePathname(`/people/${MY_ID}/followers`);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Jana Nováková' }));
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Jana Nováková, @jana.novakova, Oficiálny účet Libro',
+      }),
+    );
 
     expect(await screen.findByText('Tento profil neexistuje.')).toBeTruthy();
   });
@@ -213,6 +219,7 @@ describe('own profile', () => {
 describe('library', () => {
   it('shows the shelves and removes a book I no longer want to read', async () => {
     const device = await signedInReader();
+    let removed = false;
     device.api.on('GET', '/v1/me/library', (request) => {
       const shelf = new URL(request.url).searchParams.get('shelf');
       if (shelf === 'read') {
@@ -231,9 +238,13 @@ describe('library', () => {
         );
       }
 
-      return json(200, page(shelf === 'want_to_read' ? [libraryItem()] : []));
+      return json(200, page(shelf === 'want_to_read' && !removed ? [libraryItem()] : []));
     });
-    device.api.on('DELETE', `/v1/me/library/want-to-read/${BOOK.id}`, () => noContent());
+    device.api.on('DELETE', `/v1/me/library/want-to-read/${BOOK.id}`, () => {
+      removed = true;
+
+      return noContent();
+    });
     await renderApp('/profile');
 
     await openSection('Knižnica');
@@ -261,7 +272,7 @@ describe('library', () => {
     const shelves = device.api
       .requestsTo('GET', '/v1/me/library')
       .map((request) => queryOf(request, 'shelf'));
-    expect(shelves).toEqual(['want_to_read', 'reading', 'read']);
+    expect(shelves).toEqual(['want_to_read', 'want_to_read', 'reading', 'read']);
   });
 
   it('adds a book to want to read through book search', async () => {

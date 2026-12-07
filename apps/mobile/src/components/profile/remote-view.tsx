@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { t } from '../../i18n';
+import { isNotFound } from '../../profile/not-found';
 import type { Remote } from '../../profile/use-remote';
 import { LoadingScreen } from '../loading-screen';
 import { StateMessage } from './state-message';
@@ -10,8 +11,6 @@ interface RemoteViewProps<T> {
   readonly notFoundMessage?: string;
   readonly children: (value: T) => ReactNode;
 }
-
-const NOT_FOUND = 404;
 
 export function RemoteView<T>({
   remote,
@@ -25,7 +24,7 @@ export function RemoteView<T>({
 
   if (
     remote.state.status === 'failed' &&
-    remote.state.problem.status === NOT_FOUND &&
+    isNotFound(remote.state.problem) &&
     notFoundMessage !== undefined
   ) {
     return <StateMessage message={notFoundMessage} />;

@@ -8,23 +8,23 @@ import { withFollowing } from '../../profile/person';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import type { Profile } from '../../profile/profile-types';
 import { useAppServices } from '../../services/app-services-context';
-import { useSubmission } from '../../services/use-submission';
+import type { Submission } from '../../services/use-submission';
 import { colors, spacing, typography } from '../../theme/tokens';
 import { FormMessage } from '../form-message';
 import { OutlineButton } from '../outline-button';
 import { PrimaryButton } from '../primary-button';
 import { TextButton } from '../text-button';
 
-interface PersonActionsProps {
+interface FollowButtonProps {
   readonly profile: Profile;
+  readonly submission: Submission;
   readonly onChange: (profile: Profile) => void;
 }
 
 type BlockState = 'none' | 'confirming' | 'blocked';
 
-export function FollowButton({ profile, onChange }: PersonActionsProps) {
+export function FollowButton({ profile, submission, onChange }: FollowButtonProps) {
   const { profile: services } = useAppServices();
-  const submission = useSubmission();
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
 
   const toggle = () =>
@@ -63,10 +63,15 @@ export function FollowButton({ profile, onChange }: PersonActionsProps) {
   );
 }
 
-export function SafetyActions({ profile, onChange }: PersonActionsProps) {
+interface SafetyActionsProps {
+  readonly userId: string;
+  readonly submission: Submission;
+  readonly onBlockedChange: (blocked: boolean) => void;
+}
+
+export function SafetyActions({ userId, submission, onBlockedChange }: SafetyActionsProps) {
   const router = useRouter();
   const { profile: services } = useAppServices();
-  const submission = useSubmission();
   const [blockState, setBlockState] = useState<BlockState>('none');
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
 
@@ -81,9 +86,7 @@ export function SafetyActions({ profile, onChange }: PersonActionsProps) {
       }
 
       setBlockState(next);
-      if (next === 'blocked') {
-        onChange(withFollowing(profile, false));
-      }
+      onBlockedChange(next === 'blocked');
     });
 
   return (
@@ -94,7 +97,7 @@ export function SafetyActions({ profile, onChange }: PersonActionsProps) {
           <OutlineButton
             label={t('profile.unblock')}
             disabled={submission.busy}
-            onPress={() => void run(() => services.social.unblock(profile.userId), 'none')}
+            onPress={() => void run(() => services.social.unblock(userId), 'none')}
           />
         </>
       ) : null}
@@ -104,7 +107,7 @@ export function SafetyActions({ profile, onChange }: PersonActionsProps) {
           <PrimaryButton
             label={t('profile.block.confirmAction')}
             disabled={submission.busy}
-            onPress={() => void run(() => services.social.block(profile.userId), 'blocked')}
+            onPress={() => void run(() => services.social.block(userId), 'blocked')}
           />
           <TextButton
             label={t('profile.block.cancel')}
@@ -126,7 +129,7 @@ export function SafetyActions({ profile, onChange }: PersonActionsProps) {
       <TextButton
         label={t('profile.report.action')}
         onPress={() => {
-          router.push({ pathname: '/people/[userId]/report', params: { userId: profile.userId } });
+          router.push({ pathname: '/people/[userId]/report', params: { userId } });
         }}
       />
     </View>

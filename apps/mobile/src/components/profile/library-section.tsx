@@ -64,7 +64,7 @@ function ShelfList({ shelf }: { readonly shelf: Shelf }) {
       return;
     }
 
-    list.update((items) => items.filter((candidate) => candidate.workId !== item.workId));
+    await list.reload();
   };
 
   const openTree = (readingId: string | null) => {

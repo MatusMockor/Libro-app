@@ -33,7 +33,7 @@ export default function BlockedProfilesScreen() {
       return;
     }
 
-    list.update((items) => items.filter((item) => item.userId !== summary.userId));
+    await list.reload();
   };
 
   return (

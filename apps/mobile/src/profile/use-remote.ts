@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
 import type { Outcome } from '../auth/outcome';
+import { isNotFound } from './not-found';
 
 export type RemoteState<T> =
   | { readonly status: 'loading' }
@@ -48,7 +49,7 @@ function nextState<T>(current: RemoteState<T>, outcome: Outcome<T>): RemoteState
     return { status: 'loaded', value: outcome.value };
   }
 
-  if (current.status === 'loaded') {
+  if (current.status === 'loaded' && !isNotFound(outcome.problem)) {
     return current;
   }
 

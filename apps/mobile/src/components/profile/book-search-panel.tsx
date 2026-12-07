@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { t } from '../../i18n';
 import type { BookSummary } from '../../profile/profile-types';
+import { BOOK_QUERY_MAX_LENGTH } from '../../profile/search-query';
 import { fill } from '../../profile/text-format';
 import { useBookSearch } from '../../profile/use-book-search';
 import { colors, spacing } from '../../theme/tokens';
@@ -29,7 +30,12 @@ export function BookSearchPanel({
 
   return (
     <View style={styles.panel}>
-      <SearchField label={t('profile.bookSearch.field')} value={query} onChangeText={setQuery} />
+      <SearchField
+        label={t('profile.bookSearch.field')}
+        value={query}
+        onChangeText={setQuery}
+        maxLength={BOOK_QUERY_MAX_LENGTH}
+      />
       {search.status === 'idle' ? <StateMessage message={t('profile.bookSearch.hint')} /> : null}
       {search.status === 'searching' ? (
         <ActivityIndicator accessibilityLabel={t('common.loading')} color={colors.primary} />

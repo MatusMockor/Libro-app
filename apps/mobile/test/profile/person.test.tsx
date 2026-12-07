@@ -62,6 +62,29 @@ describe('another reader’s profile', () => {
     expect(device.api.requestsTo('DELETE', `/v1/profiles/${JANA_ID}/follow`)).toHaveLength(1);
   });
 
+  it('shows the shared forest once I follow', async () => {
+    const device = await viewingJana();
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}/forest`,
+      () => json(200, page([])),
+      () => json(200, page([readingTree()])),
+    );
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/follow`, () => noContent());
+    await renderApp(`/people/${JANA_ID}`);
+
+    expect(
+      await screen.findByText(
+        'Les je zatiaľ prázdny, alebo ho čitateľ zdieľa len so svojimi sledujúcimi.',
+      ),
+    ).toBeTruthy();
+
+    await press('Sledovať');
+
+    expect(await screen.findByText(BOOK.title)).toBeTruthy();
+    expect(device.api.requestsTo('GET', `/v1/profiles/${JANA_ID}/forest`)).toHaveLength(2);
+  });
+
   it('explains when following is not possible', async () => {
     const device = await viewingJana();
     device.api.on('PUT', `/v1/profiles/${JANA_ID}/follow`, () =>
@@ -77,6 +100,12 @@ describe('another reader’s profile', () => {
 
   it('blocks after a confirmation and can unblock', async () => {
     const device = await viewingJana({ followedByMe: true });
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}`,
+      () => json(200, profile({ followedByMe: true })),
+      () => json(200, profile({ followedByMe: false, followerCount: 9 })),
+    );
     device.api.on('PUT', `/v1/profiles/${JANA_ID}/block`, () => noContent());
     device.api.on('DELETE', `/v1/profiles/${JANA_ID}/block`, () => noContent());
     await renderApp(`/people/${JANA_ID}`);
@@ -88,11 +117,14 @@ describe('another reader’s profile', () => {
     await press('Áno, zablokovať');
 
     expect(await screen.findByText('Čitateľ je zablokovaný.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Sledovať' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sledujúci: 9' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sledovať' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Prestať sledovať' })).toBeNull();
 
     await press('Odblokovať');
 
     expect(await screen.findByRole('button', { name: 'Zablokovať' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sledovať' })).toBeTruthy();
     expect(device.api.requestsTo('DELETE', `/v1/profiles/${JANA_ID}/block`)).toHaveLength(1);
   });
 
@@ -164,7 +196,11 @@ describe('another reader’s profile', () => {
     );
     await renderApp(`/people/${JANA_ID}`);
 
-    await fireEvent.press(await screen.findByRole('button', { name: BOOK.title }));
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: 'Malý princ, Mladý strom · Dočítané 20. 11. 2026',
+      }),
+    );
 
     expect(await screen.findByText('2 h 30 min')).toBeTruthy();
     expect(screen).toHavePathname(`/people/${JANA_ID}/trees/${READING_ID}`);
@@ -199,7 +235,9 @@ describe('people search', () => {
     expect(screen.getByText('Napíš aspoň 2 znaky.')).toBeTruthy();
 
     await typeInto('Meno alebo prezývka', 'jana');
-    await fireEvent.press(await screen.findByRole('button', { name: 'Jana Nováková' }));
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Jana Nováková, @jana.novakova' }),
+    );
 
     expect(await screen.findByText('Oficiálny účet Libro')).toBeTruthy();
     const searches = device.api.requestsTo('GET', '/v1/profiles');

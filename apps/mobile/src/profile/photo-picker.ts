@@ -4,6 +4,11 @@ export interface PickedPhoto {
   readonly fileName: string;
 }
 
+export type PhotoPick =
+  | { readonly kind: 'picked'; readonly photo: PickedPhoto }
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'failed' };
+
 export interface PhotoPicker {
-  pick(): Promise<PickedPhoto | undefined>;
+  pick(): Promise<PhotoPick>;
 }

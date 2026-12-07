@@ -14,7 +14,7 @@ export function TreeCard({ entry, onPress }: TreeCardProps) {
   const title = entry.book?.title ?? t('profile.unknownBook');
 
   return (
-    <Card accessibilityLabel={title} onPress={onPress}>
+    <Card accessibilityLabel={`${title}, ${treeStatusOf(entry)}`} onPress={onPress}>
       <CardText tone="title">{title}</CardText>
       <CardText>{entry.book === null ? '' : authorsOf(entry.book)}</CardText>
       <CardText tone="muted">{treeStatusOf(entry)}</CardText>

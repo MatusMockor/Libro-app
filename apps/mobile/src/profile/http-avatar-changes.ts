@@ -1,10 +1,12 @@
 import type { ApiClient } from '../api';
-import { settle, succeeded, type Outcome } from '../auth/outcome';
+import { clientProblem, failed, settle, succeeded, type Outcome } from '../auth/outcome';
 import type { PhotoPicker, PickedPhoto } from './photo-picker';
 import type { AvatarChanges, Profiles } from './profile-services';
 import type { AvatarPreset, OwnProfile } from './profile-types';
 
 const FILE_FIELD = 'file';
+
+export const PHOTO_PICKER_FAILED = 'photo_picker_failed';
 
 export class HttpAvatarChanges implements AvatarChanges {
   private readonly client: ApiClient;
@@ -18,12 +20,16 @@ export class HttpAvatarChanges implements AvatarChanges {
   }
 
   async choosePhoto(): Promise<Outcome<OwnProfile | undefined>> {
-    const photo = await this.picker.pick();
-    if (photo === undefined) {
+    const pick = await this.picker.pick();
+    if (pick.kind === 'failed') {
+      return failed(clientProblem(PHOTO_PICKER_FAILED));
+    }
+
+    if (pick.kind === 'cancelled') {
       return succeeded(undefined);
     }
 
-    const media = await this.upload(photo);
+    const media = await this.upload(pick.photo);
     if (!media.ok) {
       return media;
     }
@@ -52,6 +58,6 @@ export class HttpAvatarChanges implements AvatarChanges {
   }
 }
 
-function nativeFilePart(photo: PickedPhoto): Blob {
+export function nativeFilePart(photo: PickedPhoto): Blob {
   return { uri: photo.uri, name: photo.fileName, type: photo.mimeType } as unknown as Blob;
 }

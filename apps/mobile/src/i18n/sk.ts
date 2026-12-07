@@ -222,6 +222,7 @@ export const sk = {
   'profile.errors.blockLimit': 'Zablokovaných máš už najviac čitateľov, koľko sa dá.',
   'profile.errors.cannotReportOwn': 'Vlastný profil nahlásiť nemôžeš.',
   'profile.errors.provisioning': 'Profil sa ešte pripravuje. Skús to o chvíľu.',
+  'profile.errors.photoPickerFailed': 'Galériu sa nepodarilo otvoriť. Skús to znova.',
   'profile.genre.fantasy': 'Fantasy',
   'profile.genre.science_fiction': 'Sci-fi',
   'profile.genre.crime': 'Detektívky',

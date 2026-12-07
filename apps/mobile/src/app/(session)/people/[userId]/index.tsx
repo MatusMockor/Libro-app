@@ -1,5 +1,5 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { FollowButton, SafetyActions } from '../../../../components/profile/person-actions';
 import { ProfileHeader } from '../../../../components/profile/profile-header';
@@ -10,12 +10,15 @@ import { t } from '../../../../i18n';
 import { loadPerson, type Person } from '../../../../profile/person';
 import { useRemote } from '../../../../profile/use-remote';
 import { useAppServices } from '../../../../services/app-services-context';
+import { useSubmission } from '../../../../services/use-submission';
 import { spacing } from '../../../../theme/tokens';
 
 export default function PersonScreen() {
   const router = useRouter();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const { profile } = useAppServices();
+  const [blocked, setBlocked] = useState(false);
+  const relationship = useSubmission();
   const person = useRemote(
     useCallback(() => loadPerson(profile.profiles, userId), [profile, userId]),
   );
@@ -51,9 +54,22 @@ export default function PersonScreen() {
                   openList('following');
                 }}
               />
-              <FollowButton profile={shown} onChange={update} />
-              <ProfileSections userId={shown.userId} own={false} />
-              <SafetyActions profile={shown} onChange={update} />
+              {blocked ? null : (
+                <FollowButton profile={shown} submission={relationship} onChange={update} />
+              )}
+              <ProfileSections
+                accessKey={`${String(shown.followedByMe)}-${String(blocked)}`}
+                userId={shown.userId}
+                own={false}
+              />
+              <SafetyActions
+                userId={shown.userId}
+                submission={relationship}
+                onBlockedChange={(next) => {
+                  setBlocked(next);
+                  void person.reload();
+                }}
+              />
             </View>
           );
         }}

@@ -11,7 +11,6 @@ export interface PagedList<T> {
   readonly loadingMore: boolean;
   readonly loadMore: () => Promise<void>;
   readonly reload: () => Promise<void>;
-  readonly update: (change: (items: readonly T[]) => readonly T[]) => void;
 }
 
 interface ListState<T> {
@@ -40,6 +39,8 @@ export function usePagedList<T>(loader: PageLoader<T>): PagedList<T> {
     latest.current += 1;
     const request = latest.current;
     loadingMore.current = false;
+    nextCursor.current = undefined;
+    setState((current) => ({ ...current, next: undefined, loadingMore: false }));
     const outcome = await loader(undefined);
     if (request !== latest.current) {
       return;
@@ -96,10 +97,6 @@ export function usePagedList<T>(loader: PageLoader<T>): PagedList<T> {
     }));
   }, [loader]);
 
-  const update = useCallback((change: (items: readonly T[]) => readonly T[]) => {
-    setState((current) => ({ ...current, items: change(current.items) }));
-  }, []);
-
   useFocusEffect(
     useCallback(() => {
       void reload();
@@ -114,6 +111,5 @@ export function usePagedList<T>(loader: PageLoader<T>): PagedList<T> {
     loadingMore: state.loadingMore,
     loadMore,
     reload,
-    update,
   };
 }

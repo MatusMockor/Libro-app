@@ -80,7 +80,9 @@ export function changesOf(form: ProfileForm, profile: OwnProfile): ProfileChange
   return {
     ...(handle === profile.handle ? {} : { handle }),
     ...Object.fromEntries(texts),
-    ...(sameList(genres, profile.favouriteGenres) ? {} : { favouriteGenres: genres }),
+    ...(sameList(genres, profile.favouriteGenres.filter(isGenre))
+      ? {}
+      : { favouriteGenres: genres }),
     ...(sameList(
       topBookIds,
       profile.topBooks.map((book) => book.id),

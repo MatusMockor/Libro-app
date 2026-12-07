@@ -50,6 +50,25 @@ describe('edit profile', () => {
     });
   });
 
+  it('keeps a genre the app does not know when other fields change', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('GET', '/v1/me/profile', () =>
+      json(200, { ...ownProfile(), favouriteGenres: ['classics', 'cozy_mystery'] }),
+    );
+    device.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
+    device.api.on('GET', '/v1/me/forest', () => json(200, page([])));
+    await renderApp('/profile');
+
+    await press('Upraviť profil');
+    await typeInto('O mne', 'Nový text.');
+    await press('Uložiť');
+
+    expect(await screen.findByRole('button', { name: 'Upraviť profil' })).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('PATCH', '/v1/me/profile')[0])).toEqual({
+      bio: 'Nový text.',
+    });
+  });
+
   it('checks the handle before sending', async () => {
     const device = await editingReader();
     await renderApp('/profile-edit');
@@ -191,6 +210,17 @@ describe('avatar', () => {
       ),
     ).toBeTruthy();
     expect(device.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
+  });
+
+  it('explains when the gallery cannot be opened', async () => {
+    const device = await editingReader();
+    fakePhotoLibrary.failNext = true;
+    await renderApp('/profile-avatar');
+
+    await press('Vybrať fotku z galérie');
+
+    expect(await screen.findByText('Galériu sa nepodarilo otvoriť. Skús to znova.')).toBeTruthy();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(0);
   });
 
   it('removes the avatar', async () => {

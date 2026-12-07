@@ -12,10 +12,15 @@ export interface PickerOptions {
 
 export class FakePhotoLibrary {
   next: FakePhoto | undefined = undefined;
+  failNext = false;
   readonly launches: PickerOptions[] = [];
 
   launch(options: PickerOptions): Promise<unknown> {
     this.launches.push(options);
+    if (this.failNext) {
+      return Promise.reject(new Error('Photo library unavailable'));
+    }
+
     if (this.next === undefined) {
       return Promise.resolve({ canceled: true, assets: null });
     }
@@ -28,6 +33,7 @@ export class FakePhotoLibrary {
 
   reset(): void {
     this.next = undefined;
+    this.failNext = false;
     this.launches.length = 0;
   }
 }

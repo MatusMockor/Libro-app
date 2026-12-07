@@ -12,9 +12,10 @@ type SectionKey = 'forest' | 'library' | 'reviews';
 interface ProfileSectionsProps {
   readonly userId: string;
   readonly own: boolean;
+  readonly accessKey?: string;
 }
 
-export function ProfileSections({ userId, own }: ProfileSectionsProps) {
+export function ProfileSections({ userId, own, accessKey = '' }: ProfileSectionsProps) {
   const [section, setSection] = useState<SectionKey>('forest');
   const segments: Segment<SectionKey>[] = [
     { key: 'forest', label: t('profile.tabs.forest') },
@@ -30,11 +31,13 @@ export function ProfileSections({ userId, own }: ProfileSectionsProps) {
         selected={section}
         onSelect={setSection}
       />
-      {section === 'forest' ? (
-        <ForestSection owner={own ? { kind: 'me' } : { kind: 'user', userId }} />
-      ) : null}
-      {section === 'library' && own ? <LibrarySection /> : null}
-      {section === 'reviews' ? <ReviewsSection userId={userId} own={own} /> : null}
+      <View key={`${section}-${accessKey}`}>
+        {section === 'forest' ? (
+          <ForestSection owner={own ? { kind: 'me' } : { kind: 'user', userId }} />
+        ) : null}
+        {section === 'library' && own ? <LibrarySection /> : null}
+        {section === 'reviews' ? <ReviewsSection userId={userId} own={own} /> : null}
+      </View>
     </View>
   );
 }

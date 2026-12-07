@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { t } from '../../i18n';
 import type { ProfileSummary } from '../../profile/profile-types';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { Avatar } from './avatar';
@@ -17,7 +18,11 @@ export function ProfileRow({ profile, onPress, action }: ProfileRowProps) {
   return (
     <View style={styles.row}>
       <Pressable
-        accessibilityLabel={name}
+        accessibilityLabel={[
+          name,
+          `@${profile.handle}`,
+          ...(profile.official ? [t('profile.official')] : []),
+        ].join(', ')}
         accessibilityRole="button"
         onPress={onPress}
         style={({ pressed }) => [styles.person, pressed && styles.pressed]}
