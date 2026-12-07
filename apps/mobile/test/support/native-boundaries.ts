@@ -38,3 +38,22 @@ jest.mock('expo-crypto', () => ({
 beforeEach(() => {
   resetFakeDevice();
 });
+
+type FakePhotoPicker = typeof import('./fake-image-picker');
+
+function mockPhotoPicker(): FakePhotoPicker {
+  return jest.requireActual<FakePhotoPicker>('./fake-image-picker');
+}
+
+jest.mock('expo-image-picker', () => ({
+  UIImagePickerPreferredAssetRepresentationMode: {
+    Automatic: 'automatic',
+    Compatible: 'compatible',
+    Current: 'current',
+  },
+  launchImageLibraryAsync: (options: unknown) => mockPhotoPicker().fakeImagePicker.launch(options),
+}));
+
+beforeEach(() => {
+  mockPhotoPicker().fakeImagePicker.reset();
+});

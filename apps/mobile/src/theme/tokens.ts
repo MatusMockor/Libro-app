@@ -18,6 +18,9 @@ export const colors = {
   surface: '#FFFCF7',
   error: '#A3261C',
   errorSurface: '#F7E1DC',
+  bark: '#6B4A35',
+  barkLight: '#9C7B62',
+  blossom: '#F1D9A0',
 } as const;
 
 export const spacing = {
@@ -45,6 +48,10 @@ export const sizes = {
   inputHeight: 48,
   hairline: 1,
   formMaxWidth: 480,
+  treePreview: 220,
+  treeLarge: 300,
+  starButton: 44,
+  photoPreview: 120,
 } as const;
 
 export const typography = {
@@ -54,6 +61,7 @@ export const typography = {
   body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  timer: { fontSize: 48, lineHeight: 56, fontWeight: '300', fontVariant: ['tabular-nums'] },
 } as const satisfies Record<string, TextStyle>;
 
 export type ColorToken = keyof typeof colors;
