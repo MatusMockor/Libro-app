@@ -4,12 +4,23 @@ import { colors, spacing, typography } from '../theme/tokens';
 interface TextButtonProps {
   readonly label: string;
   readonly onPress: () => void;
+  readonly disabled?: boolean;
 }
 
-export function TextButton({ label, onPress }: TextButtonProps) {
+export function TextButton({ label, onPress, disabled = false }: TextButtonProps) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.button}>
-      {({ pressed }) => <Text style={[styles.label, pressed && styles.pressed]}>{label}</Text>}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.button}
+    >
+      {({ pressed }) => (
+        <Text style={[styles.label, pressed && styles.pressed, disabled && styles.disabled]}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -25,5 +36,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     color: colors.primaryPressed,
+  },
+  disabled: {
+    color: colors.textMuted,
   },
 });

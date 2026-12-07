@@ -21,6 +21,12 @@ import type { GoogleIdTokenProvider } from '../auth/google/google-id-token-provi
 import { ObservableValue, type ReadableValue } from '../auth/observable-value';
 import { PasswordReset } from '../auth/password-reset';
 import { SessionManager } from '../auth/session-manager';
+import type { PhotoLibrary } from '../reading/photos';
+import {
+  createReadingServices,
+  UNAVAILABLE_PHOTO_LIBRARY,
+  type ReadingServices,
+} from '../reading/reading-services';
 import { createHomeServices, type HomeServices } from '../home/home-services';
 
 export interface AppServices {
@@ -31,6 +37,7 @@ export interface AppServices {
   readonly googleAuth: GoogleAuthentication;
   readonly passwordRecovery: PasswordRecovery;
   readonly accountRemoval: AccountRemoval;
+  readonly reading: ReadingServices;
   readonly home: HomeServices;
 }
 
@@ -41,6 +48,7 @@ export interface AppServicesDependencies {
   readonly googleIdTokens: GoogleIdTokenProvider;
   readonly clock?: Clock;
   readonly fetch?: Fetch;
+  readonly photoLibrary?: PhotoLibrary;
 }
 
 export function createAppServices(dependencies: AppServicesDependencies): AppServices {
@@ -70,6 +78,11 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     googleAuth,
     passwordRecovery: new PasswordReset(authApi, sessions),
     accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
+    reading: createReadingServices({
+      api,
+      photoLibrary: dependencies.photoLibrary ?? UNAVAILABLE_PHOTO_LIBRARY,
+      clock: dependencies.clock ?? systemClock,
+    }),
     home: createHomeServices(api),
   };
 }

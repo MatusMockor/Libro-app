@@ -1,4 +1,5 @@
 import type { components } from '@libro/contracts';
+import { computeTree } from '@libro/tree-engine';
 import { json, problem, type FakeApi } from '../support/fake-api';
 
 type Schemas = components['schemas'];
@@ -252,4 +253,26 @@ export function mediaPhoto(name: string): Schemas['PostPhoto'] {
     },
     urlsExpireAt: '2026-12-07T12:00:00.000Z',
   };
+}
+
+export function serveOwnSession(api: FakeApi, session: Schemas['ReadingSession']): FakeApi {
+  const tree = computeTree({
+    seed: session.readingId,
+    finished: false,
+    sessions: [],
+    decorations: [],
+  });
+
+  return api
+    .on('GET', `/v1/reading-sessions/${session.id}`, () => json(200, session))
+    .on('GET', `/v1/books/${session.workId}`, () => json(200, { ...MALY_PRINC, editions: [] }))
+    .on('GET', `/v1/readings/${session.readingId}/tree`, () =>
+      json(200, {
+        readingId: session.readingId,
+        workId: session.workId,
+        finished: false,
+        finishedAt: null,
+        tree: JSON.parse(JSON.stringify(tree)) as Schemas['ReadingTree']['tree'],
+      }),
+    );
 }

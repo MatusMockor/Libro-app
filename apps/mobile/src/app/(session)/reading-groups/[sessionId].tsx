@@ -8,7 +8,7 @@ import { SmallButton } from '../../../components/home/small-button';
 import { InlineProblem, RemoteView } from '../../../components/home/state-views';
 import { bookAuthors, bookTitle } from '../../../home/format';
 import { loadGroupView, type GroupView } from '../../../home/group-view';
-import { useFocusVisit } from '../../../home/use-focus-visit';
+import { useFocusVisit } from '../../../navigation/use-focus-visit';
 import { useRefreshOnReturn } from '../../../home/use-refresh-on-return';
 import { useRemote } from '../../../home/use-remote';
 import { t } from '../../../i18n';
@@ -151,7 +151,7 @@ function GroupAction({ view, sessionId, onChanged }: GroupDetailsProps) {
       }
 
       if (stillHere()) {
-        router.push('/reading-session');
+        router.push(`/reading-session/${outcome.value.id}`);
       }
     });
 

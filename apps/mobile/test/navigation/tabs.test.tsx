@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { fireEvent, screen } from 'expo-router/testing-library';
+import { problem } from '../support/fake-api';
 import { prepareDevice, renderApp } from '../support/test-app';
 
 const TAB_LABELS = ['Domov', 'Mapa', 'Čítať', 'Profil'];
@@ -28,20 +29,26 @@ describe('navigation', () => {
   });
 
   it('opens the reading session from the read tab', async () => {
-    await prepareDevice({ signedIn: true });
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('GET', '/v1/reading-sessions/current', () =>
+      problem(404, 'reading_session_not_found'),
+    );
     await renderApp('/read');
 
     await fireEvent.press(await screen.findByText('Začať čítanie'));
 
-    expect(await screen.findByText('Čítanie')).toBeTruthy();
+    expect(await screen.findByText('Čo dnes čítaš?')).toBeTruthy();
     expect(screen).toHavePathname('/reading-session');
   });
 
   it('shows the reading session without the tab bar', async () => {
-    await prepareDevice({ signedIn: true });
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('GET', '/v1/reading-sessions/current', () =>
+      problem(404, 'reading_session_not_found'),
+    );
     await renderApp('/reading-session');
 
-    expect(await screen.findByText('Čítanie')).toBeTruthy();
+    expect(await screen.findByText('Čo dnes čítaš?')).toBeTruthy();
     for (const label of TAB_LABELS) {
       expect(screen.queryByText(label)).toBeNull();
     }

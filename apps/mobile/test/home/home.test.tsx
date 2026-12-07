@@ -19,6 +19,7 @@ import {
   quietHome,
   readingActivity,
   readingIdOf,
+  serveOwnSession,
   uuidFor,
 } from './home-fixtures';
 
@@ -159,19 +160,18 @@ describe('home', () => {
 
   it('joins a reading session and opens the reading screen', async () => {
     const device = await homeDevice();
-    device.api
+    const joined = ownSession(MY_SESSION_ID, { groupHostSessionId: SESSION_ID });
+    serveOwnSession(device.api, joined)
       .on('GET', '/v1/reading-sessions/live', () =>
         json(200, { items: [liveSession(SESSION_ID)], nextOffset: null }),
       )
-      .on('POST', `/v1/reading-sessions/${SESSION_ID}/join`, () =>
-        json(201, ownSession(MY_SESSION_ID, { groupHostSessionId: SESSION_ID })),
-      );
+      .on('POST', `/v1/reading-sessions/${SESSION_ID}/join`, () => json(201, joined));
 
     await renderApp();
     await press('Pridať sa k čítaniu: Jana Nováková');
 
-    expect(await screen.findByText('Čítanie')).toBeTruthy();
-    expect(screen).toHavePathname('/reading-session');
+    expect(await screen.findByRole('button', { name: 'Ukončiť sedenie' })).toBeTruthy();
+    expect(screen).toHavePathname(`/reading-session/${MY_SESSION_ID}`);
     expect(device.api.requestsTo('POST', `/v1/reading-sessions/${SESSION_ID}/join`)).toHaveLength(
       1,
     );
@@ -184,11 +184,13 @@ describe('home', () => {
         json(200, { items: [liveSession(SESSION_ID)], nextOffset: null }),
       )
       .on('GET', '/v1/reading-sessions/current', () => json(200, ownSession(MY_SESSION_ID)));
+    serveOwnSession(device.api, ownSession(MY_SESSION_ID));
 
     await renderApp();
     await press('Späť k čítaniu');
 
-    expect(screen).toHavePathname('/reading-session');
+    expect(await screen.findByRole('button', { name: 'Ukončiť sedenie' })).toBeTruthy();
+    expect(screen).toHavePathname(`/reading-session/${MY_SESSION_ID}`);
     expect(screen.queryByRole('button', { name: 'Pridať sa k čítaniu: Jana Nováková' })).toBeNull();
   });
 
