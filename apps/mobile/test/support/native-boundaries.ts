@@ -54,6 +54,10 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (options: unknown) => mockPhotoPicker().fakeImagePicker.launch(options),
 }));
 
+jest.mock('expo-file-system', () => ({
+  File: mockPhotoPicker().FakePhotoFile,
+}));
+
 beforeEach(() => {
   mockPhotoPicker().fakeImagePicker.reset();
 });

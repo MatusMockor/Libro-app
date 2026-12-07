@@ -2,23 +2,35 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { FormMessage } from '../../../components/form-message';
 import { LoadingScreen } from '../../../components/loading-screen';
+import { OutlineButton } from '../../../components/outline-button';
 import { PrimaryButton } from '../../../components/primary-button';
 import { ActiveSession } from '../../../components/reading/active-session';
 import { authorsOf } from '../../../components/reading/book-text';
+import { MutedText } from '../../../components/reading/muted-text';
 import { ReadingScreen } from '../../../components/reading/reading-screen';
 import { SessionSummary } from '../../../components/reading/session-summary';
 import { TextButton } from '../../../components/text-button';
 import { t } from '../../../i18n';
+import { useFocusVisit } from '../../../navigation/use-focus-visit';
 import { readingProblemText } from '../../../reading/reading-problems';
-import { useReadingSession } from '../../../reading/use-reading-session';
-import { useScreenPresence } from '../../../reading/use-screen-presence';
-import { colors, typography } from '../../../theme/tokens';
+import {
+  useReadingSession,
+  type BookSlot,
+  type LoadedSession,
+  type ReadingSessionScreen,
+} from '../../../reading/use-reading-session';
+import { colors, spacing, typography } from '../../../theme/tokens';
 
-export default function ReadingSessionScreen() {
-  const router = useRouter();
+export default function ReadingSessionRoute() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+
+  return <ReadingSessionScreenOf key={sessionId} sessionId={sessionId} />;
+}
+
+function ReadingSessionScreenOf({ sessionId }: { readonly sessionId: string }) {
+  const router = useRouter();
   const screen = useReadingSession(sessionId);
-  const isPresent = useScreenPresence();
+  const beginVisit = useFocusVisit();
   const { view } = screen;
 
   const close = {
@@ -41,12 +53,13 @@ export default function ReadingSessionScreen() {
     );
   }
 
-  const { session, book } = view;
+  const { session } = view;
   const ended = session.status === 'ended';
-  const authors = book === undefined ? '' : authorsOf(book);
+  const running = isRunning(session.status);
 
   const finish = async () => {
-    if ((await screen.finishBook()) && isPresent()) {
+    const stillHere = beginVisit();
+    if ((await screen.finishBook()) && stillHere()) {
       router.replace(`/reading-finished/${session.readingId}`);
     }
   };
@@ -56,19 +69,18 @@ export default function ReadingSessionScreen() {
       title={ended ? t('reading.summary.title') : undefined}
       close={ended ? undefined : close}
     >
-      <View>
-        <Text accessibilityRole="header" style={styles.book}>
-          {book?.title ?? t('reading.session.unknownBook')}
-        </Text>
-        {authors === '' ? null : <Text style={styles.authors}>{authors}</Text>}
-      </View>
-      <FormMessage message={screen.message} />
+      <BookHeading book={view.book} />
+      {running ? null : <FormMessage message={screen.message} />}
+      <RefreshNotice view={view} screen={screen} />
       {ended ? (
         <>
           <SessionSummary
             session={session}
             treeBefore={view.treeBefore}
             treeAfter={view.treeAfter}
+            onRetryTree={() => {
+              screen.retryTree('treeAfter');
+            }}
           />
           <PrimaryButton
             label={t('reading.summary.finishBook')}
@@ -78,10 +90,78 @@ export default function ReadingSessionScreen() {
           <TextButton label={t('reading.summary.done')} onPress={close.onPress} />
         </>
       ) : (
-        <ActiveSession view={view} screen={screen} />
+        <SessionControls view={view} screen={screen} />
       )}
     </ReadingScreen>
   );
+}
+
+function SessionControls({
+  view,
+  screen,
+}: {
+  readonly view: LoadedSession;
+  readonly screen: ReadingSessionScreen;
+}) {
+  if (isRunning(view.session.status)) {
+    return <ActiveSession view={view} screen={screen} />;
+  }
+
+  return (
+    <View style={styles.unknown}>
+      <MutedText text={t('reading.session.unknownStatus')} />
+      <OutlineButton
+        label={t('reading.session.refresh')}
+        disabled={screen.busy}
+        onPress={() => void screen.refresh()}
+      />
+    </View>
+  );
+}
+
+function RefreshNotice({
+  view,
+  screen,
+}: {
+  readonly view: LoadedSession;
+  readonly screen: ReadingSessionScreen;
+}) {
+  if (view.refreshProblem === undefined) {
+    return null;
+  }
+
+  return (
+    <View style={styles.notice}>
+      <FormMessage message={t('reading.session.refreshFailed')} />
+      <MutedText text={readingProblemText(view.refreshProblem) ?? ''} />
+      <OutlineButton
+        label={t('reading.session.refresh')}
+        disabled={screen.busy}
+        onPress={() => void screen.refresh()}
+      />
+    </View>
+  );
+}
+
+function BookHeading({ book }: { readonly book: BookSlot }) {
+  if (book.kind === 'loading') {
+    return null;
+  }
+
+  const authors = book.kind === 'known' ? authorsOf(book.book) : '';
+
+  return (
+    <View>
+      <Text accessibilityRole="header" style={styles.book}>
+        {book.kind === 'known' ? book.book.title : t('reading.session.unknownBook')}
+      </Text>
+      {authors === '' ? null : <Text style={styles.authors}>{authors}</Text>}
+    </View>
+  );
+}
+
+function isRunning(status: string): boolean {
+  return status === 'active' || status === 'paused';
 }
 
 const styles = StyleSheet.create({
@@ -92,5 +172,11 @@ const styles = StyleSheet.create({
   authors: {
     ...typography.caption,
     color: colors.textSecondary,
+  },
+  unknown: {
+    gap: spacing.md,
+  },
+  notice: {
+    gap: spacing.sm,
   },
 });

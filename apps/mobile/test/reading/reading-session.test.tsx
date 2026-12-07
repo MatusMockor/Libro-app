@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { fireEvent, screen } from 'expo-router/testing-library';
-import { bodyOf, json, problem } from '../support/fake-api';
+import { router } from 'expo-router';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { bodyOf, HeldResponse, json, networkFailure, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
 import { prepareDevice, renderApp, type Device } from '../support/test-app';
 import {
@@ -35,7 +36,11 @@ describe('reading session', () => {
     expect(screen.getByText('12:34')).toBeTruthy();
     expect(screen.getByText('Strana 41')).toBeTruthy();
     expect(screen.getByRole('image', { name: 'Strom: malý stromček' })).toBeTruthy();
-    expect(screen.getByText('Strom porastie, keď sedenie ukončíš.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Strom porastie, keď sedenie ukončíš. Započíta sa, ak trvá aspoň 5 minút a zapíšeš v ňom stranu.',
+      ),
+    ).toBeTruthy();
   });
 
   it('pauses and resumes through the server', async () => {
@@ -189,7 +194,7 @@ describe('reading session', () => {
 
     expect(await screen.findByText('Sedenie je za tebou')).toBeTruthy();
     expect(screen.getByText('25 min')).toBeTruthy();
-    expect(screen.getByText('31 až 58')).toBeTruthy();
+    expect(screen.getByText('prvá zapísaná 31, posledná 58')).toBeTruthy();
     expect(screen.getByText('1 vetva')).toBeTruthy();
     expect(screen.getByText('1 kvet')).toBeTruthy();
     expect(screen.getByRole('image', { name: 'Strom: malý stromček' })).toBeTruthy();
@@ -246,5 +251,166 @@ describe('reading session', () => {
     await press('Skúsiť znova');
 
     expect(await screen.findByText(BOOK.title)).toBeTruthy();
+  });
+
+  it('shows the summary as soon as the session ended, while the tree still grows', async () => {
+    const device = await openSession();
+    const tree = new HeldResponse();
+    device.api.on('GET', TREE, tree.respond);
+    device.api.on('POST', `${API_SESSION}/end`, () =>
+      json(200, readingSession({ status: 'ended', activeSeconds: 1500 })),
+    );
+
+    await press('Ukončiť sedenie');
+    await press('Áno, ukončiť');
+
+    expect(await screen.findByText('Sedenie je za tebou')).toBeTruthy();
+    expect(screen.getByText('25 min')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pauza' })).toBeNull();
+    await act(async () => {
+      await tree.release(json(200, readingTree([COUNTED_SESSION])));
+    });
+
+    expect(await screen.findByRole('image', { name: 'Strom: malý stromček' })).toBeTruthy();
+  });
+
+  it('offers the session controls while the book and the tree still load', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    const book = new HeldResponse();
+    const tree = new HeldResponse();
+    device.api.on('GET', API_SESSION, () => json(200, readingSession()));
+    device.api.on('GET', `/v1/books/${BOOK.id}`, book.respond);
+    device.api.on('GET', TREE, tree.respond);
+    device.api.on('POST', `${API_SESSION}/pause`, () =>
+      json(200, readingSession({ status: 'paused', activeSeconds: 90 })),
+    );
+    await renderApp(SESSION_PATH);
+
+    await press('Pauza');
+
+    expect(await screen.findByText('1:30')).toBeTruthy();
+    await act(async () => {
+      await book.release(json(200, { ...BOOK, editions: [] }));
+      await tree.release(json(200, readingTree([])));
+    });
+    expect(await screen.findByText(BOOK.title)).toBeTruthy();
+  });
+
+  it('offers to load the tree again when it could not be loaded', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    serveSession(device.api, readingSession(), readingTree([]));
+    device.api.on('GET', TREE, networkFailure, () => json(200, readingTree([COUNTED_SESSION])));
+    await renderApp(SESSION_PATH);
+
+    expect(
+      await screen.findByText('Nepodarilo sa spojiť so serverom. Skontroluj pripojenie.'),
+    ).toBeTruthy();
+    await press('Skúsiť znova');
+
+    expect(await screen.findByRole('image', { name: 'Strom: malý stromček' })).toBeTruthy();
+  });
+
+  it('says the shown state may be old when the session cannot be read again after a conflict', async () => {
+    const device = await openSession();
+    device.api.on('POST', `${API_SESSION}/pause`, () => problem(409, 'invalid_session_transition'));
+    device.api.on('GET', API_SESSION, networkFailure, () =>
+      json(200, readingSession({ status: 'ended', activeSeconds: 600 })),
+    );
+
+    await press('Pauza');
+
+    expect(
+      await screen.findByText(
+        'Nepodarilo sa overiť, v akom stave je sedenie. Údaje nižšie nemusia byť aktuálne.',
+      ),
+    ).toBeTruthy();
+    await press('Obnoviť sedenie');
+
+    expect(await screen.findByText('Sedenie je za tebou')).toBeTruthy();
+    expect(
+      screen.queryByText(
+        'Nepodarilo sa overiť, v akom stave je sedenie. Údaje nižšie nemusia byť aktuálne.',
+      ),
+    ).toBeNull();
+  });
+
+  it('keeps a session with an unknown status read-only', async () => {
+    const device = await openSession({
+      status: 'archived' as unknown as ReturnType<typeof readingSession>['status'],
+    });
+    device.api.on('GET', API_SESSION, () => json(200, readingSession({ status: 'paused' })));
+
+    expect(
+      screen.getByText(
+        'Toto sedenie je v stave, ktorý táto verzia aplikácie nepozná. Obnov ho, prípadne aktualizuj aplikáciu.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pauza' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ukončiť sedenie' })).toBeNull();
+    expect(screen.queryByLabelText('Strana, na ktorej si')).toBeNull();
+    await press('Obnoviť sedenie');
+
+    expect(await screen.findByRole('button', { name: 'Pokračovať' })).toBeTruthy();
+  });
+
+  it('locks the page field while the page is being saved', async () => {
+    const device = await openSession();
+    const saved = new HeldResponse();
+    device.api.on('POST', `${API_SESSION}/checkpoints`, saved.respond);
+
+    await typeInto('Strana, na ktorej si', '42');
+    await press('Zapísať stranu');
+
+    expect(screen.getByLabelText('Strana, na ktorej si').props.editable).toBe(false);
+    await act(async () => {
+      await saved.release(problem(409, 'reading_session_limit_reached'));
+    });
+    expect(
+      await screen.findByText('Do tohto sedenia sa už viac nezmestí. Začni nové sedenie.'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Strana, na ktorej si').props.editable).toBe(true);
+    expect(screen.getByLabelText('Strana, na ktorej si').props.value).toBe('42');
+  });
+
+  it('labels the first and the last recorded page when the reader went back', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    serveSession(
+      device.api,
+      readingSession({
+        status: 'ended',
+        activeSeconds: 600,
+        checkpoints: [checkpoint(1, 1), checkpoint(30, 2), checkpoint(1, 3)],
+      }),
+      readingTree([COUNTED_SESSION]),
+    );
+    await renderApp(SESSION_PATH);
+
+    expect(await screen.findByText('prvá zapísaná 1, posledná 1')).toBeTruthy();
+  });
+
+  it('shows only the session of the current route when the route changes meanwhile', async () => {
+    const otherId = '3e0f9a8b-7c6d-4e5f-9a0b-1c2d3e4f5a62';
+    const device = await openSession();
+    const pause = new HeldResponse();
+    device.api.on('POST', `${API_SESSION}/pause`, pause.respond);
+    serveSession(
+      device.api,
+      readingSession({ id: otherId, status: 'active', activeSeconds: 0 }),
+      readingTree([]),
+    );
+
+    await press('Pauza');
+    await act(async () => {
+      router.setParams({ sessionId: otherId });
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('Čítaš')).toBeTruthy();
+    await act(async () => {
+      await pause.release(json(200, readingSession({ status: 'paused', activeSeconds: 4000 })));
+    });
+
+    expect(screen.getByText('Čítaš')).toBeTruthy();
+    expect(screen.queryByText('1:06:40')).toBeNull();
+    expect(screen).toHavePathname(`/reading-session/${otherId}`);
   });
 });

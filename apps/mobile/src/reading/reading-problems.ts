@@ -12,6 +12,7 @@ const STALE_SESSION_PROBLEMS: ReadonlySet<string> = new Set([
 const READING_PROBLEMS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ['book_not_found', 'reading.errors.bookNotFound'],
   ['reading_session_not_found', 'reading.errors.sessionNotFound'],
+  ['reading_session_already_open', 'reading.errors.sessionClosedMeanwhile'],
   ['invalid_session_transition', 'reading.errors.invalidTransition'],
   ['reading_session_not_active', 'reading.errors.sessionNotActive'],
   ['reading_session_ended', 'reading.errors.sessionEnded'],

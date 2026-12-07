@@ -21,6 +21,14 @@ export interface BookPage {
   readonly nextOffset: number | null;
 }
 
+export type ReviewPhoto = components['schemas']['ReviewPhoto'];
+
+export interface SavedReview {
+  readonly rating: number;
+  readonly text: string;
+  readonly photo: ReviewPhoto | undefined;
+}
+
 export interface ReviewDraft {
   readonly rating: number;
   readonly text: string;

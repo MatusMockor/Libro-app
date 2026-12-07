@@ -1,20 +1,28 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { BookRow } from '../../components/reading/book-row';
 import { MutedText } from '../../components/reading/muted-text';
 import { ReadingScreen } from '../../components/reading/reading-screen';
+import { SectionTitle } from '../../components/reading/section-title';
 import { PrimaryButton } from '../../components/primary-button';
 import { t } from '../../i18n';
 import { useOpenSession } from '../../reading/use-open-session';
+import { useRecentlyFinished } from '../../reading/use-recently-finished';
+import { spacing } from '../../theme/tokens';
 
 export default function ReadScreen() {
   const router = useRouter();
   const { state, check } = useOpenSession();
+  const recentlyFinished = useRecentlyFinished();
+  const checkFinished = recentlyFinished.check;
   const open = state.kind === 'open';
 
   useFocusEffect(
     useCallback(() => {
       void check();
-    }, [check]),
+      void checkFinished();
+    }, [check, checkFinished]),
   );
 
   return (
@@ -23,9 +31,37 @@ export default function ReadScreen() {
       <PrimaryButton
         label={open ? t('reading.read.continue') : t('reading.read.start')}
         onPress={() => {
-          router.push('/reading-session');
+          router.push(open ? `/reading-session/${state.session.id}` : '/reading-session');
         }}
       />
+      {recentlyFinished.readings.length === 0 ? null : (
+        <View style={styles.section}>
+          <SectionTitle label={t('reading.read.finished')} />
+          <MutedText text={t('reading.read.finishedHint')} />
+          {recentlyFinished.readings.map((reading) => (
+            <BookRow
+              key={reading.readingId}
+              book={
+                reading.book ?? {
+                  id: reading.readingId,
+                  title: t('reading.session.unknownBook'),
+                  authors: [],
+                }
+              }
+              disabled={false}
+              onPress={() => {
+                router.push(`/reading-finished/${reading.readingId}`);
+              }}
+            />
+          ))}
+        </View>
+      )}
     </ReadingScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  section: {
+    gap: spacing.sm,
+  },
+});

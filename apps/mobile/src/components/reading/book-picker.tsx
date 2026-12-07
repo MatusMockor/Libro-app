@@ -4,7 +4,8 @@ import { t } from '../../i18n';
 import { MAX_QUERY_LENGTH, MIN_QUERY_LENGTH } from '../../reading/reading-rules';
 import { readingProblemText } from '../../reading/reading-problems';
 import type { BookSummary } from '../../reading/reading-types';
-import { useBookPicker, type BookList } from '../../reading/use-book-picker';
+import { useBookPicker } from '../../reading/use-book-picker';
+import type { BookList } from '../../reading/use-paged-books';
 import { colors, spacing } from '../../theme/tokens';
 import { FormMessage } from '../form-message';
 import { OutlineButton } from '../outline-button';
@@ -27,7 +28,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
 
   const search = () => {
     const trimmed = query.trim();
-    const length = Array.from(trimmed).length;
+    const length = trimmed.length;
     if (length < MIN_QUERY_LENGTH) {
       setQueryProblem(t('reading.picker.queryTooShort'));
 
@@ -63,7 +64,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
             empty={t('reading.picker.noResults')}
             disabled={disabled}
             onPick={onPick}
-            onMore={() => void picker.loadMore()}
+            onMore={() => void picker.loadMoreResults()}
           />
         </View>
       )}
@@ -74,6 +75,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
           empty={t('reading.picker.shelfEmpty')}
           disabled={disabled}
           onPick={onPick}
+          onMore={() => void picker.loadMoreShelf()}
           onRetry={picker.retryShelf}
         />
       </View>
@@ -106,7 +108,7 @@ function Books({ list, empty, disabled, onPick, onMore, onRetry }: BooksProps) {
     );
   }
 
-  if (list.items.length === 0) {
+  if (list.items.length === 0 && list.nextOffset === null) {
     return <MutedText text={empty} />;
   }
 
@@ -119,7 +121,11 @@ function Books({ list, empty, disabled, onPick, onMore, onRetry }: BooksProps) {
         <FormMessage message={readingProblemText(list.moreProblem)} />
       )}
       {list.nextOffset === null || onMore === undefined ? null : (
-        <OutlineButton label={t('reading.picker.more')} onPress={onMore} />
+        <OutlineButton
+          label={t('reading.picker.more')}
+          disabled={list.loadingMore}
+          onPress={onMore}
+        />
       )}
     </View>
   );

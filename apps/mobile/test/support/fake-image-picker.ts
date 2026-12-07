@@ -8,6 +8,23 @@ export const PICKED_PHOTO = {
   height: 1600,
 };
 
+export const PICKED_PHOTO_BYTES = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+
+export class FakePhotoFile extends Blob {
+  readonly uri: string;
+
+  constructor(uri: string) {
+    super(uri === PICKED_PHOTO.uri ? [PICKED_PHOTO_BYTES] : [], {
+      type: uri === PICKED_PHOTO.uri ? PICKED_PHOTO.mimeType : '',
+    });
+    this.uri = uri;
+  }
+
+  get name(): string {
+    return this.uri.slice(this.uri.lastIndexOf('/') + 1);
+  }
+}
+
 export class FakeImagePicker {
   answer: PickerAnswer = 'pick';
   readonly launches: unknown[] = [];

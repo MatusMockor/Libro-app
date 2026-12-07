@@ -1,9 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { Outcome } from '../../auth/outcome';
 import { t } from '../../i18n';
 import { durationOf } from '../../reading/duration';
-import type { ReadingSession, ReadingTree } from '../../reading/reading-types';
+import type { ReadingSession } from '../../reading/reading-types';
 import { growthLines, pagesRead } from '../../reading/session-summary';
+import { loadedTreeOf, type TreeSlot } from '../../reading/tree-slot';
 import { growthBetween } from '../../tree';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { SectionTitle } from './section-title';
@@ -11,15 +11,23 @@ import { TreeCard } from './tree-card';
 
 interface SessionSummaryProps {
   readonly session: ReadingSession;
-  readonly treeBefore: Outcome<ReadingTree> | undefined;
-  readonly treeAfter: Outcome<ReadingTree> | undefined;
+  readonly treeBefore: TreeSlot;
+  readonly treeAfter: TreeSlot;
+  readonly onRetryTree: () => void;
 }
 
-export function SessionSummary({ session, treeBefore, treeAfter }: SessionSummaryProps) {
+export function SessionSummary({
+  session,
+  treeBefore,
+  treeAfter,
+  onRetryTree,
+}: SessionSummaryProps) {
+  const before = loadedTreeOf(treeBefore);
+  const after = loadedTreeOf(treeAfter);
   const growth =
-    treeBefore?.ok === true && treeAfter?.ok === true
-      ? growthLines(growthBetween(treeBefore.value.tree, treeAfter.value.tree))
-      : [];
+    before === undefined || after === undefined
+      ? []
+      : growthLines(growthBetween(before.tree, after.tree));
 
   return (
     <View style={styles.summary}>
@@ -27,7 +35,12 @@ export function SessionSummary({ session, treeBefore, treeAfter }: SessionSummar
         <Fact label={t('reading.summary.time')} value={durationOf(session.activeSeconds)} />
         <Fact label={t('reading.summary.pages')} value={pagesRead(session)} />
       </View>
-      <TreeCard tree={treeAfter} grownFrom={treeBefore} height={sizes.treeLarge} />
+      <TreeCard
+        tree={treeAfter}
+        grownFrom={treeBefore}
+        height={sizes.treeLarge}
+        onRetry={onRetryTree}
+      />
       {growth.length === 0 ? null : (
         <View style={styles.growth}>
           <SectionTitle label={t('reading.summary.grew')} />

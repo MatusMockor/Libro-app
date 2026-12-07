@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import type { ApiProblem } from '../../api';
 import type { LiveSession } from '../../home/live-reading';
 import { useRefreshMember, type RefreshGroup } from '../../home/refresh-group';
-import { useFocusVisit } from '../../home/use-focus-visit';
+import { useFocusVisit } from '../../navigation/use-focus-visit';
 import { usePagedList } from '../../home/use-paged-list';
 import { useRemote } from '../../home/use-remote';
 import { t } from '../../i18n';

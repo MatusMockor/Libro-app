@@ -9,7 +9,7 @@ import { TextArea } from '../../../components/home/text-area';
 import { PrimaryButton } from '../../../components/primary-button';
 import { INSIGHT_MAX_LENGTH } from '../../../feed/encouragements';
 import { normalizedText, textLength, translateWith } from '../../../home/format';
-import { useFocusVisit } from '../../../home/use-focus-visit';
+import { useFocusVisit } from '../../../navigation/use-focus-visit';
 import { useSafeBack } from '../../../home/use-safe-back';
 import { t } from '../../../i18n';
 import { useAppServices } from '../../../services/app-services-context';

@@ -1,11 +1,13 @@
 import type { ApiClient } from '../api';
 import { settle, succeeded, type Outcome } from '../auth/outcome';
-import type { ReviewDraft } from './reading-types';
+import type { ReviewDraft, SavedReview } from './reading-types';
 
 export const READING_ALREADY_FINISHED = 'reading_already_finished';
+export const REVIEW_NOT_FOUND = 'review_not_found';
 
 export interface ReadingCompletion {
   finish(readingId: string): Promise<Outcome<void>>;
+  savedReview(readingId: string): Promise<Outcome<SavedReview | undefined>>;
   review(readingId: string, draft: ReviewDraft): Promise<Outcome<void>>;
 }
 
@@ -25,6 +27,19 @@ export class HttpReadingCompletion implements ReadingCompletion {
     }
 
     return succeeded(undefined);
+  }
+
+  async savedReview(readingId: string): Promise<Outcome<SavedReview | undefined>> {
+    const outcome = await settle(() =>
+      this.client.GET('/v1/readings/{readingId}/review', { params: { path: { readingId } } }),
+    );
+    if (!outcome.ok) {
+      return outcome.problem.code === REVIEW_NOT_FOUND ? succeeded(undefined) : outcome;
+    }
+
+    const { rating, text, photo } = outcome.value;
+
+    return succeeded({ rating, text: text ?? '', photo: photo ?? undefined });
   }
 
   async review(readingId: string, draft: ReviewDraft): Promise<Outcome<void>> {

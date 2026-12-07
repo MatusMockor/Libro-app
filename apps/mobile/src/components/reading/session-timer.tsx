@@ -25,7 +25,7 @@ export function SessionTimer({ session, receivedAt }: SessionTimerProps) {
         {t(STATUS_LABELS.get(session.status) ?? 'reading.session.status.other')}
       </Text>
       <Text
-        accessibilityLabel={`${t('reading.session.timerLabel')} ${clockOf(seconds)}`}
+        accessibilityLabel={t('reading.session.timerLabel', { time: clockOf(seconds) })}
         style={styles.clock}
       >
         {clockOf(seconds)}

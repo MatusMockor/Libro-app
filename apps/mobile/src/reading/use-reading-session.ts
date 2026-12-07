@@ -1,21 +1,30 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { ApiProblem } from '../api';
-import type { Outcome } from '../auth/outcome';
 import { useAppServices } from '../services/app-services-context';
 import { useSubmission } from '../services/use-submission';
-import type { ReadingServices } from './reading-services';
 import { isStaleSession } from './reading-problems';
 import type { SessionTransition } from './reading-sessions';
-import type { BookSummary, PartToMark, ReadingSession, ReadingTree } from './reading-types';
+import type { BookSummary, PartToMark, ReadingSession } from './reading-types';
+import { ABSENT_TREE, LOADING_TREE, type TreeSlot } from './tree-slot';
 import { useFeedback } from './use-feedback';
+
+export type BookSlot =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'known'; readonly book: BookSummary }
+  | { readonly kind: 'unknown' };
+
+export type TreeMoment = 'treeBefore' | 'treeAfter';
 
 export interface LoadedSession {
   readonly kind: 'ready';
   readonly session: ReadingSession;
   readonly receivedAt: number;
-  readonly book: BookSummary | undefined;
-  readonly treeBefore: Outcome<ReadingTree> | undefined;
-  readonly treeAfter: Outcome<ReadingTree> | undefined;
+  readonly book: BookSlot;
+  readonly treeBefore: TreeSlot;
+  readonly treeAfter: TreeSlot;
+  readonly refreshProblem: ApiProblem | undefined;
 }
 
 export type SessionView =
@@ -28,6 +37,8 @@ export interface ReadingSessionScreen {
   readonly busy: boolean;
   readonly message: string | undefined;
   readonly retry: () => void;
+  readonly refresh: () => Promise<void>;
+  readonly retryTree: (moment: TreeMoment) => void;
   readonly transition: (transition: SessionTransition) => Promise<void>;
   readonly recordPage: (page: number) => Promise<boolean>;
   readonly markPart: (part: PartToMark) => Promise<boolean>;
@@ -36,57 +47,152 @@ export interface ReadingSessionScreen {
 
 export function useReadingSession(sessionId: string): ReadingSessionScreen {
   const { reading } = useAppServices();
-  const { sessions, trees, completion, clock } = reading;
+  const { sessions, trees, books, completion, clock } = reading;
   const [view, setView] = useState<SessionView>({ kind: 'loading' });
   const feedback = useFeedback();
   const submission = useSubmission();
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const latestTree = useRef<Record<TreeMoment, number>>({ treeBefore: 0, treeAfter: 0 });
+  const received = useRef(0);
+  const latestSession = useRef<ReadingSession | undefined>(undefined);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const update = useCallback((change: (current: LoadedSession) => Partial<LoadedSession>) => {
+    if (!mounted.current) {
+      return;
+    }
+
+    setView((current) => (current.kind === 'ready' ? { ...current, ...change(current) } : current));
+  }, []);
+
+  const loadTree = useCallback(
+    async (moment: TreeMoment, readingId: string) => {
+      latestTree.current[moment] += 1;
+      const request = latestTree.current[moment];
+      update(() => slotChange(moment, LOADING_TREE));
+      const tree = await trees.treeOf(readingId);
+      if (request === latestTree.current[moment]) {
+        update(() => slotChange(moment, { kind: 'loaded', tree }));
+      }
+    },
+    [trees, update],
+  );
 
   useEffect(() => {
     let current = true;
-    void loadSession(reading, sessionId).then((loaded) => {
-      if (current) {
-        setView(loaded);
+    void sessions.get(sessionId).then((outcome) => {
+      if (!current) {
+        return;
       }
+
+      if (!outcome.ok) {
+        setView({ kind: 'failed', problem: outcome.problem });
+
+        return;
+      }
+
+      const session = outcome.value;
+      received.current += 1;
+      const ready: LoadedSession = {
+        kind: 'ready',
+        session,
+        receivedAt: clock.now(),
+        book: { kind: 'loading' },
+        treeBefore: ABSENT_TREE,
+        treeAfter: ABSENT_TREE,
+        refreshProblem: undefined,
+      };
+      latestSession.current = session;
+      setView(ready);
+      void books.find(session.workId).then((book) => {
+        if (current) {
+          update(() => ({
+            book: book.ok ? { kind: 'known', book: book.value } : { kind: 'unknown' },
+          }));
+        }
+      });
+      void loadTree(session.status === 'ended' ? 'treeAfter' : 'treeBefore', session.readingId);
     });
 
     return () => {
       current = false;
     };
-  }, [reading, sessionId, loadAttempt]);
-
-  const update = useCallback((change: (loaded: LoadedSession) => Partial<LoadedSession>) => {
-    setView((current) => (current.kind === 'ready' ? { ...current, ...change(current) } : current));
-  }, []);
+  }, [sessions, books, clock, sessionId, loadAttempt, update, loadTree]);
 
   const receive = useCallback(
-    async (session: ReadingSession) => {
-      const receivedAt = clock.now();
-      if (session.status !== 'ended') {
-        update(() => ({ session, receivedAt }));
+    (session: ReadingSession) => {
+      received.current += 1;
+      const endedNow = session.status === 'ended' && latestSession.current?.status !== 'ended';
+      latestSession.current = session;
+      update(() => ({ session, receivedAt: clock.now(), refreshProblem: undefined }));
+      if (endedNow) {
+        void loadTree('treeAfter', session.readingId);
+      }
+    },
+    [update, clock, loadTree],
+  );
+
+  const refresh = useCallback(async () => {
+    if (latestSession.current === undefined) {
+      return;
+    }
+
+    const before = received.current;
+    const fresh = await sessions.get(sessionId);
+    if (before !== received.current) {
+      return;
+    }
+
+    if (!fresh.ok) {
+      update(() => ({ refreshProblem: fresh.problem }));
+
+      return;
+    }
+
+    receive(fresh.value);
+  }, [sessions, sessionId, update, receive]);
+
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
 
         return;
       }
 
-      const treeAfter = await trees.treeOf(session.readingId);
-      update(() => ({ session, receivedAt, treeAfter }));
-    },
-    [update, clock, trees],
+      void refresh();
+    }, [refresh]),
   );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void refresh();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [refresh]);
 
   const fail = useCallback(
     async (problem: ApiProblem) => {
       feedback.showProblem(problem);
-      if (!isStaleSession(problem)) {
-        return;
-      }
-
-      const fresh = await sessions.get(sessionId);
-      if (fresh.ok) {
-        await receive(fresh.value);
+      if (isStaleSession(problem)) {
+        await refresh();
       }
     },
-    [feedback, sessions, sessionId, receive],
+    [feedback, refresh],
   );
 
   const transition = useCallback(
@@ -100,7 +206,7 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
           return;
         }
 
-        await receive(outcome.value);
+        receive(outcome.value);
       }),
     [submission, feedback, sessions, sessionId, fail, receive],
   );
@@ -128,6 +234,7 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
           return false;
         }
 
+        received.current += 1;
         update(({ session }) => ({
           session: { ...session, checkpoints: [...session.checkpoints, outcome.value] },
         }));
@@ -147,6 +254,7 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
           return false;
         }
 
+        received.current += 1;
         update(({ session }) => ({
           session: { ...session, markedParts: [...session.markedParts, outcome.value] },
         }));
@@ -159,11 +267,12 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
   const finishBook = useCallback(
     () =>
       attempt(async () => {
-        if (view.kind !== 'ready') {
+        const readingId = latestSession.current?.readingId;
+        if (readingId === undefined) {
           return false;
         }
 
-        const outcome = await completion.finish(view.session.readingId);
+        const outcome = await completion.finish(readingId);
         if (!outcome.ok) {
           feedback.showProblem(outcome.problem);
 
@@ -172,19 +281,32 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
 
         return true;
       }),
-    [attempt, view, completion, feedback],
+    [attempt, completion, feedback],
   );
 
   const retry = useCallback(() => {
+    latestSession.current = undefined;
     setView({ kind: 'loading' });
-    setLoadAttempt((attempt) => attempt + 1);
+    setLoadAttempt((count) => count + 1);
   }, []);
+
+  const retryTree = useCallback(
+    (moment: TreeMoment) => {
+      const readingId = latestSession.current?.readingId;
+      if (readingId !== undefined) {
+        void loadTree(moment, readingId);
+      }
+    },
+    [loadTree],
+  );
 
   return {
     view,
     busy: submission.busy,
     message: feedback.message,
     retry,
+    refresh: () => submission.run(refresh),
+    retryTree,
     transition,
     recordPage,
     markPart,
@@ -192,26 +314,6 @@ export function useReadingSession(sessionId: string): ReadingSessionScreen {
   };
 }
 
-async function loadSession(reading: ReadingServices, sessionId: string): Promise<SessionView> {
-  const outcome = await reading.sessions.get(sessionId);
-  if (!outcome.ok) {
-    return { kind: 'failed', problem: outcome.problem };
-  }
-
-  const session = outcome.value;
-  const receivedAt = reading.clock.now();
-  const [book, tree] = await Promise.all([
-    reading.books.find(session.workId),
-    reading.trees.treeOf(session.readingId),
-  ]);
-  const ended = session.status === 'ended';
-
-  return {
-    kind: 'ready',
-    session,
-    receivedAt,
-    book: book.ok ? book.value : undefined,
-    treeBefore: ended ? undefined : tree,
-    treeAfter: ended ? tree : undefined,
-  };
+function slotChange(moment: TreeMoment, slot: TreeSlot): Partial<LoadedSession> {
+  return moment === 'treeBefore' ? { treeBefore: slot } : { treeAfter: slot };
 }

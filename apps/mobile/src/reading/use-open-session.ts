@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
+import type { Outcome } from '../auth/outcome';
 import { useAppServices } from '../services/app-services-context';
 import type { ReadingSession } from './reading-types';
 
@@ -11,31 +12,36 @@ export type OpenSessionState =
 
 export interface OpenSession {
   readonly state: OpenSessionState;
-  readonly check: () => Promise<void>;
-  readonly retry: () => void;
+  readonly check: () => Promise<OpenSessionState | undefined>;
 }
 
 export function useOpenSession(): OpenSession {
   const { reading } = useAppServices();
   const [state, setState] = useState<OpenSessionState>({ kind: 'checking' });
+  const latestCheck = useRef(0);
 
   const check = useCallback(async () => {
+    latestCheck.current += 1;
+    const started = latestCheck.current;
+    setState((current) => (current.kind === 'failed' ? { kind: 'checking' } : current));
     const outcome = await reading.sessions.current();
-    if (!outcome.ok) {
-      setState({ kind: 'failed', problem: outcome.problem });
-
-      return;
+    if (started !== latestCheck.current) {
+      return undefined;
     }
 
-    setState(
-      outcome.value === undefined ? { kind: 'none' } : { kind: 'open', session: outcome.value },
-    );
+    const next = stateOf(outcome);
+    setState(next);
+
+    return next;
   }, [reading]);
 
-  const retry = useCallback(() => {
-    setState({ kind: 'checking' });
-    void check();
-  }, [check]);
+  return { state, check };
+}
 
-  return { state, check, retry };
+function stateOf(outcome: Outcome<ReadingSession | undefined>): OpenSessionState {
+  if (!outcome.ok) {
+    return { kind: 'failed', problem: outcome.problem };
+  }
+
+  return outcome.value === undefined ? { kind: 'none' } : { kind: 'open', session: outcome.value };
 }

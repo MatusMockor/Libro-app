@@ -80,6 +80,7 @@ export function PartMarker({ lastPage, disabled, onMark }: PartMarkerProps) {
             key={option}
             label={t(partKindLabel(option))}
             selected={kind === option}
+            disabled={disabled}
             onPress={() => {
               setKind(option);
             }}
@@ -91,6 +92,7 @@ export function PartMarker({ lastPage, disabled, onMark }: PartMarkerProps) {
         value={fromPage}
         onChangeText={setFromPage}
         keyboardType="number-pad"
+        editable={!disabled}
         error={problems.fromPage}
       />
       <TextField
@@ -98,6 +100,7 @@ export function PartMarker({ lastPage, disabled, onMark }: PartMarkerProps) {
         value={toPage}
         onChangeText={setToPage}
         keyboardType="number-pad"
+        editable={!disabled}
         error={problems.toPage}
       />
       <PrimaryButton
@@ -107,6 +110,7 @@ export function PartMarker({ lastPage, disabled, onMark }: PartMarkerProps) {
       />
       <TextButton
         label={t('reading.session.cancelMark')}
+        disabled={disabled}
         onPress={() => {
           setOpen(false);
         }}

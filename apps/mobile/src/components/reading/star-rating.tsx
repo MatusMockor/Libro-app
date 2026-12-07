@@ -1,6 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
-import { fill } from '../../reading/text';
 import { colors, sizes, spacing, typography } from '../../theme/tokens';
 
 const STARS = [1, 2, 3, 4, 5] as const;
@@ -10,9 +9,10 @@ const EMPTY_STAR = '☆';
 interface StarRatingProps {
   readonly rating: number;
   readonly onChange: (rating: number) => void;
+  readonly disabled: boolean;
 }
 
-export function StarRating({ rating, onChange }: StarRatingProps) {
+export function StarRating({ rating, onChange, disabled }: StarRatingProps) {
   return (
     <View style={styles.rating}>
       <Text style={styles.label}>{t('reading.review.rating')}</Text>
@@ -21,8 +21,9 @@ export function StarRating({ rating, onChange }: StarRatingProps) {
           <Pressable
             key={star}
             accessibilityRole="radio"
-            accessibilityLabel={fill('reading.review.star', { count: star })}
-            accessibilityState={{ checked: rating === star }}
+            accessibilityLabel={t('reading.review.star', { count: star })}
+            accessibilityState={{ checked: rating === star, disabled }}
+            disabled={disabled}
             onPress={() => {
               onChange(star);
             }}
@@ -58,9 +59,9 @@ const styles = StyleSheet.create({
   },
   glyph: {
     ...typography.title,
-    color: colors.lineStrong,
+    color: colors.textMuted,
   },
   filled: {
-    color: colors.saffron,
+    color: colors.saffronDark,
   },
 });

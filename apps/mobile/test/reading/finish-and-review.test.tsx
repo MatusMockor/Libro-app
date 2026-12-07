@@ -1,10 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
-import { fireEvent, screen } from 'expo-router/testing-library';
-import { fakeImagePicker } from '../support/fake-image-picker';
-import { bodyOf, json, noContent, problem } from '../support/fake-api';
+import { router } from 'expo-router';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { fakeImagePicker, PICKED_PHOTO, PICKED_PHOTO_BYTES } from '../support/fake-image-picker';
+import { bodyOf, formFieldOf, HeldResponse, json, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
 import { prepareDevice, renderApp, type Device } from '../support/test-app';
 import {
+  BOOK,
   COUNTED_SESSION,
   MEDIA_ID,
   READING_ID,
@@ -31,9 +33,26 @@ const MEDIA = {
   urlsExpireAt: '2026-12-07T11:05:00.000Z',
 };
 
+function savedReview(overrides: Record<string, unknown> = {}) {
+  return {
+    readingId: READING_ID,
+    readerId: '0b7e7f5c-4a8e-4c43-9a51-2f1c0f3f4a10',
+    reader: null,
+    book: BOOK,
+    rating: 4,
+    text: 'Krásna a smutná.',
+    finishedAt: '2026-12-07T10:00:00.000Z',
+    createdAt: '2026-12-07T10:05:00.000Z',
+    updatedAt: '2026-12-07T10:05:00.000Z',
+    photo: null,
+    ...overrides,
+  };
+}
+
 async function finishedReading(): Promise<Device> {
   const device = await prepareDevice({ signedIn: true });
   device.api.on('GET', TREE, () => json(200, readingTree([COUNTED_SESSION], true)));
+  device.api.on('GET', REVIEW, () => problem(404, 'review_not_found'));
 
   return device;
 }
@@ -89,7 +108,7 @@ describe('review', () => {
   it('saves stars, text and a photo of the book, then returns to the read tab', async () => {
     const device = await finishedReading();
     device.api.on('POST', '/v1/media', () => json(201, MEDIA));
-    device.api.on('PUT', REVIEW, () => json(200, {}));
+    device.api.on('PUT', REVIEW, () => json(200, savedReview()));
     device.api.on('GET', '/v1/reading-sessions/current', () =>
       problem(404, 'reading_session_not_found'),
     );
@@ -105,7 +124,11 @@ describe('review', () => {
     expect(screen).toHavePathname('/read');
     const [upload] = device.api.requestsTo('POST', '/v1/media');
     expect(upload?.headers.get('Content-Type')).toMatch(/^multipart\/form-data; boundary=/);
-    expect(await upload?.clone().text()).toContain('name="file"');
+    const file = await formFieldOf(upload, 'file');
+    expect(file).toBeInstanceOf(Blob);
+    expect((file as File).name).toBe(PICKED_PHOTO.fileName);
+    expect((file as File).type).toBe(PICKED_PHOTO.mimeType);
+    expect(new Uint8Array(await (file as File).arrayBuffer())).toEqual(PICKED_PHOTO_BYTES);
     expect(await bodyOf(device.api.requestsTo('PUT', REVIEW)[0])).toEqual({
       rating: 4,
       text: 'Krásna a smutná.',
@@ -135,7 +158,7 @@ describe('review', () => {
       'PUT',
       REVIEW,
       () => problem(503, 'service_unavailable'),
-      () => noContent(200),
+      () => json(200, savedReview({ rating: 5, text: null })),
     );
     await renderApp(`/reading-finished/${READING_ID}`);
 
@@ -174,4 +197,111 @@ describe('review', () => {
     expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
     expect(device.api.requestsTo('PUT', REVIEW)).toHaveLength(0);
   });
+
+  it('opens a saved review and keeps its text and photo when only the stars change', async () => {
+    const device = await finishedReading();
+    device.api.on('GET', REVIEW, () =>
+      json(200, savedReview({ photo: { mediaId: MEDIA_ID, ...photoOf(MEDIA) } })),
+    );
+    device.api.on('PUT', REVIEW, () => json(200, savedReview({ rating: 5 })));
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    expect(await screen.findByDisplayValue('Krásna a smutná.')).toBeTruthy();
+    expect(screen.getByLabelText('Vybraná fotka knihy')).toBeTruthy();
+    await chooseStars(5);
+    await press('Uložiť recenziu');
+
+    expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
+    expect(device.api.requestsTo('POST', '/v1/media')).toHaveLength(0);
+    expect(await bodyOf(device.api.requestsTo('PUT', REVIEW)[0])).toEqual({
+      rating: 5,
+      text: 'Krásna a smutná.',
+      photoId: MEDIA_ID,
+    });
+  });
+
+  it('offers no review form for a reading that is not finished', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    device.api.on('GET', TREE, () => json(200, readingTree([COUNTED_SESSION], false)));
+    device.api.on('GET', REVIEW, () => problem(404, 'review_not_found'));
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    expect(await screen.findByText('Recenziu napíšeš po dočítaní knihy.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pridať fotku knihy' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Uložiť recenziu' })).toBeNull();
+  });
+
+  it('locks the review while it is being saved', async () => {
+    const device = await finishedReading();
+    const upload = new HeldResponse();
+    device.api.on('POST', '/v1/media', upload.respond);
+    device.api.on('PUT', REVIEW, () => json(200, savedReview()));
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    await chooseStars(4);
+    await press('Pridať fotku knihy');
+    await screen.findByLabelText('Vybraná fotka knihy');
+    await press('Uložiť recenziu');
+
+    expect(screen.getByLabelText('Pár slov o knihe (nepovinné)').props.editable).toBe(false);
+    await chooseStars(2);
+    await press('Teraz nie');
+    await press('Vybrať inú fotku');
+    expect(screen).toHavePathname(`/reading-finished/${READING_ID}`);
+    expect(fakeImagePicker.launches).toHaveLength(1);
+    await act(async () => {
+      await upload.release(json(201, MEDIA));
+    });
+
+    expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
+    expect(await bodyOf(device.api.requestsTo('PUT', REVIEW)[0])).toEqual({
+      rating: 4,
+      text: null,
+      photoId: MEDIA_ID,
+    });
+  });
+
+  it('does not publish the review when the reader left while the photo was uploading', async () => {
+    const device = await finishedReading();
+    const upload = new HeldResponse();
+    device.api.on('POST', '/v1/media', upload.respond);
+    device.api.on('GET', '/v1/reading-sessions/current', () =>
+      problem(404, 'reading_session_not_found'),
+    );
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    await chooseStars(4);
+    await press('Pridať fotku knihy');
+    await screen.findByLabelText('Vybraná fotka knihy');
+    await press('Uložiť recenziu');
+    await act(async () => {
+      router.navigate('/read');
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
+    await act(async () => {
+      await upload.release(json(201, MEDIA));
+    });
+
+    expect(device.api.requestsTo('PUT', REVIEW)).toHaveLength(0);
+  });
+
+  it('names the problem of a too long review on the text field', async () => {
+    await finishedReading();
+    await renderApp(`/reading-finished/${READING_ID}`);
+
+    await chooseStars(3);
+    await typeInto('Pár slov o knihe (nepovinné)', 'a'.repeat(1001));
+    await press('Uložiť recenziu');
+
+    expect(
+      await screen.findByLabelText(
+        'Pár slov o knihe (nepovinné), Recenzia môže mať najviac 1000 znakov.',
+      ),
+    ).toBeTruthy();
+  });
 });
+
+function photoOf(media: typeof MEDIA) {
+  return { width: media.width, height: media.height, variants: media.variants };
+}

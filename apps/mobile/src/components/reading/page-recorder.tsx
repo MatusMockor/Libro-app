@@ -26,7 +26,7 @@ export function PageRecorder({ paused, disabled, onRecord }: PageRecorderProps) 
 
     setProblem(undefined);
     if (await onRecord(input.page)) {
-      setText('');
+      setText((current) => (current === text ? '' : current));
     }
   };
 
@@ -37,6 +37,7 @@ export function PageRecorder({ paused, disabled, onRecord }: PageRecorderProps) 
         value={text}
         onChangeText={setText}
         keyboardType="number-pad"
+        editable={!disabled}
         error={problem}
         hint={paused ? t('reading.session.pausedHint') : undefined}
       />

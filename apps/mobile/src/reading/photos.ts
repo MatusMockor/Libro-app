@@ -9,30 +9,27 @@ export type PhotoPick =
 
 export interface PhotoLibrary {
   pick(): Promise<PhotoPick>;
+  fileOf(photo: PickedPhoto): Blob;
 }
 
 export interface PhotoUploads {
   upload(photo: PickedPhoto): Promise<Outcome<string>>;
 }
 
-interface NativeFilePart {
-  readonly uri: string;
-  readonly name: string;
-  readonly type: string;
-}
-
 export class HttpPhotoUploads implements PhotoUploads {
   private readonly client: ApiClient;
+  private readonly library: PhotoLibrary;
 
-  constructor(client: ApiClient) {
+  constructor(client: ApiClient, library: PhotoLibrary) {
     this.client = client;
+    this.library = library;
   }
 
   async upload(photo: PickedPhoto): Promise<Outcome<string>> {
     const outcome = await settle(() =>
       this.client.POST('/v1/media', {
         body: { file: photo.uri },
-        bodySerializer: () => photoForm(photo),
+        bodySerializer: () => this.formOf(photo),
       }),
     );
     if (!outcome.ok) {
@@ -41,12 +38,11 @@ export class HttpPhotoUploads implements PhotoUploads {
 
     return succeeded(outcome.value.id);
   }
-}
 
-function photoForm(photo: PickedPhoto): FormData {
-  const part: NativeFilePart = { uri: photo.uri, name: photo.fileName, type: photo.mimeType };
-  const form = new FormData();
-  form.append('file', part as unknown as Blob);
+  private formOf(photo: PickedPhoto): FormData {
+    const form = new FormData();
+    form.append('file', this.library.fileOf(photo), photo.fileName);
 
-  return form;
+    return form;
+  }
 }

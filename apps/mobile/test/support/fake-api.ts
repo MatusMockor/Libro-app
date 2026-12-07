@@ -91,3 +91,28 @@ function routeKey(method: string, url: string): string {
 
   return `${method.toUpperCase()} ${parsed.origin}${parsed.pathname}`;
 }
+
+interface FormFields {
+  get(name: string): unknown;
+}
+
+export async function formFieldOf(request: Request | undefined, name: string): Promise<unknown> {
+  const form = (await request?.clone().formData()) as FormFields | undefined;
+
+  return form?.get(name);
+}
+
+export class HeldResponse {
+  private resolve: (response: Response) => void = () => undefined;
+  readonly answer: Promise<Response> = new Promise((resolve) => {
+    this.resolve = resolve;
+  });
+
+  readonly respond: Responder = () => this.answer;
+
+  release(response: Response): Promise<Response> {
+    this.resolve(response);
+
+    return this.answer;
+  }
+}

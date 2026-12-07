@@ -5,13 +5,15 @@ interface ChoiceChipProps {
   readonly label: string;
   readonly selected: boolean;
   readonly onPress: () => void;
+  readonly disabled?: boolean;
 }
 
-export function ChoiceChip({ label, selected, onPress }: ChoiceChipProps) {
+export function ChoiceChip({ label, selected, onPress, disabled = false }: ChoiceChipProps) {
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={[styles.chip, selected && styles.selected]}
     >

@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 import type { BookSummary } from '../../reading/reading-types';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
-import { authorsOf } from './book-text';
+import { authorsOf, bookLabelOf } from './book-text';
 
 interface BookRowProps {
   readonly book: BookSummary;
@@ -15,7 +15,7 @@ export function BookRow({ book, disabled, onPress }: BookRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={authors === '' ? book.title : `${book.title}, ${authors}`}
+      accessibilityLabel={bookLabelOf(book)}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={() => {

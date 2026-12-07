@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import type { TreeGrowth } from '../tree';
 import type { ReadingSession } from './reading-types';
-import { fill, plural, type PluralForms } from './text';
+import { plural, type PluralForms } from './text';
 
 const GROWTH_FORMS: readonly (readonly [keyof Omit<TreeGrowth, 'counted'>, PluralForms])[] = [
   [
@@ -53,11 +53,11 @@ export function pagesRead(session: ReadingSession): string {
     return t('reading.summary.noPages');
   }
 
-  if (first.page === last.page) {
-    return fill('reading.summary.singlePage', { page: last.page });
+  if (session.checkpoints.length === 1) {
+    return t('reading.summary.singlePage', { page: last.page });
   }
 
-  return fill('reading.summary.pageRange', { from: first.page, to: last.page });
+  return t('reading.summary.pageRange', { from: first.page, to: last.page });
 }
 
 export function lastPageOf(session: ReadingSession): number | undefined {

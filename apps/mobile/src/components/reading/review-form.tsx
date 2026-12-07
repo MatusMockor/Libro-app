@@ -1,4 +1,4 @@
-import { Image, StyleSheet, TextInput, View, Text } from 'react-native';
+import { Image, StyleSheet, Text, TextInput, View } from 'react-native';
 import { t } from '../../i18n';
 import type { ReviewFormState } from '../../reading/use-review';
 import { colors, radii, sizes, spacing, typography } from '../../theme/tokens';
@@ -8,8 +8,6 @@ import { PrimaryButton } from '../primary-button';
 import { TextButton } from '../text-button';
 import { StarRating } from './star-rating';
 
-const REVIEW_LINES = 4;
-
 interface ReviewFormProps {
   readonly review: ReviewFormState;
   readonly onSubmit: () => void;
@@ -18,28 +16,30 @@ interface ReviewFormProps {
 
 export function ReviewForm({ review, onSubmit, onSkip }: ReviewFormProps) {
   const label = t('reading.review.text');
-  const note = review.textProblem === undefined ? undefined : t(review.textProblem);
+  const error = review.textProblem === undefined ? undefined : t(review.textProblem);
 
   return (
     <View style={styles.form}>
-      <StarRating rating={review.rating} onChange={review.setRating} />
+      <StarRating rating={review.rating} onChange={review.setRating} disabled={review.busy} />
       <View style={styles.field}>
         <Text style={styles.label}>{label}</Text>
         <TextInput
-          accessibilityLabel={label}
+          accessibilityLabel={
+            error === undefined ? label : t('common.fieldWithError', { label, error })
+          }
+          editable={!review.busy}
           multiline
-          numberOfLines={REVIEW_LINES}
           onChangeText={review.setText}
           placeholderTextColor={colors.textMuted}
-          style={[styles.input, note !== undefined && styles.invalid]}
+          style={[styles.input, error !== undefined && styles.invalid]}
           textAlignVertical="top"
           value={review.text}
         />
-        <Text style={[styles.note, note !== undefined && styles.error]}>
-          {note ?? t('reading.review.textHint')}
+        <Text style={[styles.note, error !== undefined && styles.error]}>
+          {error ?? t('reading.review.textHint')}
         </Text>
       </View>
-      {review.photo === undefined ? (
+      {review.photoUri === undefined ? (
         <OutlineButton
           label={t('reading.review.addPhoto')}
           disabled={review.busy}
@@ -49,23 +49,26 @@ export function ReviewForm({ review, onSubmit, onSkip }: ReviewFormProps) {
         <View style={styles.photo}>
           <Image
             accessibilityLabel={t('reading.review.photoLabel')}
-            source={{ uri: review.photo.uri }}
+            source={{ uri: review.photoUri }}
             style={styles.preview}
           />
-          {review.busy ? null : (
-            <View style={styles.photoActions}>
-              <TextButton
-                label={t('reading.review.changePhoto')}
-                onPress={() => void review.pickPhoto()}
-              />
-              <TextButton label={t('reading.review.removePhoto')} onPress={review.removePhoto} />
-            </View>
-          )}
+          <View style={styles.photoActions}>
+            <TextButton
+              label={t('reading.review.changePhoto')}
+              disabled={review.busy}
+              onPress={() => void review.pickPhoto()}
+            />
+            <TextButton
+              label={t('reading.review.removePhoto')}
+              disabled={review.busy}
+              onPress={review.removePhoto}
+            />
+          </View>
         </View>
       )}
       <FormMessage message={review.message} />
       <PrimaryButton label={t('reading.review.submit')} disabled={review.busy} onPress={onSubmit} />
-      <TextButton label={t('reading.review.skip')} onPress={onSkip} />
+      <TextButton label={t('reading.review.skip')} disabled={review.busy} onPress={onSkip} />
     </View>
   );
 }
@@ -83,7 +86,7 @@ const styles = StyleSheet.create({
   },
   input: {
     ...typography.body,
-    minHeight: sizes.inputHeight * 2,
+    minHeight: sizes.multilineInputHeight,
     padding: spacing.md,
     borderColor: colors.lineStrong,
     borderRadius: radii.md,

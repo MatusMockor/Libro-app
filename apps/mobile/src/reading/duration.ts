@@ -1,5 +1,4 @@
 import { t } from '../i18n';
-import { fill } from './text';
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -10,10 +9,14 @@ export function clockOf(totalSeconds: number): string {
   const minutes = Math.floor((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
   const rest = seconds % SECONDS_PER_MINUTE;
   if (hours === 0) {
-    return `${String(minutes)}:${twoDigits(rest)}`;
+    return t('reading.duration.clock', { minutes, seconds: twoDigits(rest) });
   }
 
-  return `${String(hours)}:${twoDigits(minutes)}:${twoDigits(rest)}`;
+  return t('reading.duration.clockWithHours', {
+    hours,
+    minutes: twoDigits(minutes),
+    seconds: twoDigits(rest),
+  });
 }
 
 export function durationOf(totalSeconds: number): string {
@@ -24,10 +27,10 @@ export function durationOf(totalSeconds: number): string {
 
   const hours = Math.floor(minutes / SECONDS_PER_MINUTE);
   if (hours === 0) {
-    return fill('reading.duration.minutes', { minutes });
+    return t('reading.duration.minutes', { minutes });
   }
 
-  return fill('reading.duration.hoursMinutes', {
+  return t('reading.duration.hoursMinutes', {
     hours,
     minutes: minutes % SECONDS_PER_MINUTE,
   });
