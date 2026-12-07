@@ -27,6 +27,7 @@ import { createProfileServices } from '../profile/create-profile-services';
 import { ExpoPhotoPicker } from '../profile/expo-photo-picker';
 import type { PhotoPicker } from '../profile/photo-picker';
 import type { ProfileServices } from '../profile/profile-services';
+import { createHomeServices, type HomeServices } from '../home/home-services';
 
 export interface AppServices {
   readonly api: ApiClient;
@@ -38,6 +39,7 @@ export interface AppServices {
   readonly accountRemoval: AccountRemoval;
   readonly profile: ProfileServices;
   readonly library: LibraryShelves;
+  readonly home: HomeServices;
 }
 
 export interface AppServicesDependencies {
@@ -79,5 +81,6 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
     profile: createProfileServices(api, dependencies.photoPicker ?? new ExpoPhotoPicker()),
     library: new HttpLibraryShelves(api),
+    home: createHomeServices(api),
   };
 }

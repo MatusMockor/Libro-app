@@ -51,6 +51,8 @@ export const sizes = {
   profilePhotoThumb: 120,
   profileMultilineHeight: 96,
   profileAvatarRing: 3,
+  minTouchTarget: 44,
+  multilineInputHeight: 144,
 } as const;
 
 export const typography = {
