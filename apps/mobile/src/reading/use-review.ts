@@ -73,7 +73,7 @@ export function useReview(readingId: string, saved: SavedReview | undefined): Re
 
   const settleAttachment = useCallback(
     (mediaId: string | undefined, outcome: Outcome<unknown>) => {
-      if (mediaId === undefined || outcome.ok || outcome.problem.status === 0) {
+      if (mediaId === undefined || outcome.ok || !refusedByClientError(outcome.problem.status)) {
         return;
       }
 
@@ -243,4 +243,8 @@ function uriOf(photo: DraftPhoto): string | undefined {
   }
 
   return photo.kind === 'saved' ? photo.uri : photo.photo.uri;
+}
+
+function refusedByClientError(status: number): boolean {
+  return status >= 400 && status < 500;
 }

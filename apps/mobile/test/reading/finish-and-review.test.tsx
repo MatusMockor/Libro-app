@@ -310,7 +310,7 @@ describe('review', () => {
   it('deletes the uploaded photo when the reader gives up after the review was refused', async () => {
     const device = await finishedReading();
     device.api.on('POST', '/v1/media', () => json(201, MEDIA));
-    device.api.on('PUT', REVIEW, () => problem(500, 'internal_error'));
+    device.api.on('PUT', REVIEW, () => problem(404, 'media_not_found'));
     device.api.on('DELETE', UPLOADED, () => noContent());
     device.api.on('GET', '/v1/reading-sessions/current', () =>
       problem(404, 'reading_session_not_found'),
@@ -329,25 +329,31 @@ describe('review', () => {
     expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(1);
   });
 
-  it('keeps the uploaded photo when it is unknown whether the review was saved', async () => {
-    const device = await finishedReading();
-    device.api.on('POST', '/v1/media', () => json(201, MEDIA));
-    device.api.on('PUT', REVIEW, networkFailure);
-    device.api.on('GET', '/v1/reading-sessions/current', () =>
-      problem(404, 'reading_session_not_found'),
-    );
-    await renderApp(`/reading-finished/${READING_ID}`);
+  it.each([
+    ['a network failure', networkFailure],
+    ['a server error', () => problem(500, 'internal_error')],
+  ])(
+    'keeps the uploaded photo when it is unknown whether the review was saved after %s',
+    async (_, failure) => {
+      const device = await finishedReading();
+      device.api.on('POST', '/v1/media', () => json(201, MEDIA));
+      device.api.on('PUT', REVIEW, failure);
+      device.api.on('GET', '/v1/reading-sessions/current', () =>
+        problem(404, 'reading_session_not_found'),
+      );
+      await renderApp(`/reading-finished/${READING_ID}`);
 
-    await chooseStars(4);
-    await press('Pridať fotku knihy');
-    await screen.findByLabelText('Vybraná fotka knihy');
-    await press('Uložiť recenziu');
-    expect(await screen.findByRole('button', { name: 'Uložiť recenziu' })).toBeEnabled();
-    await press('Teraz nie');
+      await chooseStars(4);
+      await press('Pridať fotku knihy');
+      await screen.findByLabelText('Vybraná fotka knihy');
+      await press('Uložiť recenziu');
+      expect(await screen.findByRole('button', { name: 'Uložiť recenziu' })).toBeEnabled();
+      await press('Teraz nie');
 
-    expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
-    expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(0);
-  });
+      expect(await screen.findByRole('button', { name: 'Začať čítanie' })).toBeTruthy();
+      expect(device.api.requestsTo('DELETE', UPLOADED)).toHaveLength(0);
+    },
+  );
 
   it('shows that the review is being saved', async () => {
     const device = await finishedReading();
