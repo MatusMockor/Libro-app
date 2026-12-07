@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Outcome } from '../../auth/outcome';
 import { FormMessage } from '../../components/form-message';
@@ -28,14 +28,19 @@ export default function AvatarScreen() {
   const { profile } = useAppServices();
   const submission = useSubmission();
   const [feedback, setFeedback] = useState<Feedback | undefined>(undefined);
-  const [canRetryPhoto, setCanRetryPhoto] = useState(() => profile.avatar.hasUnappliedPhoto());
+  const canRetryPhoto = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => profile.avatar.onUnappliedPhotoChange(listener),
+      [profile],
+    ),
+    () => profile.avatar.hasUnappliedPhoto(),
+  );
   const own = useRemote(useCallback(() => profile.profiles.own(), [profile]));
 
   const apply = (change: () => Promise<Outcome<OwnProfile | undefined>>) =>
     submission.run(async () => {
       setFeedback(undefined);
       const outcome = await change();
-      setCanRetryPhoto(profile.avatar.hasUnappliedPhoto());
       if (!outcome.ok) {
         const key = profileMessageOf(outcome.problem);
         setFeedback(key === undefined ? undefined : { tone: 'error', message: t(key) });

@@ -122,13 +122,92 @@ describe('avatar changes outliving the avatar screen', () => {
 
     await app.services.profile.avatar.choosePhoto();
     const choosingPreset = app.services.profile.avatar.choosePreset('avatar_02');
-    await app.services.profile.avatar.retryPhoto();
+    const retrying = app.services.profile.avatar.retryPhoto();
     preset.release(json(200, ownProfile({ avatarPreset: 'avatar_02' })));
 
     expect((await choosingPreset).ok).toBe(true);
+    expect((await retrying).ok).toBe(false);
     expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(true);
   });
+
+  it('sends a preset only after the photo save still running has answered', async () => {
+    const app = await signedInApp();
+    const photoSave = heldResponse();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    app.api.on('PATCH', '/v1/me/profile', photoSave.responder, () =>
+      json(200, ownProfile({ avatarPreset: 'avatar_02' })),
+    );
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+
+    const choosing = app.services.profile.avatar.choosePhoto();
+    await waitFor(() => app.api.requestsTo('PATCH', '/v1/me/profile').length === 1);
+    const choosingPreset = app.services.profile.avatar.choosePreset('avatar_02');
+    await settle();
+    expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(1);
+    photoSave.release(json(200, ownProfile()));
+
+    expect((await choosing).ok).toBe(true);
+    expect((await choosingPreset).ok).toBe(true);
+    const saves = app.api.requestsTo('PATCH', '/v1/me/profile');
+    expect(saves).toHaveLength(2);
+    expect(await bodyOf(saves[1])).toEqual({ avatarPreset: 'avatar_02' });
+  });
+
+  it('does not set a photo whose retry waited behind a preset and a newer removal', async () => {
+    const app = await signedInApp();
+    const preset = heldResponse();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    app.api.on(
+      'PATCH',
+      '/v1/me/profile',
+      () => problem(503, 'service_unavailable'),
+      preset.responder,
+      () => json(200, ownProfile()),
+    );
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+
+    await app.services.profile.avatar.choosePhoto();
+    const choosingPreset = app.services.profile.avatar.choosePreset('avatar_02');
+    const retrying = app.services.profile.avatar.retryPhoto();
+    const removing = app.services.profile.avatar.remove();
+    preset.release(json(200, ownProfile({ avatarPreset: 'avatar_02' })));
+
+    expect((await choosingPreset).ok).toBe(true);
+    expect(await retrying).toEqual({ ok: true, value: undefined });
+    expect((await removing).ok).toBe(true);
+    const saves = app.api.requestsTo('PATCH', '/v1/me/profile');
+    expect(saves).toHaveLength(3);
+    expect(await bodyOf(saves[2])).toEqual({ avatarMediaId: null, avatarPreset: null });
+  });
+
+  it('does not send a preset that waited for a save of the previous account', async () => {
+    const app = await signedInApp();
+    const photoSave = heldResponse();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    app.api.on('PATCH', '/v1/me/profile', photoSave.responder);
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+
+    const choosing = app.services.profile.avatar.choosePhoto();
+    await waitFor(() => app.api.requestsTo('PATCH', '/v1/me/profile').length === 1);
+    const choosingPreset = app.services.profile.avatar.choosePreset('avatar_02');
+    await app.services.session.signOut();
+    await app.services.emailAuth.signIn(CREDENTIALS);
+    photoSave.release(json(200, ownProfile()));
+
+    await choosing;
+    expect(await choosingPreset).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(1);
+  });
 });
+
+async function settle(): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 async function waitFor(condition: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 50 && !condition(); attempt += 1) {

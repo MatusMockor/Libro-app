@@ -83,7 +83,7 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
       files: new ExpoLocalFiles(),
       sessions,
     }),
-    library: new HttpLibraryShelves(api),
+    library: new HttpLibraryShelves(api, sessions),
     home: createHomeServices(api),
   };
 }

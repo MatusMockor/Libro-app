@@ -294,6 +294,25 @@ describe('paged lists that change between pages', () => {
     expect(await screen.findByText('Peter')).toBeTruthy();
   });
 
+  it('retries the next page after an empty first page', async () => {
+    const device = await signedInReader();
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}/followers`,
+      () => json(200, page([], 20)),
+      () => problem(503, 'service_unavailable'),
+      () => json(200, page([summary({ userId: OTHER_WORK_ID, displayName: 'Peter' })])),
+    );
+    await renderApp(`/people/${JANA_ID}/followers`);
+
+    await press('Načítať ďalšie');
+    await press('Skúsiť znova');
+
+    expect(await screen.findByText('Peter')).toBeTruthy();
+    const requests = device.api.requestsTo('GET', `/v1/profiles/${JANA_ID}/followers`);
+    expect(requests.map((request) => queryOf(request, 'offset'))).toEqual(['0', '20', '20']);
+  });
+
   it('retries a book of a later page without dropping that page', async () => {
     const device = await signedInReader();
     const firstPage = () => json(200, page([readingTree()], 20));

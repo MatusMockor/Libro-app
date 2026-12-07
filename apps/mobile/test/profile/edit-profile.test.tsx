@@ -380,6 +380,23 @@ describe('avatar', () => {
     expect(await screen.findByRole('button', { name: 'Skúsiť znova nastaviť fotku' })).toBeTruthy();
   });
 
+  it('offers the retry on a reopened avatar screen when the earlier save fails', async () => {
+    const device = await editingReader();
+    const upload = heldResponse();
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+    device.api.on('POST', '/v1/media', upload.responder);
+    device.api.on('PATCH', '/v1/me/profile', () => problem(503, 'service_unavailable'));
+    await renderApp('/profile-edit');
+
+    await press('Zmeniť fotku alebo avatar');
+    await press('Vybrať fotku z galérie');
+    await press('Späť');
+    await press('Zmeniť fotku alebo avatar');
+    upload.release(json(201, MEDIA));
+
+    expect(await screen.findByRole('button', { name: 'Skúsiť znova nastaviť fotku' })).toBeTruthy();
+  });
+
   it('does nothing when picking is cancelled', async () => {
     const device = await editingReader();
     await renderApp('/profile-avatar');

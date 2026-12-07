@@ -1,3 +1,4 @@
+import type { Unsubscribe } from '../auth/observable-value';
 import type { Outcome } from '../auth/outcome';
 import type { Page, PageCursor } from './paging';
 import type {
@@ -62,6 +63,7 @@ export interface BookFinder {
 export interface AvatarChanges {
   choosePhoto(): Promise<Outcome<OwnProfile | undefined>>;
   hasUnappliedPhoto(): boolean;
+  onUnappliedPhotoChange(listener: () => void): Unsubscribe;
   retryPhoto(): Promise<Outcome<OwnProfile | undefined>>;
   choosePreset(preset: AvatarPreset): Promise<Outcome<OwnProfile>>;
   remove(): Promise<Outcome<OwnProfile>>;

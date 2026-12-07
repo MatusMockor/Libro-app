@@ -40,7 +40,7 @@ export function PagedListView<T>({
       <StateMessage
         message={failedMessage}
         actionLabel={t('profile.retry')}
-        onAction={() => void list.reload()}
+        onAction={() => void retryOf(list)()}
       />
     );
   }
@@ -59,7 +59,7 @@ export function PagedListView<T>({
 
 function PagedListFooter<T>({ list }: { readonly list: PagedList<T> }) {
   const problemKey = list.problem === undefined ? undefined : profileMessageOf(list.problem);
-  const retry = list.failure === 'more' ? list.loadMore : list.reload;
+  const retry = retryOf(list);
 
   return (
     <>
@@ -75,6 +75,10 @@ function PagedListFooter<T>({ list }: { readonly list: PagedList<T> }) {
       ) : null}
     </>
   );
+}
+
+function retryOf<T>(list: PagedList<T>): () => Promise<void> {
+  return list.failure === 'more' ? list.loadMore : list.reload;
 }
 
 const styles = StyleSheet.create({
