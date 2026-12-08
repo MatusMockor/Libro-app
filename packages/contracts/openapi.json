@@ -7743,6 +7743,10 @@
             "type": "boolean",
             "description": "Whether the signed-in user follows this profile"
           },
+          "blockedByMe": {
+            "type": "boolean",
+            "description": "Whether the signed-in user blocks this profile (false on the own profile)"
+          },
           "followListsVisibility": {
             "type": "string",
             "enum": ["everyone", "nobody"],
@@ -7764,6 +7768,7 @@
           "followerCount",
           "followingCount",
           "followedByMe",
+          "blockedByMe",
           "followListsVisibility"
         ],
         "additionalProperties": false
@@ -8109,6 +8114,10 @@
           "followedByMe": {
             "type": "boolean",
             "description": "Whether the signed-in user follows this profile"
+          },
+          "blockedByMe": {
+            "type": "boolean",
+            "description": "Whether the signed-in user blocks this profile (false on the own profile)"
           }
         },
         "required": [
@@ -8125,7 +8134,8 @@
           "official",
           "followerCount",
           "followingCount",
-          "followedByMe"
+          "followedByMe",
+          "blockedByMe"
         ],
         "additionalProperties": false
       },

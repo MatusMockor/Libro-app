@@ -5,7 +5,10 @@ import { describe, expect } from 'vitest';
 import type { ProblemDetails } from '../../../src/http/problem-details/problem-details.schema.js';
 import type { BlockFactoryMeta } from '../../../src/modules/profiles/factories/block.factory.js';
 import type { ProfileFactoryMeta } from '../../../src/modules/profiles/factories/profile.factory.js';
-import type { ProfileSummaryPageResponse } from '../../../src/modules/profiles/http/profile.response.js';
+import type {
+  ProfileResponse,
+  ProfileSummaryPageResponse,
+} from '../../../src/modules/profiles/http/profile.response.js';
 import { BLOCK_LIST, MAX_BLOCKS, type BlockList } from '../../../src/modules/profiles/index.js';
 import { BlockEntity } from '../../../src/modules/profiles/persistence/block.entity.js';
 import { ProfileEntity } from '../../../src/modules/profiles/persistence/profile.entity.js';
@@ -96,6 +99,16 @@ async function listOf(member: Member, path: string): Promise<ProfileSummaryPageR
   expect(response.status, path).toBe(200);
 
   return response.body as ProfileSummaryPageResponse;
+}
+
+async function blockedByMeOf(viewer: Member, userId: string, handle: string): Promise<boolean[]> {
+  const responses = [
+    await viewer.get(profileRoute(userId)),
+    await viewer.get(`${PROFILES_ROUTE}/by-handle/${handle}`),
+  ];
+  expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+
+  return responses.map(({ body }) => (body as ProfileResponse).blockedByMe);
 }
 
 const userIdsOf = ({ items }: ProfileSummaryPageResponse): string[] =>
@@ -326,6 +339,39 @@ describe('profiles of blocked users', () => {
     ];
 
     expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+  });
+
+  test('says in blockedByMe whether the viewer blocks the profile, by id and by handle', async ({
+    member,
+    newMember,
+  }) => {
+    const jana = await newMember({ handle: 'jana' });
+    await blocks(member, jana);
+
+    const blocked = await blockedByMeOf(member, jana.id, 'jana');
+    const unblocked = await member.unblock(jana.id);
+    const afterUnblock = await blockedByMeOf(member, jana.id, 'jana');
+
+    expect(blocked).toEqual([true, true]);
+    expect(unblocked.status).toBe(204);
+    expect(afterUnblock).toEqual([false, false]);
+  });
+
+  test('answers blockedByMe false when only the other user blocks the viewer', async ({
+    member,
+    newMember,
+  }) => {
+    const jana = await newMember({ handle: 'jana' });
+    await blocks(jana, member);
+
+    expect(await blockedByMeOf(member, jana.id, 'jana')).toEqual([false, false]);
+  });
+
+  test('answers blockedByMe false on the own profile', async ({ member }) => {
+    const own = await member.profile();
+
+    expect(own.blockedByMe).toBe(false);
+    expect(await blockedByMeOf(member, member.id, own.handle)).toEqual([false, false]);
   });
 });
 

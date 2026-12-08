@@ -7,7 +7,6 @@ import { ProfileScreenFrame } from '../../components/profile/profile-screen-fram
 import { SmallButton } from '../../components/profile/small-button';
 import { t } from '../../i18n';
 import type { PageCursor } from '../../data/paging';
-import { BLOCKED_PARAM } from '../../profile/person';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import type { ProfileSummary } from '../../profile/profile-types';
 import { fill } from '../../data/format';
@@ -54,7 +53,7 @@ export default function BlockedProfilesScreen() {
             onPress={() => {
               router.push({
                 pathname: '/people/[userId]',
-                params: { userId: summary.userId, blocked: BLOCKED_PARAM },
+                params: { userId: summary.userId },
               });
             }}
             action={

@@ -43,7 +43,10 @@ const SELECT_PROFILE = `
            AS "followingCount",
          EXISTS (
            SELECT 1 FROM profiles.follows WHERE follower_id = $1 AND followee_id = profile.user_id
-         ) AS "followedByMe"
+         ) AS "followedByMe",
+         EXISTS (
+           SELECT 1 FROM profiles.blocks WHERE blocker_id = $1 AND blocked_id = profile.user_id
+         ) AS "blockedByMe"
   FROM profiles.profiles AS profile
 `;
 

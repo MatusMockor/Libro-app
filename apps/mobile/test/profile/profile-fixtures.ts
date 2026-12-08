@@ -39,6 +39,7 @@ export function ownProfile(overrides: Partial<Schemas['OwnProfile']> = {}): Sche
     followerCount: 4,
     followingCount: 7,
     followedByMe: false,
+    blockedByMe: false,
     followListsVisibility: 'everyone',
     ...overrides,
   };
@@ -60,6 +61,7 @@ export function profile(overrides: Partial<Schemas['Profile']> = {}): Schemas['P
     followerCount: 10,
     followingCount: 2,
     followedByMe: false,
+    blockedByMe: false,
     ...overrides,
   };
 }

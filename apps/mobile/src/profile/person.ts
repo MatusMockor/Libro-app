@@ -2,8 +2,6 @@ import { succeeded, type Outcome } from '../auth/outcome';
 import type { Profiles } from './profile-services';
 import type { Profile } from './profile-types';
 
-export const BLOCKED_PARAM = '1';
-
 export interface Person {
   readonly profile: Profile;
   readonly isMe: boolean;
@@ -32,4 +30,19 @@ export function withFollowing(profile: Profile, following: boolean): Profile {
     followedByMe: following,
     followerCount: Math.max(0, profile.followerCount + (following ? 1 : -1)),
   };
+}
+
+export function isBlockedByMe(profile: Profile): boolean {
+  const blockedByMe: unknown = profile.blockedByMe;
+
+  return blockedByMe === true;
+}
+
+export function withBlocking(profile: Profile, blocked: boolean): Profile {
+  const blockedProfile = { ...profile, blockedByMe: blocked };
+  if (!blocked) {
+    return blockedProfile;
+  }
+
+  return withFollowing(blockedProfile, false);
 }
