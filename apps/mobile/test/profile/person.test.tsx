@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { bodyOf, json, noContent, problem } from '../support/fake-api';
-import { press, typeInto } from '../support/screen-actions';
+import { press, settleApp, typeInto } from '../support/screen-actions';
 import { returnToForeground } from '../support/app-state';
 import { heldResponse } from '../support/held-response';
 import { prepareDevice, renderApp } from '../support/test-app';
@@ -328,8 +328,9 @@ describe('another reader’s profile after review fixes', () => {
     await press('Áno, zablokovať');
     expect(await screen.findByText('Čitateľ je zablokovaný.')).toBeTruthy();
     refresh.release(json(200, profile()));
+    await settleApp();
 
-    expect(await screen.findByRole('button', { name: 'Odblokovať' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Odblokovať' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Zablokovať' })).toBeNull();
   });
 
