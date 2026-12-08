@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "types": ["expo/types"]
   },
-  "include": ["src", "test", "app.config.ts"]
+  "include": ["src", "test", "modules", "app.config.ts"]
 }

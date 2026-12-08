@@ -12,7 +12,11 @@ import {
 import { sha256 } from '../../support/sha256';
 import { googleIssuesIdToken } from '../../support/test-app';
 
-const GOOGLE_CLIENT = { clientId: GOOGLE_IOS_CLIENT_ID, redirectScheme: GOOGLE_REDIRECT_SCHEME };
+const GOOGLE_CLIENT = {
+  kind: 'ios',
+  clientId: GOOGLE_IOS_CLIENT_ID,
+  redirectScheme: GOOGLE_REDIRECT_SCHEME,
+} as const;
 
 describe('expo google id token provider', () => {
   it('asks Google with the nonce, PKCE and the redirect uri and exchanges the code', async () => {

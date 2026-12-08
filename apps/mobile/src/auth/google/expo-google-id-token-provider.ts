@@ -6,7 +6,7 @@ import {
   type AuthSessionResult,
 } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import type { GoogleClient } from '../../config/google-client';
+import type { IosGoogleClient } from '../../config/google-client';
 import type { GoogleIdTokenProvider, GoogleIdTokenResult } from './google-id-token-provider';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -22,9 +22,9 @@ const CANCELLED: GoogleIdTokenResult = { kind: 'cancelled' };
 const FAILED: GoogleIdTokenResult = { kind: 'failed' };
 
 export class ExpoGoogleIdTokenProvider implements GoogleIdTokenProvider {
-  private readonly client: GoogleClient | undefined;
+  private readonly client: IosGoogleClient | undefined;
 
-  constructor(client: GoogleClient | undefined) {
+  constructor(client: IosGoogleClient | undefined) {
     this.client = client;
   }
 
@@ -45,7 +45,7 @@ export class ExpoGoogleIdTokenProvider implements GoogleIdTokenProvider {
   }
 
   private async signIn(
-    { clientId, redirectScheme }: GoogleClient,
+    { clientId, redirectScheme }: IosGoogleClient,
     nonce: string,
   ): Promise<GoogleIdTokenResult> {
     const redirectUri = makeRedirectUri({ native: `${redirectScheme}:/oauthredirect` });

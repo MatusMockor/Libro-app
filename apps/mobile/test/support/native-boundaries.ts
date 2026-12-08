@@ -1,5 +1,6 @@
 import { beforeEach, jest } from '@jest/globals';
 import { resetFakeDevice } from './fake-device';
+import { fakeGoogleCredential } from './fake-google-credential';
 import { sha256 as mockSha256 } from './sha256';
 
 type FakeDevice = typeof import('./fake-device');
@@ -70,4 +71,8 @@ jest.mock('expo-file-system', () => ({ File: mockFileSystem().FakeExpoFile }));
 beforeEach(() => {
   mockPhotoLibrary().reset();
   mockFileSystem().fakeFileSystem.reset();
+});
+
+beforeEach(() => {
+  fakeGoogleCredential.reset();
 });
