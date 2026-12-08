@@ -19,6 +19,7 @@ const EMPTY_PROFILE = {
   followerCount: 0,
   followingCount: 0,
   followedByMe: false,
+  blockedByMe: false,
   followListsVisibility: 'everyone',
 };
 

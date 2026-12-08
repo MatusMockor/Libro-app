@@ -37,6 +37,7 @@ export class ProfileAssemblerService {
       followerCount: stored.followerCount,
       followingCount: stored.followingCount,
       followListsVisibility: stored.followListsVisibility,
+      blockedByMe: stored.blockedByMe,
     };
   }
 

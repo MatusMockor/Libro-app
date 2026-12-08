@@ -25,6 +25,7 @@ export interface StoredProfile extends StoredProfileSummary {
   readonly followerCount: number;
   readonly followingCount: number;
   readonly followListsVisibility: FollowListsVisibility;
+  readonly blockedByMe: boolean;
 }
 
 export interface ProfileSummary {
@@ -46,6 +47,7 @@ export interface Profile extends ProfileSummary {
   readonly followerCount: number;
   readonly followingCount: number;
   readonly followListsVisibility: FollowListsVisibility;
+  readonly blockedByMe: boolean;
 }
 
 export const MAX_TOP_BOOKS = 3;

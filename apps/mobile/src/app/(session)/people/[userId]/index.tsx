@@ -1,5 +1,5 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { FollowButton, SafetyActions } from '../../../../components/profile/person-actions';
 import { ProfileHeader } from '../../../../components/profile/profile-header';
@@ -7,7 +7,13 @@ import { ProfileScreenFrame } from '../../../../components/profile/profile-scree
 import { ProfileSections } from '../../../../components/profile/profile-sections';
 import { RemoteView } from '../../../../components/profile/remote-view';
 import { t } from '../../../../i18n';
-import { BLOCKED_PARAM, loadPerson, withFollowing, type Person } from '../../../../profile/person';
+import {
+  isBlockedByMe,
+  loadPerson,
+  withBlocking,
+  withFollowing,
+  type Person,
+} from '../../../../profile/person';
 import { useRemote } from '../../../../data/use-remote';
 import { useAppServices } from '../../../../services/app-services-context';
 import { useSubmission } from '../../../../services/use-submission';
@@ -15,12 +21,8 @@ import { spacing } from '../../../../theme/tokens';
 
 export default function PersonScreen() {
   const router = useRouter();
-  const { userId, blocked: blockedParam } = useLocalSearchParams<{
-    userId: string;
-    blocked?: string;
-  }>();
+  const { userId } = useLocalSearchParams<{ userId: string }>();
   const { profile } = useAppServices();
-  const [blocked, setBlocked] = useState(blockedParam === BLOCKED_PARAM);
   const relationship = useSubmission();
   const person = useRemote(
     useCallback(() => loadPerson(profile.profiles, userId), [profile, userId]),
@@ -48,6 +50,8 @@ export default function PersonScreen() {
               profile: withFollowing(latest.profile, following),
             }));
           };
+
+          const blocked = isBlockedByMe(shown);
 
           return (
             <View style={styles.content}>
@@ -77,11 +81,10 @@ export default function PersonScreen() {
                 blocked={blocked}
                 submission={relationship}
                 onBlockedChange={(next) => {
-                  setBlocked(next);
-                  if (next) {
-                    followingChanged(false);
-                  }
-
+                  person.update((latest) => ({
+                    ...latest,
+                    profile: withBlocking(latest.profile, next),
+                  }));
                   void person.reload();
                 }}
               />

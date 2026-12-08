@@ -51,6 +51,7 @@ describe('GET /v1/profiles/:userId', () => {
       followerCount: 0,
       followingCount: 0,
       followedByMe: false,
+      blockedByMe: false,
     });
   });
 

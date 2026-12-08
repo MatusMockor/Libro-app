@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { bodyOf, json, noContent, problem } from '../support/fake-api';
 import { press, typeInto } from '../support/screen-actions';
+import { returnToForeground } from '../support/app-state';
 import { heldResponse } from '../support/held-response';
 import { prepareDevice, renderApp } from '../support/test-app';
 import {
@@ -105,6 +106,7 @@ describe('another reader’s profile', () => {
       'GET',
       `/v1/profiles/${JANA_ID}`,
       () => json(200, profile({ followedByMe: true })),
+      () => json(200, profile({ followedByMe: false, followerCount: 9, blockedByMe: true })),
       () => json(200, profile({ followedByMe: false, followerCount: 9 })),
     );
     device.api.on('PUT', `/v1/profiles/${JANA_ID}/block`, () => noContent());
@@ -269,7 +271,7 @@ describe('another reader’s profile after review fixes', () => {
   });
 
   it('knows a reader opened from the blocked list is blocked', async () => {
-    const device = await viewingJana();
+    const device = await viewingJana({ blockedByMe: true });
     device.api.on('GET', '/v1/me/blocks', () => json(200, page([summary()])));
     await renderApp('/profile-blocked');
 
@@ -282,8 +284,63 @@ describe('another reader’s profile after review fixes', () => {
     expect(screen.queryByRole('button', { name: 'Zablokovať' })).toBeNull();
   });
 
+  it('knows from the profile that I block a reader opened from anywhere', async () => {
+    await viewingJana({ blockedByMe: true });
+    await renderApp(`/people/${JANA_ID}`);
+
+    expect(await screen.findByRole('button', { name: 'Odblokovať' })).toBeTruthy();
+    expect(screen.getByText('Čitateľ je zablokovaný.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sledovať' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zablokovať' })).toBeNull();
+  });
+
+  it('treats a profile without blockedByMe from an older server as not blocked', async () => {
+    const device = await prepareDevice({ signedIn: true });
+    servesOwnProfile(device.api);
+    servesBooks(device.api);
+    const withoutBlocking = Object.fromEntries(
+      Object.entries(profile()).filter(([field]) => field !== 'blockedByMe'),
+    );
+    device.api.on('GET', `/v1/profiles/${JANA_ID}`, () => json(200, withoutBlocking));
+    device.api.on('GET', `/v1/profiles/${JANA_ID}/forest`, () => json(200, page([])));
+    await renderApp(`/people/${JANA_ID}`);
+
+    expect(await screen.findByRole('button', { name: 'Zablokovať' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sledovať' })).toBeTruthy();
+  });
+
+  it('keeps a confirmed block over a refresh that started before it', async () => {
+    const device = await viewingJana();
+    const refresh = heldResponse();
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}`,
+      () => json(200, profile()),
+      refresh.responder,
+      () => json(200, profile({ blockedByMe: true })),
+    );
+    device.api.on('PUT', `/v1/profiles/${JANA_ID}/block`, () => noContent());
+    await renderApp(`/people/${JANA_ID}`);
+    await screen.findByRole('button', { name: 'Zablokovať' });
+
+    await returnToForeground();
+    await press('Zablokovať');
+    await press('Áno, zablokovať');
+    expect(await screen.findByText('Čitateľ je zablokovaný.')).toBeTruthy();
+    refresh.release(json(200, profile()));
+
+    expect(await screen.findByRole('button', { name: 'Odblokovať' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Zablokovať' })).toBeNull();
+  });
+
   it('does not offer cancelling a block that is already being saved', async () => {
     const device = await viewingJana();
+    device.api.on(
+      'GET',
+      `/v1/profiles/${JANA_ID}`,
+      () => json(200, profile()),
+      () => json(200, profile({ blockedByMe: true })),
+    );
     const block = heldResponse();
     device.api.on('PUT', `/v1/profiles/${JANA_ID}/block`, block.responder);
     await renderApp(`/people/${JANA_ID}`);

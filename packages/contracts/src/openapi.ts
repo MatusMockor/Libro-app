@@ -1635,6 +1635,8 @@ export interface components {
       followingCount: number;
       /** @description Whether the signed-in user follows this profile */
       followedByMe: boolean;
+      /** @description Whether the signed-in user blocks this profile (false on the own profile) */
+      blockedByMe: boolean;
       /**
        * @description Who sees your followers and following lists: everyone, or nobody but you
        * @enum {string}
@@ -1830,6 +1832,8 @@ export interface components {
       followingCount: number;
       /** @description Whether the signed-in user follows this profile */
       followedByMe: boolean;
+      /** @description Whether the signed-in user blocks this profile (false on the own profile) */
+      blockedByMe: boolean;
     };
     Media: {
       /** Format: uuid */

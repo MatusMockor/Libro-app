@@ -444,6 +444,7 @@ describe('OpenAPI', () => {
       'followerCount',
       'followingCount',
       'followedByMe',
+      'blockedByMe',
     ];
     expect(Object.keys(document.components.schemas.Profile?.properties ?? {})).toEqual(
       profileProperties,

@@ -36,6 +36,10 @@ const followedByMeSchema = z
   .boolean()
   .meta({ description: 'Whether the signed-in user follows this profile' });
 
+const blockedByMeSchema = z.boolean().meta({
+  description: 'Whether the signed-in user blocks this profile (false on the own profile)',
+});
+
 export const profileSummarySchema = z
   .object({
     ...profileIdentity,
@@ -68,6 +72,7 @@ export const profileSchema = z
     followerCount: z.int(),
     followingCount: z.int(),
     followedByMe: followedByMeSchema,
+    blockedByMe: blockedByMeSchema,
   })
   .meta({ id: 'Profile' });
 
@@ -160,6 +165,7 @@ export function toProfileResponse(profile: Profile): ProfileResponse {
     followerCount: profile.followerCount,
     followingCount: profile.followingCount,
     followedByMe: profile.followedByMe,
+    blockedByMe: profile.blockedByMe,
   };
 }
 
