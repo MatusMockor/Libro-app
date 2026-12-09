@@ -4,6 +4,7 @@ import {
   appSchemes,
   resolveApiUrl,
   resolveGoogleIosClientId,
+  resolveGoogleWebClientId,
 } from '../../app.config';
 import { googleClientFor } from '../../src/config/google-client';
 
@@ -45,7 +46,9 @@ describe('api url', () => {
 describe('google client id', () => {
   const IOS = '1234-ios.apps.googleusercontent.com';
   const REDIRECT_SCHEME = 'com.googleusercontent.apps.1234-ios';
+  const WEB = '1234-web.apps.googleusercontent.com';
   const IOS_APP = { platform: 'ios', version: '1.0.0' } as const;
+  const ANDROID_APP = { platform: 'android', version: '1.0.0' } as const;
 
   it('reads the iOS client id and leaves out a blank one', () => {
     expect(resolveGoogleIosClientId({ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ` ${IOS} ` })).toBe(IOS);
@@ -72,17 +75,48 @@ describe('google client id', () => {
       googleIosRedirectScheme: REDIRECT_SCHEME,
     });
     expect(googleClientFor(IOS_APP, extra)).toEqual({
+      kind: 'ios',
       clientId: IOS,
       redirectScheme: REDIRECT_SCHEME,
     });
   });
 
-  it('offers Google only on iOS', () => {
+  it('offers the iOS client only with its id and redirect scheme', () => {
     const extra = { googleIosClientId: IOS, googleIosRedirectScheme: REDIRECT_SCHEME };
 
-    expect(googleClientFor({ platform: 'android', version: '1.0.0' }, extra)).toBeUndefined();
+    expect(googleClientFor(ANDROID_APP, extra)).toBeUndefined();
     expect(googleClientFor(undefined, extra)).toBeUndefined();
+    expect(googleClientFor(IOS_APP, { googleIosClientId: IOS })).toBeUndefined();
     expect(googleClientFor(IOS_APP, {})).toBeUndefined();
     expect(googleClientFor(IOS_APP, undefined)).toBeUndefined();
+  });
+
+  it('reads the web client id and leaves out a blank one', () => {
+    expect(resolveGoogleWebClientId({ EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ` ${WEB} ` })).toBe(WEB);
+    expect(resolveGoogleWebClientId({ EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ' ' })).toBeUndefined();
+    expect(resolveGoogleWebClientId({})).toBeUndefined();
+    expect(() => resolveGoogleWebClientId({ EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'abc' })).toThrow(
+      /EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID/,
+    );
+  });
+
+  it('passes the web client id to the app and offers it as the Android server client id', () => {
+    const { extra } = appConfigFor({ EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: WEB });
+
+    expect(extra).toMatchObject({ googleWebClientId: WEB });
+    expect(extra).not.toHaveProperty('googleIosClientId');
+    expect(googleClientFor(ANDROID_APP, extra)).toEqual({ kind: 'android', serverClientId: WEB });
+    expect(googleClientFor(IOS_APP, extra)).toBeUndefined();
+  });
+
+  it('offers no Android client without the web client id', () => {
+    const extra = { googleIosClientId: IOS, googleIosRedirectScheme: REDIRECT_SCHEME };
+
+    expect(googleClientFor(ANDROID_APP, extra)).toBeUndefined();
+    expect(googleClientFor(ANDROID_APP, undefined)).toBeUndefined();
+  });
+
+  it('names the Android package', () => {
+    expect(appConfigFor({}).android?.package).toBe('sk.libro.readmore');
   });
 });

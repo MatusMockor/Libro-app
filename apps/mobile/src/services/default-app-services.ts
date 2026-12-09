@@ -1,5 +1,5 @@
 import { SecureStoreTokenStore } from '../api';
-import { ExpoGoogleIdTokenProvider } from '../auth/google/expo-google-id-token-provider';
+import { googleIdTokenProviderFor } from '../auth/google/google-id-token-providers';
 import { appEnvironment } from '../config/app-environment';
 import { ExpoLocalFiles } from '../media/expo-local-files';
 import { ExpoPhotoPicker } from '../media/expo-photo-picker';
@@ -12,7 +12,7 @@ export function defaultAppServices(): AppServices {
     baseUrl: environment.apiUrl,
     appClient: environment.appClient,
     tokenStore: new SecureStoreTokenStore(),
-    googleIdTokens: new ExpoGoogleIdTokenProvider(environment.googleClient),
+    googleIdTokens: googleIdTokenProviderFor(environment.googleClient),
     photoPicker: new ExpoPhotoPicker(),
     localFiles: new ExpoLocalFiles(),
   });

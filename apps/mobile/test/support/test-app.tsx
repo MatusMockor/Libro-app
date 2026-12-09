@@ -65,6 +65,7 @@ export async function prepareDevice(options: DeviceOptions = {}): Promise<Device
 
   if (options.googleConfigured === false) {
     delete fakeExtra.googleIosClientId;
+    delete fakeExtra.googleWebClientId;
   }
 
   return { api: fakeApi(), browser: fakeBrowser, secureStore: fakeSecureStore, tokens };

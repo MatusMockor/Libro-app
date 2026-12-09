@@ -6,6 +6,7 @@ const PHOTOS_PERMISSION =
   'read more otvorí tvoje fotky, len keď si vyberáš profilovú fotku alebo pridávaš fotku knihy k recenzii.';
 const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
 const GOOGLE_REDIRECT_SCHEME_PREFIX = 'com.googleusercontent.apps.';
+const ANDROID_PACKAGE = 'sk.libro.readmore';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -15,6 +16,7 @@ export default function appConfig(): ExpoConfig {
 
 export function appConfigFor(env: Environment): ExpoConfig {
   const googleIosClientId = resolveGoogleIosClientId(env);
+  const googleWebClientId = resolveGoogleWebClientId(env);
 
   return {
     name: 'read more',
@@ -23,6 +25,7 @@ export function appConfigFor(env: Environment): ExpoConfig {
     version: '0.1.0',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
+    android: { package: ANDROID_PACKAGE },
     plugins: [
       'expo-router',
       'expo-secure-store',
@@ -41,6 +44,7 @@ export function appConfigFor(env: Environment): ExpoConfig {
       ...(googleIosClientId === undefined
         ? {}
         : { googleIosClientId, googleIosRedirectScheme: googleRedirectScheme(googleIosClientId) }),
+      ...(googleWebClientId === undefined ? {} : { googleWebClientId }),
     },
   };
 }
@@ -59,16 +63,11 @@ export function resolveApiUrl(env: Environment): string {
 }
 
 export function resolveGoogleIosClientId(env: Environment): string | undefined {
-  const clientId = env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() ?? '';
-  if (clientId === '') {
-    return undefined;
-  }
+  return googleClientIdOf(env, 'EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID');
+}
 
-  if (!isGoogleClientId(clientId)) {
-    throw new Error('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID must end with .apps.googleusercontent.com.');
-  }
-
-  return clientId;
+export function resolveGoogleWebClientId(env: Environment): string | undefined {
+  return googleClientIdOf(env, 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
 }
 
 export function appSchemes(googleIosClientId: string | undefined): string[] {
@@ -77,6 +76,19 @@ export function appSchemes(googleIosClientId: string | undefined): string[] {
   }
 
   return [APP_SCHEME, googleRedirectScheme(googleIosClientId)];
+}
+
+function googleClientIdOf(env: Environment, key: string): string | undefined {
+  const clientId = env[key]?.trim() ?? '';
+  if (clientId === '') {
+    return undefined;
+  }
+
+  if (!isGoogleClientId(clientId)) {
+    throw new Error(`${key} must end with .apps.googleusercontent.com.`);
+  }
+
+  return clientId;
 }
 
 function googleRedirectScheme(clientId: string): string {
