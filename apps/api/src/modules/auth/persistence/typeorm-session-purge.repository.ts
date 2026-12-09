@@ -7,7 +7,7 @@ import { SessionEntity } from './session.entity.js';
 const DELETE_EXPIRED = `
   WITH batch AS (
     SELECT id FROM auth.sessions
-    WHERE expires_at <= clock_timestamp()
+    WHERE expires_at <= now()
     LIMIT $1
     FOR UPDATE SKIP LOCKED
   )
@@ -19,7 +19,7 @@ const DELETE_EXPIRED = `
 const DELETE_REVOKED_BEFORE = `
   WITH batch AS (
     SELECT id FROM auth.sessions
-    WHERE revoked_at < clock_timestamp() - make_interval(days => $1::int)
+    WHERE revoked_at < now() - make_interval(days => $1::int)
     LIMIT $2
     FOR UPDATE SKIP LOCKED
   )

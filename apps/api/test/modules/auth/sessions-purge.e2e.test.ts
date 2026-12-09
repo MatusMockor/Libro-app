@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { DataSource } from 'typeorm';
-import { describe, expect } from 'vitest';
+import { describe, expect, onTestFinished } from 'vitest';
 import { purgeEndedSessions } from '../../../src/cli/sessions-purge.js';
 import { SESSION_PURGE_BATCH_SIZE } from '../../../src/modules/auth/application/session-purge-batch-size.js';
 import type { SessionFactoryMeta } from '../../../src/modules/auth/factories/session.factory.js';
@@ -164,9 +164,9 @@ describe('purging ended sessions', () => {
     const locked = await session({ expiresAt: daysAgo(1) });
     await session({ expiresAt: daysAgo(1) });
     const lock = await lockSession(dataSource, locked.id);
+    onTestFinished(() => lock.commit());
 
     const report = await purge.purgeEnded();
-    await lock.commit();
 
     expect(report).toEqual({ expired: 1, revoked: 0 });
     expect(idsOf(await storedSessions(dataSource))).toEqual([locked.id]);

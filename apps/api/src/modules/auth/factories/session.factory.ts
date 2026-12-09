@@ -1,7 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { setSeederFactory, type FactoryCallback } from 'typeorm-extension';
-import { REFRESH_TOKEN_BYTES } from '../domain/refresh-token.js';
-import { sessionExpiry } from '../domain/session.js';
 import { RefreshTokenEntity } from '../persistence/refresh-token.entity.js';
 import { SessionEntity } from '../persistence/session.entity.js';
 
@@ -12,28 +10,37 @@ export interface SessionFactoryMeta {
   refreshTokens?: number;
 }
 
+const FIRST_SERIAL = 1;
+
 const DEFAULT_REFRESH_TOKENS = 1;
 
-function refreshToken(): RefreshTokenEntity {
-  const token = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
-
-  return Object.assign(new RefreshTokenEntity(), {
-    tokenHash: createHash('sha256').update(token).digest('hex'),
-    revokedAt: null,
-  });
-}
+const SAMPLE_EXPIRES_AT = '2100-01-01T00:00:00.000Z';
 
 export function createSessionFactory(): FactoryCallback<SessionEntity, SessionFactoryMeta> {
-  return (meta) =>
-    Object.assign(new SessionEntity(), {
-      userId: meta?.userId,
-      expiresAt: meta?.expiresAt ?? sessionExpiry(new Date()),
-      revokedAt: meta?.revokedAt ?? null,
-      refreshTokens: Array.from(
-        { length: meta?.refreshTokens ?? DEFAULT_REFRESH_TOKENS },
-        refreshToken,
-      ),
-    });
+  let serial = FIRST_SERIAL;
+
+  return (meta) => sampleSession(serial++, meta ?? {});
 }
 
 export default setSeederFactory(SessionEntity, createSessionFactory());
+
+function sampleSession(serial: number, meta: SessionFactoryMeta): SessionEntity {
+  return Object.assign(new SessionEntity(), {
+    userId: meta.userId,
+    expiresAt: meta.expiresAt ?? new Date(SAMPLE_EXPIRES_AT),
+    revokedAt: meta.revokedAt ?? null,
+    refreshTokens: Array.from(
+      { length: meta.refreshTokens ?? DEFAULT_REFRESH_TOKENS },
+      (_, index) => sampleRefreshToken(serial, index),
+    ),
+  });
+}
+
+function sampleRefreshToken(serial: number, index: number): RefreshTokenEntity {
+  return Object.assign(new RefreshTokenEntity(), {
+    tokenHash: createHash('sha256')
+      .update(`session-${String(serial)}/refresh-token-${String(index)}`)
+      .digest('hex'),
+    revokedAt: null,
+  });
+}
