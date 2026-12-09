@@ -28,8 +28,14 @@ import { PASSWORD_RESET_TOKEN_REPOSITORY } from './application/password-reset-to
 import { PasswordResetService } from './application/password-reset.service.js';
 import { REFRESH_TOKEN_GENERATOR } from './application/refresh-token-generator.js';
 import { RegisterService } from './application/register.service.js';
+import {
+  DEFAULT_SESSION_PURGE_BATCH_SIZE,
+  SESSION_PURGE_BATCH_SIZE,
+} from './application/session-purge-batch-size.js';
+import { SESSION_PURGE_REPOSITORY } from './application/session-purge-repository.js';
 import { SESSION_REPOSITORY } from './application/session-repository.js';
 import { SessionService } from './application/session.service.js';
+import { SessionsPurgeService } from './application/sessions-purge.service.js';
 import { SIGN_IN_NONCE_GENERATOR } from './application/sign-in-nonce-generator.js';
 import { SIGN_IN_NONCE_REPOSITORY } from './application/sign-in-nonce-repository.js';
 import { SignInNonceService } from './application/sign-in-nonce.service.js';
@@ -50,6 +56,7 @@ import { SignInNonceEntity } from './persistence/sign-in-nonce.entity.js';
 import { TypeOrmDeletedAccountRepository } from './persistence/typeorm-deleted-account.repository.js';
 import { TypeOrmIdentityRepository } from './persistence/typeorm-identity.repository.js';
 import { TypeOrmPasswordResetTokenRepository } from './persistence/typeorm-password-reset-token.repository.js';
+import { TypeOrmSessionPurgeRepository } from './persistence/typeorm-session-purge.repository.js';
 import { TypeOrmSessionRepository } from './persistence/typeorm-session.repository.js';
 import { TypeOrmSignInNonceRepository } from './persistence/typeorm-sign-in-nonce.repository.js';
 import { TypeOrmUserRepository } from './persistence/typeorm-user.repository.js';
@@ -64,6 +71,7 @@ import { RandomRefreshTokenGenerator } from './security/random-refresh-token.gen
 import { RandomSignInNonceGenerator } from './security/random-sign-in-nonce.generator.js';
 import { rateLimitOptions } from './security/rate-limit.options.js';
 import { SIGNED_ACCESS_TOKEN_VERIFIER } from './security/signed-access-token-verifier.js';
+import { SESSIONS_PURGE } from './sessions-purge.js';
 
 @Module({
   imports: [
@@ -109,6 +117,8 @@ import { SIGNED_ACCESS_TOKEN_VERIFIER } from './security/signed-access-token-ver
     ExistingAccountAccessTokenVerifier,
     { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
     { provide: SESSION_REPOSITORY, useClass: TypeOrmSessionRepository },
+    { provide: SESSION_PURGE_REPOSITORY, useClass: TypeOrmSessionPurgeRepository },
+    { provide: SESSION_PURGE_BATCH_SIZE, useValue: DEFAULT_SESSION_PURGE_BATCH_SIZE },
     { provide: IDENTITY_REPOSITORY, useClass: TypeOrmIdentityRepository },
     { provide: SIGN_IN_NONCE_REPOSITORY, useClass: TypeOrmSignInNonceRepository },
     { provide: DELETED_ACCOUNT_REPOSITORY, useClass: TypeOrmDeletedAccountRepository },
@@ -122,7 +132,8 @@ import { SIGNED_ACCESS_TOKEN_VERIFIER } from './security/signed-access-token-ver
     { provide: SIGNED_ACCESS_TOKEN_VERIFIER, useExisting: JwtAccessTokens },
     { provide: ACCESS_TOKEN_VERIFIER, useExisting: ExistingAccountAccessTokenVerifier },
     { provide: DELETED_ACCOUNTS_PURGE, useClass: DeletedAccountsPurgeService },
+    { provide: SESSIONS_PURGE, useClass: SessionsPurgeService },
   ],
-  exports: [ACCESS_TOKEN_VERIFIER, DELETED_ACCOUNTS_PURGE],
+  exports: [ACCESS_TOKEN_VERIFIER, DELETED_ACCOUNTS_PURGE, SESSIONS_PURGE],
 })
 export class AuthModule {}
