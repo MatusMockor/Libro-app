@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class TrackMediaUse1796256000500 implements MigrationInterface {
-  name = 'TrackMediaUse1796256000500';
+export class TrackMediaUse1796256000600 implements MigrationInterface {
+  name = 'TrackMediaUse1796256000600';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

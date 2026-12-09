@@ -36,11 +36,14 @@ export async function purgeOrphanedMedia({
 
   for (;;) {
     const page = await orphans.candidates(cursor);
-    const referenced = await referencedByAnyOwner(references, page.mediaIds);
-    const unused = page.mediaIds.filter((mediaId) => !referenced.has(mediaId));
+    const referenced = await referencedByAnyOwner(
+      references,
+      page.candidates.map(({ mediaId }) => mediaId),
+    );
+    const unused = page.candidates.filter(({ mediaId }) => !referenced.has(mediaId));
     const deleted = await orphans.deleteUnused(unused);
     report = {
-      candidates: report.candidates + page.mediaIds.length,
+      candidates: report.candidates + page.candidates.length,
       referenced: report.referenced + referenced.size,
       deleted: report.deleted + deleted,
     };

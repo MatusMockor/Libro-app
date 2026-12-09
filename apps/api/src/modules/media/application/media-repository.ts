@@ -1,4 +1,5 @@
 import type { NewMedia, StoredMedia } from '../domain/media.js';
+import type { MediaOrphanCandidate } from '../media-orphans.js';
 
 export interface UnusedMediaDeletion {
   readonly deletedIds: readonly string[];
@@ -12,8 +13,12 @@ export interface MediaRepository {
   add(media: NewMedia, limit: number): Promise<StoredMedia>;
   findOwned(ownerId: string, mediaId: string): Promise<StoredMedia | undefined>;
   markUsed(ownerId: string, mediaId: string): Promise<boolean>;
-  unusedSince(graceSeconds: number, afterId: string | null, limit: number): Promise<string[]>;
-  deleteUnused(mediaIds: readonly string[], graceSeconds: number): Promise<UnusedMediaDeletion>;
+  unusedSince(
+    graceSeconds: number,
+    afterId: string | null,
+    limit: number,
+  ): Promise<MediaOrphanCandidate[]>;
+  deleteUnused(candidates: readonly MediaOrphanCandidate[]): Promise<UnusedMediaDeletion>;
   findMany(mediaIds: readonly string[]): Promise<StoredMedia[]>;
   deleteOwned(ownerId: string, mediaId: string): Promise<readonly string[] | undefined>;
   deleteAllOwned(ownerId: string): Promise<readonly string[]>;

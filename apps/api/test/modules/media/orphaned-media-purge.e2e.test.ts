@@ -2,18 +2,12 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
-import type { SeederFactoryManager } from 'typeorm-extension';
 import { describe, expect } from 'vitest';
 import {
   mediaReferencesOf,
   purgeOrphanedMedia,
   type OrphanedMediaPurgeReport,
 } from '../../../src/cli/orphaned-media-purge.js';
-import type { ClubEventFactoryMeta } from '../../../src/modules/club-events/factories/club-event.factory.js';
-import { ClubEventEntity } from '../../../src/modules/club-events/persistence/club-event.entity.js';
-import type { PostFactoryMeta } from '../../../src/modules/feed/factories/post.factory.js';
-import { PostEntity } from '../../../src/modules/feed/persistence/post.entity.js';
-import type { MediaFileFactoryMeta } from '../../../src/modules/media/factories/media-file.factory.js';
 import {
   MEDIA_LIBRARY,
   MEDIA_ORPHAN_CANDIDATES_PER_PAGE,
@@ -22,13 +16,13 @@ import {
   type MediaLibrary,
   type MediaOrphans,
 } from '../../../src/modules/media/index.js';
-import { MediaFileEntity } from '../../../src/modules/media/persistence/media-file.entity.js';
-import type { ProfileFactoryMeta } from '../../../src/modules/profiles/factories/profile.factory.js';
-import { ProfileEntity } from '../../../src/modules/profiles/persistence/profile.entity.js';
-import type { ReviewFactoryMeta } from '../../../src/modules/reviews/factories/review.factory.js';
-import { ReviewEntity } from '../../../src/modules/reviews/persistence/review.entity.js';
+import { arrangeEvent } from '../club-events/club-events.fixture.js';
+import { arrangePhoto } from '../feed/activity.fixture.js';
+import { POSTS_ROUTE } from '../feed/feed.fixture.js';
+import { ME_PROFILE_ROUTE } from '../profiles/profiles.fixture.js';
+import { arrangeReview } from '../reviews/reviews.fixture.js';
 import { jpeg } from './images.js';
-import { test } from './media.fixture.js';
+import { test, type Uploader } from './media.fixture.js';
 
 const SECONDS_PER_HOUR = 60 * 60;
 
@@ -60,12 +54,6 @@ async function lastUsedAgo(
   );
 }
 
-async function storedMediaIds(dataSource: DataSource): Promise<string[]> {
-  const rows = await dataSource.query<{ id: string }[]>('SELECT id FROM media.files ORDER BY id');
-
-  return rows.map(({ id }) => id);
-}
-
 async function pendingStorageKeys(dataSource: DataSource): Promise<string[]> {
   const rows = await dataSource.query<{ storageKey: string }[]>(
     'SELECT storage_key AS "storageKey" FROM media.pending_file_deletions',
@@ -81,13 +69,16 @@ function exists(path: string): Promise<boolean> {
   );
 }
 
-async function arrangePhoto(factories: SeederFactoryManager, ownerId: string): Promise<string> {
-  const media = await factories
-    .get<MediaFileEntity, MediaFileFactoryMeta>(MediaFileEntity)
-    .setMeta({ ownerId })
-    .save();
+async function upload(uploader: Uploader): Promise<string> {
+  const media = await uploader.uploaded(await jpeg({ width: 64, height: 48 }));
 
   return media.id;
+}
+
+async function statusesOf(uploader: Uploader, mediaIds: readonly string[]): Promise<number[]> {
+  const responses = await Promise.all(mediaIds.map((mediaId) => uploader.get(mediaId)));
+
+  return responses.map(({ status }) => status);
 }
 
 describe('purging orphaned media', () => {
@@ -97,48 +88,43 @@ describe('purging orphaned media', () => {
     mediaRoot,
     uploader,
   }) => {
-    const media = await uploader.uploaded(await jpeg({ width: 64, height: 48 }));
-    await lastUsedAgo(dataSource, [media.id], BEYOND_GRACE_SECONDS);
+    const mediaId = await upload(uploader);
+    await lastUsedAgo(dataSource, [mediaId], BEYOND_GRACE_SECONDS);
 
     const report = await purgeOf(app)();
 
     expect(report).toStrictEqual({ candidates: 1, referenced: 0, deleted: 1 });
-    expect(await storedMediaIds(dataSource)).toEqual([]);
     expect(await pendingStorageKeys(dataSource)).toEqual([]);
-    expect(await exists(join(mediaRoot, media.id))).toBe(false);
-    expect(await app.get<MediaLibrary>(MEDIA_LIBRARY).findOwned(uploader.id, media.id)).toBe(
-      undefined,
-    );
+    expect(await exists(join(mediaRoot, mediaId))).toBe(false);
+    expect(await statusesOf(uploader, [mediaId])).toEqual([404]);
   });
 
   test('keeps media used as an avatar, a post photo, a review photo or a club event photo', async ({
     app,
     dataSource,
     factories,
+    http,
     uploader,
   }) => {
-    const owner = uploader.id;
-    const avatar = await arrangePhoto(factories, owner);
-    const postPhoto = await arrangePhoto(factories, owner);
-    const reviewPhoto = await arrangePhoto(factories, owner);
-    const eventPhoto = await arrangePhoto(factories, owner);
-    const orphan = await arrangePhoto(factories, owner);
-    await factories
-      .get<ProfileEntity, ProfileFactoryMeta>(ProfileEntity)
-      .setMeta({ userId: owner, avatarMediaId: avatar })
-      .save();
-    await factories
-      .get<PostEntity, PostFactoryMeta>(PostEntity)
-      .setMeta({ authorId: owner, photoIds: [postPhoto] })
-      .save();
-    await factories
-      .get<ReviewEntity, ReviewFactoryMeta>(ReviewEntity)
-      .setMeta({ userId: owner, photoMediaId: reviewPhoto })
-      .save();
-    await factories
-      .get<ClubEventEntity, ClubEventFactoryMeta>(ClubEventEntity)
-      .setMeta({ createdBy: owner, photoMediaId: eventPhoto, photoOwnerId: owner })
-      .save();
+    const avatar = await upload(uploader);
+    const postPhoto = await upload(uploader);
+    const reviewPhoto = await upload(uploader);
+    const eventPhoto = await upload(uploader);
+    const orphan = await upload(uploader);
+    const profile = await http
+      .patch(ME_PROFILE_ROUTE)
+      .set('Authorization', uploader.authorization)
+      .send({ avatarMediaId: avatar });
+    const post = await http
+      .post(POSTS_ROUTE)
+      .set('Authorization', uploader.authorization)
+      .send({ photoIds: [postPhoto] });
+    await arrangeReview(factories, { userId: uploader.id, photoMediaId: reviewPhoto });
+    await arrangeEvent(factories, {
+      createdBy: uploader.id,
+      photoMediaId: eventPhoto,
+      photoOwnerId: uploader.id,
+    });
     await lastUsedAgo(
       dataSource,
       [avatar, postPhoto, reviewPhoto, eventPhoto, orphan],
@@ -147,10 +133,12 @@ describe('purging orphaned media', () => {
 
     const report = await purgeOf(app)();
 
+    expect(profile.status).toBe(200);
+    expect(post.status).toBe(201);
     expect(report).toStrictEqual({ candidates: 5, referenced: 4, deleted: 1 });
-    expect(await storedMediaIds(dataSource)).toEqual(
-      [avatar, postPhoto, reviewPhoto, eventPhoto].sort(),
-    );
+    expect(
+      await statusesOf(uploader, [avatar, postPhoto, reviewPhoto, eventPhoto, orphan]),
+    ).toEqual([200, 200, 200, 200, 404]);
   });
 
   test('keeps media uploaded or last used within the grace period', async ({
@@ -159,15 +147,15 @@ describe('purging orphaned media', () => {
     mediaRoot,
     uploader,
   }) => {
-    const fresh = await uploader.uploaded(await jpeg({ width: 64, height: 48 }));
-    const recent = await uploader.uploaded(await jpeg({ width: 64, height: 48 }));
-    await lastUsedAgo(dataSource, [recent.id], WITHIN_GRACE_SECONDS);
+    const fresh = await upload(uploader);
+    const recent = await upload(uploader);
+    await lastUsedAgo(dataSource, [recent], WITHIN_GRACE_SECONDS);
 
     const report = await purgeOf(app)();
 
     expect(report).toStrictEqual(NOTHING_PURGED);
-    expect(await storedMediaIds(dataSource)).toEqual([fresh.id, recent.id].sort());
-    expect(await exists(join(mediaRoot, recent.id, 'large.webp'))).toBe(true);
+    expect(await exists(join(mediaRoot, recent, 'large.webp'))).toBe(true);
+    expect(await statusesOf(uploader, [fresh, recent])).toEqual([200, 200]);
   });
 
   test('keeps an old photo that a write validated recently through MEDIA_LIBRARY.findOwned', async ({
@@ -175,33 +163,38 @@ describe('purging orphaned media', () => {
     dataSource,
     uploader,
   }) => {
-    const media = await uploader.uploaded(await jpeg({ width: 64, height: 48 }));
-    await lastUsedAgo(dataSource, [media.id], BEYOND_GRACE_SECONDS);
+    const mediaId = await upload(uploader);
+    await lastUsedAgo(dataSource, [mediaId], BEYOND_GRACE_SECONDS);
 
-    const validated = await app.get<MediaLibrary>(MEDIA_LIBRARY).findOwned(uploader.id, media.id);
+    const validated = await app.get<MediaLibrary>(MEDIA_LIBRARY).findOwned(uploader.id, mediaId);
     const report = await purgeOf(app)();
 
-    expect(validated?.id).toBe(media.id);
+    expect(validated?.id).toBe(mediaId);
     expect(report).toStrictEqual(NOTHING_PURGED);
-    expect(await storedMediaIds(dataSource)).toEqual([media.id]);
   });
 
-  test('never deletes a candidate validated after it was listed', async ({
+  test('never deletes a candidate attached after it was listed, however long the purge paused', async ({
     app,
     dataSource,
+    http,
     uploader,
   }) => {
     const orphans = app.get<MediaOrphans>(MEDIA_ORPHANS);
-    const media = await uploader.uploaded(await jpeg({ width: 64, height: 48 }));
-    await lastUsedAgo(dataSource, [media.id], BEYOND_GRACE_SECONDS);
+    const mediaId = await upload(uploader);
+    await lastUsedAgo(dataSource, [mediaId], BEYOND_GRACE_SECONDS + SECONDS_PER_HOUR);
     const page = await orphans.candidates(null);
-    await app.get<MediaLibrary>(MEDIA_LIBRARY).findOwned(uploader.id, media.id);
+    const attached = await http
+      .patch(ME_PROFILE_ROUTE)
+      .set('Authorization', uploader.authorization)
+      .send({ avatarMediaId: mediaId });
+    await lastUsedAgo(dataSource, [mediaId], BEYOND_GRACE_SECONDS);
 
-    const deleted = await orphans.deleteUnused(page.mediaIds);
+    const deleted = await orphans.deleteUnused(page.candidates);
 
-    expect(page).toStrictEqual({ mediaIds: [media.id], nextCursor: null });
+    expect(page.candidates.map(({ mediaId: id }) => id)).toEqual([mediaId]);
+    expect(attached.status).toBe(200);
     expect(deleted).toBe(0);
-    expect(await storedMediaIds(dataSource)).toEqual([media.id]);
+    expect(await statusesOf(uploader, [mediaId])).toEqual([200]);
   });
 
   test('pages through more candidates than fit on one page', async ({
@@ -216,16 +209,17 @@ describe('purging orphaned media', () => {
       mediaIds.push(await arrangePhoto(factories, uploader.id));
     }
     await lastUsedAgo(dataSource, mediaIds, BEYOND_GRACE_SECONDS);
+    const purge = purgeOf(app);
 
-    const report = await purgeOf(app)();
+    const report = await purge();
 
     expect(report).toStrictEqual({ candidates: count, referenced: 0, deleted: count });
-    expect(await storedMediaIds(dataSource)).toEqual([]);
+    expect(await purge()).toStrictEqual(NOTHING_PURGED);
   });
 
   test('changes nothing when run again', async ({ app, dataSource, uploader }) => {
-    const media = await uploader.uploaded(await jpeg({ width: 64, height: 48 }));
-    await lastUsedAgo(dataSource, [media.id], BEYOND_GRACE_SECONDS);
+    const mediaId = await upload(uploader);
+    await lastUsedAgo(dataSource, [mediaId], BEYOND_GRACE_SECONDS);
     const purge = purgeOf(app);
     const first = await purge();
 

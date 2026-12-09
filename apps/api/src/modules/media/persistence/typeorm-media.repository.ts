@@ -4,6 +4,7 @@ import { Repository, type EntityManager } from 'typeorm';
 import { MediaLimitReachedException } from '../application/media-limit-reached.exception.js';
 import type { MediaRepository, UnusedMediaDeletion } from '../application/media-repository.js';
 import type { MediaVariant, NewMedia, StoredMedia } from '../domain/media.js';
+import type { MediaOrphanCandidate } from '../media-orphans.js';
 import { MediaFileEntity } from './media-file.entity.js';
 
 const COUNT_OWNED = `
@@ -63,7 +64,9 @@ const MARK_USED = `
 `;
 
 const SELECT_UNUSED = `
-  SELECT id FROM media.files
+  SELECT id AS "mediaId",
+         to_char(last_used_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "lastUsedAt"
+  FROM media.files
   WHERE last_used_at < clock_timestamp() - make_interval(secs => $1)
     AND ($2::uuid IS NULL OR id > $2::uuid)
   ORDER BY id
@@ -74,11 +77,14 @@ const SELECT_OWNERS = `
   SELECT DISTINCT owner_id AS "ownerId" FROM media.files WHERE id = ANY ($1::uuid[]) ORDER BY owner_id
 `;
 
-const LOCK_UNUSED = `
-  SELECT id FROM media.files
-  WHERE id = ANY ($1::uuid[]) AND last_used_at < clock_timestamp() - make_interval(secs => $2)
-  ORDER BY id
-  FOR UPDATE
+const LOCK_UNCHANGED = `
+  SELECT file.id
+  FROM media.files AS file
+  JOIN unnest($1::uuid[], $2::timestamptz[]) AS candidate (id, last_used_at)
+    ON candidate.id = file.id
+  WHERE file.last_used_at <= candidate.last_used_at
+  ORDER BY file.id
+  FOR UPDATE OF file
 `;
 
 const DELETE_VARIANTS_OF = `
@@ -168,24 +174,21 @@ export class TypeOrmMediaRepository implements MediaRepository {
     graceSeconds: number,
     afterId: string | null,
     limit: number,
-  ): Promise<string[]> {
-    const rows = await this.files.query<{ id: string }[]>(SELECT_UNUSED, [
-      graceSeconds,
-      afterId,
-      limit,
-    ]);
-
-    return rows.map(({ id }) => id);
+  ): Promise<MediaOrphanCandidate[]> {
+    return this.files.query<MediaOrphanCandidate[]>(SELECT_UNUSED, [graceSeconds, afterId, limit]);
   }
 
-  deleteUnused(mediaIds: readonly string[], graceSeconds: number): Promise<UnusedMediaDeletion> {
+  deleteUnused(candidates: readonly MediaOrphanCandidate[]): Promise<UnusedMediaDeletion> {
+    const mediaIds = candidates.map(({ mediaId }) => mediaId);
+    const lastUsedAts = candidates.map(({ lastUsedAt }) => lastUsedAt);
+
     return this.files.manager.transaction(async (manager) => {
       const owners = await manager.query<{ ownerId: string }[]>(SELECT_OWNERS, [mediaIds]);
       for (const { ownerId } of owners) {
         await manager.query(LOCK_OWNER, [ownerId]);
       }
 
-      const locked = await manager.query<{ id: string }[]>(LOCK_UNUSED, [mediaIds, graceSeconds]);
+      const locked = await manager.query<{ id: string }[]>(LOCK_UNCHANGED, [mediaIds, lastUsedAts]);
       const ids = locked.map(({ id }) => id);
       if (ids.length === 0) {
         return { deletedIds: [], storageKeys: [] };

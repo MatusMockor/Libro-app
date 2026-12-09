@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ORPHANED_MEDIA_GRACE_SECONDS } from '../domain/media-limits.js';
 import {
   MEDIA_ORPHAN_CANDIDATES_PER_PAGE,
+  type MediaOrphanCandidate,
   type MediaOrphanPage,
   type MediaOrphans,
 } from '../media-orphans.js';
@@ -17,30 +18,32 @@ export class MediaOrphansService implements MediaOrphans {
   ) {}
 
   async candidates(cursor: string | null): Promise<MediaOrphanPage> {
-    const mediaIds = await this.media.unusedSince(
+    const candidates = await this.media.unusedSince(
       ORPHANED_MEDIA_GRACE_SECONDS,
       cursor,
       MEDIA_ORPHAN_CANDIDATES_PER_PAGE,
     );
-    const last = mediaIds.at(-1);
+    const last = candidates.at(-1);
 
     return {
-      mediaIds,
+      candidates,
       nextCursor:
-        mediaIds.length === MEDIA_ORPHAN_CANDIDATES_PER_PAGE && last !== undefined ? last : null,
+        candidates.length === MEDIA_ORPHAN_CANDIDATES_PER_PAGE && last !== undefined
+          ? last.mediaId
+          : null,
     };
   }
 
-  async deleteUnused(mediaIds: readonly string[]): Promise<number> {
-    const distinct = distinctIdBatch(mediaIds, MEDIA_ORPHAN_CANDIDATES_PER_PAGE);
-    if (distinct.length === 0) {
+  async deleteUnused(candidates: readonly MediaOrphanCandidate[]): Promise<number> {
+    distinctIdBatch(
+      candidates.map(({ mediaId }) => mediaId),
+      MEDIA_ORPHAN_CANDIDATES_PER_PAGE,
+    );
+    if (candidates.length === 0) {
       return 0;
     }
 
-    const { deletedIds, storageKeys } = await this.media.deleteUnused(
-      distinct,
-      ORPHANED_MEDIA_GRACE_SECONDS,
-    );
+    const { deletedIds, storageKeys } = await this.media.deleteUnused(candidates);
     await this.fileDeletions.afterRowsDeleted(storageKeys);
 
     return deletedIds.length;

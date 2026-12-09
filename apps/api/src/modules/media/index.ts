@@ -25,6 +25,7 @@ export { ORPHANED_MEDIA_GRACE_SECONDS } from './domain/media-limits.js';
 export {
   MEDIA_ORPHAN_CANDIDATES_PER_PAGE,
   MEDIA_ORPHANS,
+  type MediaOrphanCandidate,
   type MediaOrphanPage,
   type MediaOrphans,
 } from './media-orphans.js';
