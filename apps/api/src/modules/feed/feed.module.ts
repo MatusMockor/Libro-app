@@ -43,6 +43,8 @@ import { TypeOrmLikeRepository } from './persistence/typeorm-like.repository.js'
 import { TypeOrmPostRepository } from './persistence/typeorm-post.repository.js';
 import { TypeOrmReactionRepository } from './persistence/typeorm-reaction.repository.js';
 import { POST_MODERATION } from './post-moderation.js';
+import { PostMediaReferencesService } from './application/post-media-references.service.js';
+import { POST_MEDIA_REFERENCES } from './post-media-references.js';
 
 @Module({
   imports: [
@@ -61,6 +63,8 @@ import { POST_MODERATION } from './post-moderation.js';
   ],
   controllers: [PostsController, PostLikesController, PostReactionsController, FeedController],
   providers: [
+    PostMediaReferencesService,
+    { provide: POST_MEDIA_REFERENCES, useExisting: PostMediaReferencesService },
     PostPhotosService,
     FeedReferencesService,
     PostAssemblerService,
@@ -98,6 +102,6 @@ import { POST_MODERATION } from './post-moderation.js';
     { provide: FEED_TIMELINE, useClass: TypeOrmFeedTimelineRepository },
     { provide: POST_MODERATION, useExisting: PostModerationService },
   ],
-  exports: [POST_MODERATION],
+  exports: [POST_MEDIA_REFERENCES, POST_MODERATION],
 })
 export class FeedModule {}

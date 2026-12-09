@@ -4,6 +4,7 @@ import { Check, Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 @Index('events_starts_at_id_idx', ['startsAt', 'id'])
 @Index('events_created_by_idx', ['createdBy'])
 @Index('events_photo_owner_id_idx', ['photoOwnerId'])
+@Index('events_photo_media_id_idx', ['photoMediaId'])
 @Check('events_title_check', 'char_length("title") BETWEEN 1 AND 120')
 @Check('events_description_check', 'char_length("description") BETWEEN 1 AND 2000')
 @Check('events_place_name_check', 'char_length("place_name") BETWEEN 1 AND 100')

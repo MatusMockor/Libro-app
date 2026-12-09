@@ -6,6 +6,7 @@ export const PROFILES_HANDLE_KEY = 'profiles_handle_key';
 
 @Entity({ schema: 'profiles', name: 'profiles' })
 @Unique(PROFILES_HANDLE_KEY, ['handle'])
+@Index('profiles_avatar_media_id_idx', ['avatarMediaId'])
 @Index('profiles_official_idx', ['userId'], { where: '"official"' })
 @Check(
   'profiles_handle_check',

@@ -20,6 +20,8 @@ import { ReviewEntity } from './persistence/review.entity.js';
 import { TypeOrmReviewRepository } from './persistence/typeorm-review.repository.js';
 import { READING_REVIEWS } from './reading-reviews.js';
 import { REVIEW_MODERATION } from './review-moderation.js';
+import { ReviewMediaReferencesService } from './application/review-media-references.service.js';
+import { REVIEW_MEDIA_REFERENCES } from './review-media-references.js';
 
 @Module({
   imports: [
@@ -31,6 +33,8 @@ import { REVIEW_MODERATION } from './review-moderation.js';
   ],
   controllers: [ReviewsController, ReviewListsController],
   providers: [
+    ReviewMediaReferencesService,
+    { provide: REVIEW_MEDIA_REFERENCES, useExisting: ReviewMediaReferencesService },
     ReviewAudienceService,
     ReviewAssemblerService,
     WriteReviewService,
@@ -44,6 +48,6 @@ import { REVIEW_MODERATION } from './review-moderation.js';
     { provide: READING_REVIEWS, useExisting: ReadingReviewsService },
     { provide: REVIEW_MODERATION, useExisting: ReviewModerationService },
   ],
-  exports: [READING_REVIEWS, REVIEW_MODERATION],
+  exports: [REVIEW_MEDIA_REFERENCES, READING_REVIEWS, REVIEW_MODERATION],
 })
 export class ReviewsModule {}

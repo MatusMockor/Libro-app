@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { DEADLOCK_RETRY_ATTEMPTS, retryOnDeadlock } from '../../../database/deadlock.js';
 import type {
   ClubEventCancelOutcome,
@@ -130,6 +130,17 @@ export class TypeOrmClubEventRepository implements ClubEventRepository {
   constructor(
     @InjectRepository(ClubEventEntity) private readonly events: Repository<ClubEventEntity>,
   ) {}
+
+  async referencedMediaIds(mediaIds: readonly string[]): Promise<string[]> {
+    const rows = await this.events.find({
+      select: { photoMediaId: true },
+      where: { photoMediaId: In([...mediaIds]) },
+    });
+
+    return [
+      ...new Set(rows.flatMap(({ photoMediaId }) => (photoMediaId === null ? [] : [photoMediaId]))),
+    ];
+  }
 
   async create({ createdBy, ...details }: NewClubEvent): Promise<string> {
     const [{ id }] = await this.events.query<[{ id: string }]>(INSERT_EVENT, [

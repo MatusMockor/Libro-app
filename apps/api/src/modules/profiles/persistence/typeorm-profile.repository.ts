@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { DEADLOCK_RETRY_ATTEMPTS, retryOnDeadlock } from '../../../database/deadlock.js';
 import { isUniqueViolation } from '../../../database/unique-violation.js';
 import { HandleTakenException } from '../application/handle-taken.exception.js';
@@ -89,6 +89,19 @@ export class TypeOrmProfileRepository implements ProfileRepository {
   constructor(
     @InjectRepository(ProfileEntity) private readonly profiles: Repository<ProfileEntity>,
   ) {}
+
+  async referencedMediaIds(mediaIds: readonly string[]): Promise<string[]> {
+    const rows = await this.profiles.find({
+      select: { avatarMediaId: true },
+      where: { avatarMediaId: In([...mediaIds]) },
+    });
+
+    return [
+      ...new Set(
+        rows.flatMap(({ avatarMediaId }) => (avatarMediaId === null ? [] : [avatarMediaId])),
+      ),
+    ];
+  }
 
   async exists(userId: string): Promise<boolean> {
     const [row] = await this.profiles.query<[{ exists: boolean }]>(SELECT_EXISTS, [userId]);

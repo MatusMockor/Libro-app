@@ -21,4 +21,12 @@ export {
   type MediaPhotoResponse,
   type MediaVariantsResponse,
 } from './http/media-photo.response.js';
+export { ORPHANED_MEDIA_GRACE_SECONDS } from './domain/media-limits.js';
+export {
+  MEDIA_ORPHAN_CANDIDATES_PER_PAGE,
+  MEDIA_ORPHANS,
+  type MediaOrphanPage,
+  type MediaOrphans,
+} from './media-orphans.js';
+export { MAX_MEDIA_REFERENCE_CHECKS_PER_CALL, type MediaReferences } from './media-references.js';
 export { MediaModule } from './media.module.js';

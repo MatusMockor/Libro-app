@@ -17,3 +17,4 @@ export {
 } from './profile-directory.js';
 export { ProfilesModule } from './profiles.module.js';
 export { SOCIAL_GRAPH, type SocialGraph } from './social-graph.js';
+export { AVATAR_MEDIA_REFERENCES } from './avatar-media-references.js';
