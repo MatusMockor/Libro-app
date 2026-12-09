@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { bodyOf, issuedSession, json, noContent, problem } from '../support/fake-api';
 import { heldResponse } from '../support/held-response';
+import { fakeFileSystem } from '../support/fake-file-system';
 import { fakePhotoLibrary } from '../support/fake-photo-library';
 import { ownProfile } from '../profile/profile-fixtures';
 import { sessionApp, type SessionApp } from '../support/test-app';
@@ -72,12 +73,13 @@ describe('avatar requests bound to the session they started in', () => {
     );
 
     const choosing = app.services.profile.avatar.choosePreset('avatar_02');
+    await Promise.resolve();
     await app.services.session.signOut();
     await app.services.emailAuth.signIn(CREDENTIALS);
 
     expect(await choosing).toEqual({
       ok: false,
-      problem: expect.objectContaining({ code: 'session_changed' }),
+      problem: expect.objectContaining({ status: 409, code: 'session_changed' }),
     });
     expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
   });
@@ -87,11 +89,12 @@ describe('avatar requests bound to the session they started in', () => {
     app.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
 
     const removing = app.services.profile.avatar.remove();
+    await Promise.resolve();
     await app.services.session.signOut();
 
     expect(await removing).toEqual({
       ok: false,
-      problem: expect.objectContaining({ code: 'session_changed' }),
+      problem: expect.objectContaining({ status: 409, code: 'session_changed' }),
     });
     expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
   });
@@ -122,20 +125,24 @@ describe('avatar requests bound to the session they started in', () => {
     expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(false);
   });
 
-  it('never uploads a photo once another account signed in after the picker answered', async () => {
+  it('never uploads a photo once another account signed in while the upload was prepared', async () => {
     const app = await signedInApp();
     app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
     fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
-    fakePhotoLibrary.holdNext = true;
+    let ending: Promise<unknown> = Promise.resolve();
+    fakeFileSystem.onOpen = () => {
+      fakeFileSystem.onOpen = undefined;
+      ending = app.services.session.signOut();
+    };
 
     const choosing = app.services.profile.avatar.choosePhoto();
-    fakePhotoLibrary.releaseHeld();
-    await app.services.session.signOut();
+    await waitFor(() => fakeFileSystem.onOpen === undefined);
+    await ending;
     await app.services.emailAuth.signIn(CREDENTIALS);
 
     expect(await choosing).toEqual({
       ok: false,
-      problem: expect.objectContaining({ code: 'session_changed' }),
+      problem: expect.objectContaining({ status: 409, code: 'session_changed' }),
     });
     expect(app.api.requestsTo('POST', '/v1/media')).toHaveLength(0);
     expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);

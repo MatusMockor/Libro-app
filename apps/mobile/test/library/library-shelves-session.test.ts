@@ -29,6 +29,14 @@ async function switchAccount(app: SessionApp): Promise<void> {
   await app.services.emailAuth.signIn(CREDENTIALS);
 }
 
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 50 && !condition(); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  expect(condition()).toBe(true);
+}
+
 describe('library shelves across sessions', () => {
   it('reads the shelf without waiting for a change of the previous account', async () => {
     const app = await signedInApp();
@@ -36,6 +44,7 @@ describe('library shelves across sessions', () => {
     app.api.on('PUT', WANT_TO_READ, adding.responder);
 
     const added = app.services.library.wantToRead(WORK_ID);
+    await waitFor(() => app.api.requestsTo('PUT', WANT_TO_READ).length === 1);
     await switchAccount(app);
     const shelf = await app.services.library.shelf('want_to_read', undefined);
 
@@ -52,6 +61,7 @@ describe('library shelves across sessions', () => {
 
     const added = app.services.library.wantToRead(WORK_ID);
     const reading = app.services.library.shelf('want_to_read', undefined);
+    await waitFor(() => app.api.requestsTo('PUT', WANT_TO_READ).length === 1);
     await switchAccount(app);
     adding.release(noContent());
     await added;
@@ -67,11 +77,12 @@ describe('library shelves across sessions', () => {
     const app = await signedInApp();
 
     const reading = app.services.library.shelf('want_to_read', undefined);
+    await Promise.resolve();
     await switchAccount(app);
 
     expect(await reading).toEqual({
       ok: false,
-      problem: expect.objectContaining({ code: 'session_changed' }),
+      problem: expect.objectContaining({ status: 409, code: 'session_changed' }),
     });
     expect(app.api.requestsTo('GET', '/v1/me/library')).toHaveLength(0);
   });

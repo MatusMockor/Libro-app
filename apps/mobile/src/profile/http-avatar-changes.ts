@@ -74,6 +74,10 @@ export class HttpAvatarChanges implements AvatarChanges {
       return succeeded(undefined);
     }
 
+    if (!this.sessions.isCurrent(generation)) {
+      return failed(clientProblem(SESSION_CHANGED));
+    }
+
     const media = await scope.services.uploads.upload(pick.photo);
     if (!media.ok) {
       return media;
