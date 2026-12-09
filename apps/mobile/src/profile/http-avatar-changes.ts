@@ -15,6 +15,13 @@ import type { AvatarPreset, OwnProfile, ProfileChanges } from './profile-types';
 
 export type AvatarSessions = Pick<SessionGenerations, 'currentGeneration' | 'isCurrent'>;
 
+export interface AvatarServices {
+  readonly profiles: Pick<Profiles, 'update'>;
+  readonly uploads: MediaUploads;
+}
+
+export type AvatarServicesOf = (generation: number) => AvatarServices;
+
 export const AVATAR_PHOTO: PhotoPickOptions = { squareCrop: true, reencodeAsJpeg: true };
 
 const TOO_MANY_REQUESTS = 429;
@@ -29,36 +36,31 @@ interface KeptPhoto extends UploadedPhoto {
   readonly operation: number;
 }
 
-interface SessionQueue {
+interface GenerationScope {
   readonly generation: number;
   readonly queue: SerialQueue;
+  readonly services: AvatarServices;
 }
 
 export class HttpAvatarChanges implements AvatarChanges {
-  private readonly profiles: Profiles;
   private readonly picker: PhotoPicker;
-  private readonly uploads: MediaUploads;
   private readonly sessions: AvatarSessions;
+  private readonly servicesOf: AvatarServicesOf;
   private unapplied: KeptPhoto | undefined = undefined;
   private readonly retryAvailable = new ObservableValue(false);
   private latestOperation = 0;
-  private saves: SessionQueue | undefined = undefined;
+  private scope: GenerationScope | undefined = undefined;
 
-  constructor(
-    profiles: Profiles,
-    picker: PhotoPicker,
-    uploads: MediaUploads,
-    sessions: AvatarSessions,
-  ) {
-    this.profiles = profiles;
+  constructor(picker: PhotoPicker, sessions: AvatarSessions, servicesOf: AvatarServicesOf) {
     this.picker = picker;
-    this.uploads = uploads;
     this.sessions = sessions;
+    this.servicesOf = servicesOf;
   }
 
   async choosePhoto(): Promise<Outcome<OwnProfile | undefined>> {
     const operation = this.begin();
     const generation = this.sessions.currentGeneration();
+    const scope = this.scopeOf(generation);
     const pick = await this.picker.pick(AVATAR_PHOTO);
     if (pick.kind === 'failed') {
       return failed(clientProblem(PHOTO_PICKER_FAILED));
@@ -72,11 +74,7 @@ export class HttpAvatarChanges implements AvatarChanges {
       return succeeded(undefined);
     }
 
-    if (!this.sessions.isCurrent(generation)) {
-      return failed(clientProblem(SESSION_CHANGED));
-    }
-
-    const media = await this.uploads.upload(pick.photo);
+    const media = await scope.services.uploads.upload(pick.photo);
     if (!media.ok) {
       return media;
     }
@@ -125,7 +123,9 @@ export class HttpAvatarChanges implements AvatarChanges {
       return failed(clientProblem(SESSION_CHANGED));
     }
 
-    return this.savesOf(photo.generation).run(async () => {
+    const scope = this.scopeOf(photo.generation);
+
+    return scope.queue.run(async () => {
       if (!this.sessions.isCurrent(photo.generation)) {
         return failed(clientProblem(SESSION_CHANGED));
       }
@@ -135,7 +135,7 @@ export class HttpAvatarChanges implements AvatarChanges {
       }
 
       this.keep(undefined);
-      const outcome = await this.profiles.update({ avatarMediaId: photo.mediaId });
+      const outcome = await scope.services.profiles.update({ avatarMediaId: photo.mediaId });
       if (!this.sessions.isCurrent(photo.generation)) {
         return outcome;
       }
@@ -150,14 +150,8 @@ export class HttpAvatarChanges implements AvatarChanges {
 
   private async replacePhoto(change: ProfileChanges): Promise<Outcome<OwnProfile>> {
     const operation = this.begin();
-    const generation = this.sessions.currentGeneration();
-    const outcome = await this.savesOf(generation).run(async (): Promise<Outcome<OwnProfile>> => {
-      if (!this.sessions.isCurrent(generation)) {
-        return failed(clientProblem(SESSION_CHANGED));
-      }
-
-      return this.profiles.update(change);
-    });
+    const { queue, services } = this.scopeOf(this.sessions.currentGeneration());
+    const outcome = await queue.run(() => services.profiles.update(change));
     if (outcome.ok && this.unapplied !== undefined && this.unapplied.operation < operation) {
       this.keep(undefined);
     }
@@ -165,12 +159,12 @@ export class HttpAvatarChanges implements AvatarChanges {
     return outcome;
   }
 
-  private savesOf(generation: number): SerialQueue {
-    if (this.saves?.generation !== generation) {
-      this.saves = { generation, queue: new SerialQueue() };
+  private scopeOf(generation: number): GenerationScope {
+    if (this.scope?.generation !== generation) {
+      this.scope = { generation, queue: new SerialQueue(), services: this.servicesOf(generation) };
     }
 
-    return this.saves.queue;
+    return this.scope;
   }
 
   private keep(photo: KeptPhoto | undefined): void {

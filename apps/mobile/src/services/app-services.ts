@@ -75,6 +75,7 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
   });
   const api = createApiClient({ ...clientOptions, credentials: sessions });
   const googleAuth = new GoogleAuth(authApi, dependencies.googleIdTokens, sessions);
+  const sessionBoundApi = sessionBoundClients({ ...clientOptions, credentials: sessions });
   const mediaUploads = new HttpMediaUploads(api, dependencies.localFiles);
 
   return {
@@ -87,10 +88,11 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     accountRemoval: new AccountDeletion(new HttpAccountApi(api), googleAuth, sessions),
     profile: createProfileServices(api, {
       picker: dependencies.photoPicker,
-      uploads: mediaUploads,
+      localFiles: dependencies.localFiles,
+      sessionBoundApi,
       sessions,
     }),
-    library: new HttpLibraryShelves(api, sessions),
+    library: new HttpLibraryShelves(sessionBoundApi, sessions),
     reading: createReadingServices({
       api,
       photoPicker: dependencies.photoPicker,
@@ -100,7 +102,7 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
     home: createHomeServices({
       api,
       photoPicker: dependencies.photoPicker,
-      sessionBoundApi: sessionBoundClients({ ...clientOptions, credentials: sessions }),
+      sessionBoundApi,
       localFiles: dependencies.localFiles,
       sessions,
     }),

@@ -62,4 +62,61 @@ describe('library shelves across sessions', () => {
     });
     expect(app.api.requestsTo('GET', '/v1/me/library')).toHaveLength(0);
   });
+
+  it('never reads the shelf once another account signed in while the request was prepared', async () => {
+    const app = await signedInApp();
+
+    const reading = app.services.library.shelf('want_to_read', undefined);
+    await switchAccount(app);
+
+    expect(await reading).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('GET', '/v1/me/library')).toHaveLength(0);
+  });
+
+  it('never adds a book once another account signed in while the request was prepared', async () => {
+    const app = await signedInApp();
+    app.api.on('PUT', WANT_TO_READ, () => noContent());
+
+    const adding = app.services.library.wantToRead(WORK_ID);
+    await switchAccount(app);
+
+    expect(await adding).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('PUT', WANT_TO_READ)).toHaveLength(0);
+  });
+
+  it('never removes a book once the reader signed out while the request was prepared', async () => {
+    const app = await signedInApp();
+    app.api.on('DELETE', WANT_TO_READ, () => noContent());
+
+    const removing = app.services.library.removeFromWantToRead(WORK_ID);
+    await app.services.session.signOut();
+
+    expect(await removing).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('DELETE', WANT_TO_READ)).toHaveLength(0);
+  });
+
+  it('reads the shelf after a change of the same account that was sent', async () => {
+    const app = await signedInApp();
+    const adding = heldResponse();
+    app.api.on('PUT', WANT_TO_READ, adding.responder);
+
+    const added = app.services.library.wantToRead(WORK_ID);
+    const reading = app.services.library.shelf('want_to_read', undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(app.api.requestsTo('GET', '/v1/me/library')).toHaveLength(0);
+    adding.release(noContent());
+
+    expect((await added).ok).toBe(true);
+    expect((await reading).ok).toBe(true);
+    expect(app.api.requestsTo('GET', '/v1/me/library')).toHaveLength(1);
+  });
 });

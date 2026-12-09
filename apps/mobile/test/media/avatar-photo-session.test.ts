@@ -64,6 +64,84 @@ describe('avatar photo across sessions', () => {
   });
 });
 
+describe('avatar requests bound to the session they started in', () => {
+  it('never sends a preset once another account signed in while the request was prepared', async () => {
+    const app = await signedInApp();
+    app.api.on('PATCH', '/v1/me/profile', () =>
+      json(200, ownProfile({ avatarPreset: 'avatar_02' })),
+    );
+
+    const choosing = app.services.profile.avatar.choosePreset('avatar_02');
+    await app.services.session.signOut();
+    await app.services.emailAuth.signIn(CREDENTIALS);
+
+    expect(await choosing).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
+  });
+
+  it('never sends a removal once the reader signed out while the request was prepared', async () => {
+    const app = await signedInApp();
+    app.api.on('PATCH', '/v1/me/profile', () => json(200, ownProfile()));
+
+    const removing = app.services.profile.avatar.remove();
+    await app.services.session.signOut();
+
+    expect(await removing).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
+  });
+
+  it('never sends a photo retry once another account signed in after it was checked', async () => {
+    const app = await signedInApp();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    app.api.on(
+      'PATCH',
+      '/v1/me/profile',
+      () => problem(503, 'service_unavailable'),
+      () => json(200, ownProfile()),
+    );
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+    await app.services.profile.avatar.choosePhoto();
+    expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(true);
+
+    const retrying = app.services.profile.avatar.retryPhoto();
+    await Promise.resolve();
+    await app.services.session.signOut();
+    await app.services.emailAuth.signIn(CREDENTIALS);
+
+    expect(await retrying).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ status: 409, code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(1);
+    expect(app.services.profile.avatar.hasUnappliedPhoto()).toBe(false);
+  });
+
+  it('never uploads a photo once another account signed in after the picker answered', async () => {
+    const app = await signedInApp();
+    app.api.on('POST', '/v1/media', () => json(201, { id: MEDIA_ID }));
+    fakePhotoLibrary.next = { uri: 'file:///photos/me.jpg' };
+    fakePhotoLibrary.holdNext = true;
+
+    const choosing = app.services.profile.avatar.choosePhoto();
+    fakePhotoLibrary.releaseHeld();
+    await app.services.session.signOut();
+    await app.services.emailAuth.signIn(CREDENTIALS);
+
+    expect(await choosing).toEqual({
+      ok: false,
+      problem: expect.objectContaining({ code: 'session_changed' }),
+    });
+    expect(app.api.requestsTo('POST', '/v1/media')).toHaveLength(0);
+    expect(app.api.requestsTo('PATCH', '/v1/me/profile')).toHaveLength(0);
+  });
+});
+
 describe('avatar changes outliving the avatar screen', () => {
   it('keeps the photo waiting for a retry when an upload of the previous account finishes', async () => {
     const app = await signedInApp();
