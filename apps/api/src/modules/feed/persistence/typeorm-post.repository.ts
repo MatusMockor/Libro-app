@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, type EntityManager } from 'typeorm';
+import { In, Repository, type EntityManager } from 'typeorm';
 import type { CreatePostOutcome, PostRepository } from '../application/post-repository.js';
 import { POST_ACTIVITY } from '../domain/activity.js';
 import type { FeedPageQuery } from '../domain/feed-page.js';
 import type { NewPost, StoredPost } from '../domain/post.js';
 import type { PostLimit } from '../domain/post-limit.js';
 import { cursorPositionOf } from './cursor-position.sql.js';
+import { PostPhotoEntity } from './post-photo.entity.js';
 import { PostEntity } from './post.entity.js';
 
 const LOCK_AUTHOR = `
@@ -124,6 +125,15 @@ const DELETE_POST = `
 @Injectable()
 export class TypeOrmPostRepository implements PostRepository {
   constructor(@InjectRepository(PostEntity) private readonly posts: Repository<PostEntity>) {}
+
+  async referencedMediaIds(mediaIds: readonly string[]): Promise<string[]> {
+    const rows = await this.posts.manager.find(PostPhotoEntity, {
+      select: { mediaId: true },
+      where: { mediaId: In([...mediaIds]) },
+    });
+
+    return [...new Set(rows.map(({ mediaId }) => mediaId))];
+  }
 
   create(
     { authorId, text, workId, place, photoIds }: NewPost,

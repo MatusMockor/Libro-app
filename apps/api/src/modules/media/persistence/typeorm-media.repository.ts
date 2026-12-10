@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type EntityManager } from 'typeorm';
 import { MediaLimitReachedException } from '../application/media-limit-reached.exception.js';
-import type { MediaRepository } from '../application/media-repository.js';
+import type { MediaRepository, UnusedMediaDeletion } from '../application/media-repository.js';
 import type { MediaVariant, NewMedia, StoredMedia } from '../domain/media.js';
+import type { MediaOrphanCandidate } from '../media-orphans.js';
 import { MediaFileEntity } from './media-file.entity.js';
 
 const COUNT_OWNED = `
@@ -56,6 +57,43 @@ const SELECT_OWNED = `${SELECT_MEDIA}
 const SELECT_MANY = `${SELECT_MEDIA}
   WHERE file.id = ANY ($1::uuid[])
   GROUP BY file.id
+`;
+
+const MARK_USED = `
+  UPDATE media.files SET last_used_at = clock_timestamp() WHERE owner_id = $1 AND id = $2
+`;
+
+const SELECT_UNUSED = `
+  SELECT id AS "mediaId",
+         to_char(last_used_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "lastUsedAt"
+  FROM media.files
+  WHERE last_used_at < clock_timestamp() - make_interval(secs => $1)
+    AND ($2::uuid IS NULL OR id > $2::uuid)
+  ORDER BY id
+  LIMIT $3
+`;
+
+const SELECT_OWNERS = `
+  SELECT DISTINCT owner_id AS "ownerId" FROM media.files WHERE id = ANY ($1::uuid[]) ORDER BY owner_id
+`;
+
+const LOCK_UNCHANGED = `
+  SELECT file.id
+  FROM media.files AS file
+  JOIN unnest($1::uuid[], $2::timestamptz[]) AS candidate (id, last_used_at)
+    ON candidate.id = file.id
+  WHERE file.last_used_at <= candidate.last_used_at
+  ORDER BY file.id
+  FOR UPDATE OF file
+`;
+
+const DELETE_VARIANTS_OF = `
+  DELETE FROM media.file_variants WHERE file_id = ANY ($1::uuid[])
+  RETURNING storage_key AS "storageKey"
+`;
+
+const DELETE_FILES = `
+  DELETE FROM media.files WHERE id = ANY ($1::uuid[])
 `;
 
 const DELETE_OWNED_VARIANTS = `
@@ -126,12 +164,53 @@ export class TypeOrmMediaRepository implements MediaRepository {
     return media;
   }
 
+  async markUsed(ownerId: string, mediaId: string): Promise<boolean> {
+    const [, updated] = await this.files.query<[unknown[], number]>(MARK_USED, [ownerId, mediaId]);
+
+    return updated === 1;
+  }
+
+  async unusedSince(
+    graceSeconds: number,
+    afterId: string | null,
+    limit: number,
+  ): Promise<MediaOrphanCandidate[]> {
+    return this.files.query<MediaOrphanCandidate[]>(SELECT_UNUSED, [graceSeconds, afterId, limit]);
+  }
+
+  deleteUnused(candidates: readonly MediaOrphanCandidate[]): Promise<UnusedMediaDeletion> {
+    const mediaIds = candidates.map(({ mediaId }) => mediaId);
+    const lastUsedAts = candidates.map(({ lastUsedAt }) => lastUsedAt);
+
+    return this.files.manager.transaction(async (manager) => {
+      const owners = await manager.query<{ ownerId: string }[]>(SELECT_OWNERS, [mediaIds]);
+      for (const { ownerId } of owners) {
+        await manager.query(LOCK_OWNER, [ownerId]);
+      }
+
+      const locked = await manager.query<{ id: string }[]>(LOCK_UNCHANGED, [mediaIds, lastUsedAts]);
+      const ids = locked.map(({ id }) => id);
+      if (ids.length === 0) {
+        return { deletedIds: [], storageKeys: [] };
+      }
+
+      const [variants] = await manager.query<DeleteResult<{ storageKey: string }>>(
+        DELETE_VARIANTS_OF,
+        [ids],
+      );
+      await manager.query(DELETE_FILES, [ids]);
+
+      return { deletedIds: ids, storageKeys: await pendingDeletionOf(manager, variants) };
+    });
+  }
+
   findMany(mediaIds: readonly string[]): Promise<StoredMedia[]> {
     return this.files.query<StoredMedia[]>(SELECT_MANY, [mediaIds]);
   }
 
   deleteOwned(ownerId: string, mediaId: string): Promise<readonly string[] | undefined> {
     return this.files.manager.transaction(async (manager) => {
+      await manager.query(LOCK_OWNER, [ownerId]);
       const [variants] = await manager.query<DeleteResult<{ storageKey: string }>>(
         DELETE_OWNED_VARIANTS,
         [ownerId, mediaId],

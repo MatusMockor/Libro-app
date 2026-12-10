@@ -1,0 +1,1 @@
+export const POST_MEDIA_REFERENCES = Symbol('POST_MEDIA_REFERENCES');

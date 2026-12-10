@@ -9,6 +9,7 @@ export type CreatePostOutcome =
   | { readonly kind: 'limit_reached'; readonly retryAfterSeconds: number };
 
 export interface PostRepository {
+  referencedMediaIds(mediaIds: readonly string[]): Promise<string[]>;
   create(post: NewPost, limit: PostLimit): Promise<CreatePostOutcome>;
   find(
     viewerId: string,

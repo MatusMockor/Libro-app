@@ -14,6 +14,10 @@ export class MediaLibraryService implements MediaLibrary {
   ) {}
 
   async findOwned(userId: string, mediaId: string): Promise<MediaWithUrls | undefined> {
+    if (!(await this.media.markUsed(userId, mediaId))) {
+      return undefined;
+    }
+
     const media = await this.media.findOwned(userId, mediaId);
 
     return media ? this.urls.withUrls(media) : undefined;

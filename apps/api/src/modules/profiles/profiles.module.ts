@@ -40,6 +40,8 @@ import { OFFICIAL_ACCOUNTS } from './official-accounts.js';
 import { PROFILE_DIRECTORY } from './profile-directory.js';
 import { RandomHandleSuffixSource } from './security/random-handle-suffix.source.js';
 import { SOCIAL_GRAPH } from './social-graph.js';
+import { AvatarMediaReferencesService } from './application/avatar-media-references.service.js';
+import { AVATAR_MEDIA_REFERENCES } from './avatar-media-references.js';
 
 @Module({
   imports: [
@@ -49,6 +51,8 @@ import { SOCIAL_GRAPH } from './social-graph.js';
   ],
   controllers: [MeProfileController, ProfilesController, FollowsController, BlocksController],
   providers: [
+    AvatarMediaReferencesService,
+    { provide: AVATAR_MEDIA_REFERENCES, useExisting: AvatarMediaReferencesService },
     ProfileProvisioningService,
     CreateProfileOnRegistrationHandler,
     EraseProfileHandler,
@@ -74,6 +78,12 @@ import { SOCIAL_GRAPH } from './social-graph.js';
     { provide: OFFICIAL_ACCOUNTS, useExisting: OfficialAccountsService },
     { provide: BLOCK_LIST, useExisting: BlockListService },
   ],
-  exports: [SOCIAL_GRAPH, PROFILE_DIRECTORY, OFFICIAL_ACCOUNTS, BLOCK_LIST],
+  exports: [
+    AVATAR_MEDIA_REFERENCES,
+    SOCIAL_GRAPH,
+    PROFILE_DIRECTORY,
+    OFFICIAL_ACCOUNTS,
+    BLOCK_LIST,
+  ],
 })
 export class ProfilesModule {}

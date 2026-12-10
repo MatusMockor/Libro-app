@@ -21,6 +21,9 @@ export class MediaFileEntity {
   @Column({ name: 'created_at', type: 'timestamptz', default: () => 'now()' })
   createdAt: Date;
 
+  @Column({ name: 'last_used_at', type: 'timestamptz', default: () => 'now()' })
+  lastUsedAt: Date;
+
   @OneToMany(() => MediaFileVariantEntity, (variant) => variant.file, { cascade: ['insert'] })
   variants: MediaFileVariantEntity[];
 }
