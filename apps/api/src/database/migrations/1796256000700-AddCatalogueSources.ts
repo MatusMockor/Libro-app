@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddCatalogueSources1796256000500 implements MigrationInterface {
-  name = 'AddCatalogueSources1796256000500';
+export class AddCatalogueSources1796256000700 implements MigrationInterface {
+  name = 'AddCatalogueSources1796256000700';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
