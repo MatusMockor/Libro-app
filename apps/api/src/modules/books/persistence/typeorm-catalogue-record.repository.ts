@@ -4,10 +4,12 @@ import { type EntityManager, Repository } from 'typeorm';
 import { isUniqueViolation } from '../../../database/unique-violation.js';
 import type {
   CatalogueRecordRepository,
+  RecordCheckpoint,
   StoredRecord,
 } from '../application/catalogue-record-repository.js';
 import type { CatalogueAuthor, CatalogueRecord } from '../domain/catalogue-record.js';
 import { AUTHORITY_OF_SOURCE, type AuthorAuthority } from '../domain/catalogue-source-name.js';
+import { saveImportProgress } from './catalogue-import-progress.repository.js';
 import { EDITIONS_ISBN13_KEY } from './edition.entity.js';
 import { WorkEntity } from './work.entity.js';
 
@@ -64,23 +66,43 @@ interface ExistingEdition {
 
 interface WorkTarget {
   readonly workId: string;
-  readonly status: 'created' | 'merged';
+  readonly status: 'created';
 }
 
 @Injectable()
 export class TypeOrmCatalogueRecordRepository implements CatalogueRecordRepository {
   constructor(@InjectRepository(WorkEntity) private readonly works: Repository<WorkEntity>) {}
 
-  async store(record: CatalogueRecord): Promise<StoredRecord> {
+  async store(record: CatalogueRecord, checkpoint?: RecordCheckpoint): Promise<StoredRecord> {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.works.manager.transaction((manager) => this.storeIn(manager, record));
+        return await this.works.manager.transaction((manager) =>
+          this.storeWithCheckpoint(manager, record, checkpoint),
+        );
       } catch (error) {
         if (attempt >= STORE_ATTEMPTS || !isUniqueViolation(error, EDITIONS_ISBN13_KEY)) {
           throw error;
         }
       }
     }
+  }
+
+  private async storeWithCheckpoint(
+    manager: EntityManager,
+    record: CatalogueRecord,
+    checkpoint: RecordCheckpoint | undefined,
+  ): Promise<StoredRecord> {
+    const stored = await this.storeIn(manager, record);
+    if (checkpoint) {
+      await saveImportProgress(
+        manager,
+        checkpoint.runId,
+        checkpoint.position,
+        checkpoint.countsAfter(stored),
+      );
+    }
+
+    return stored;
   }
 
   private async storeIn(manager: EntityManager, record: CatalogueRecord): Promise<StoredRecord> {
@@ -93,19 +115,32 @@ export class TypeOrmCatalogueRecordRepository implements CatalogueRecordReposito
     const existing = await manager.query<ExistingEdition[]>(EXISTING_EDITIONS, [isbns]);
     const existingIsbns = new Set(existing.map((edition) => edition.isbn13));
     const missing = record.editions.filter((edition) => !existingIsbns.has(edition.isbn13));
-    const existingWorkId = isbns
-      .map((isbn) => existing.find((edition) => edition.isbn13 === isbn)?.work_id)
-      .find((workId) => workId !== undefined);
-
-    if (existingWorkId !== undefined) {
-      await this.linkWorkSource(manager, record, existingWorkId);
+    const sourcedWorkId = await this.workOfSource(manager, record);
+    const workIds = [
+      ...new Set([
+        ...isbns
+          .map((isbn) => existing.find((edition) => edition.isbn13 === isbn)?.work_id)
+          .filter((workId) => workId !== undefined),
+        ...(sourcedWorkId === undefined ? [] : [sourcedWorkId]),
+      ]),
+    ];
+    if (workIds.length > 1) {
+      return { status: 'conflict', workIds };
     }
 
-    if (missing.length === 0 && existingWorkId !== undefined) {
-      return { status: 'existing', workId: existingWorkId };
+    const [knownWorkId] = workIds;
+    if (knownWorkId !== undefined && sourcedWorkId === undefined) {
+      await this.linkWorkSource(manager, record, knownWorkId);
     }
 
-    const target = await this.targetOf(manager, record, authority, existingWorkId);
+    if (missing.length === 0 && knownWorkId !== undefined) {
+      return { status: 'existing', workId: knownWorkId };
+    }
+
+    const target =
+      knownWorkId === undefined
+        ? await this.createWork(manager, record, authority)
+        : { workId: knownWorkId, status: 'merged' as const };
     const inserted = await manager.query<{ id: string }[]>(INSERT_EDITIONS, [
       target.workId,
       JSON.stringify(
@@ -125,21 +160,11 @@ export class TypeOrmCatalogueRecordRepository implements CatalogueRecordReposito
     };
   }
 
-  private async targetOf(
+  private async createWork(
     manager: EntityManager,
     record: CatalogueRecord,
     authority: AuthorAuthority,
-    existingWorkId: string | undefined,
   ): Promise<WorkTarget> {
-    if (existingWorkId !== undefined) {
-      return { workId: existingWorkId, status: 'merged' };
-    }
-
-    const sourcedWorkId = await this.workOfSource(manager, record);
-    if (sourcedWorkId !== undefined) {
-      return { workId: sourcedWorkId, status: 'merged' };
-    }
-
     const [work] = await manager.query<{ id: string }[]>(INSERT_WORK, [record.title]);
     const workId = work?.id ?? '';
     const authorIds: string[] = [];
@@ -186,23 +211,28 @@ export class TypeOrmCatalogueRecordRepository implements CatalogueRecordReposito
     { name, externalId }: CatalogueAuthor,
     authority: AuthorAuthority,
   ): Promise<string> {
-    if (externalId !== null) {
-      const [known] = await manager.query<{ author_id: string }[]>(AUTHOR_OF_SOURCE, [
-        authority,
-        externalId,
-      ]);
-      if (known) {
-        return known.author_id;
-      }
+    if (externalId === null) {
+      return this.insertAuthor(manager, name);
     }
 
-    const [author] = await manager.query<{ id: string }[]>(INSERT_AUTHOR, [name]);
-    const authorId = author?.id ?? '';
-    if (externalId !== null) {
-      await manager.query(INSERT_AUTHOR_SOURCE, [authority, externalId, authorId]);
+    const [known] = await manager.query<{ author_id: string }[]>(AUTHOR_OF_SOURCE, [
+      authority,
+      externalId,
+    ]);
+    if (known) {
+      return known.author_id;
     }
+
+    const authorId = await this.insertAuthor(manager, name);
+    await manager.query(INSERT_AUTHOR_SOURCE, [authority, externalId, authorId]);
 
     return authorId;
+  }
+
+  private async insertAuthor(manager: EntityManager, name: string): Promise<string> {
+    const [author] = await manager.query<{ id: string }[]>(INSERT_AUTHOR, [name]);
+
+    return author?.id ?? '';
   }
 }
 

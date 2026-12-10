@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ export interface MarcBook {
   readonly leaderType?: string;
   readonly physicalForm?: string;
   readonly contentType?: string;
+  readonly recordId?: string | null;
 }
 
 function escape(value: string): string {
@@ -45,6 +47,18 @@ function personField(tag: string, author: MarcAuthor, relator?: string): string 
   return `<marc:datafield tag="${tag}" ind1="${ind1}" ind2=" ">${subfield('a', author.name)}${authority}${role}</marc:datafield>`;
 }
 
+function recordIdField(book: MarcBook): string {
+  if (book.recordId === null) {
+    return '';
+  }
+
+  const id =
+    book.recordId ??
+    `cnb${createHash('sha256').update(JSON.stringify(book)).digest('hex').slice(0, 9)}`;
+
+  return `<marc:controlfield tag="001">${escape(id)}</marc:controlfield>`;
+}
+
 export function marcRecord(book: MarcBook): string {
   const title =
     book.title === undefined ? '' : subfield('a', `${book.title}${book.subtitle ? ' :' : ' /'}`);
@@ -61,7 +75,7 @@ export function marcRecord(book: MarcBook): string {
   return [
     '<marc:record>',
     `<marc:leader>-----n${book.leaderType ?? 'am'} a22------ a 4500</marc:leader>`,
-    '<marc:controlfield tag="001">cnb000000001</marc:controlfield>',
+    recordIdField(book),
     physical,
     `<marc:controlfield tag="008">${fixedField(book.language ?? 'slo', book.year ?? '2020')}</marc:controlfield>`,
     ...(book.isbns ?? []).map(
@@ -77,13 +91,18 @@ export function marcRecord(book: MarcBook): string {
   ].join('');
 }
 
-export function marcCollection(books: readonly MarcBook[]): string {
+export function marcCollectionOf(records: readonly string[], prolog = ''): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
+    prolog,
     '<marc:collection xmlns:marc="http://www.loc.gov/MARC21/slim">',
-    ...books.map(marcRecord),
+    ...records,
     '</marc:collection>',
   ].join('\n');
+}
+
+export function marcCollection(books: readonly MarcBook[]): string {
+  return marcCollectionOf(books.map(marcRecord));
 }
 
 export class DumpDirectory {
@@ -96,6 +115,13 @@ export class DumpDirectory {
   async xml(name: string, books: readonly MarcBook[]): Promise<string> {
     const file = join(this.path, name);
     await writeFile(file, marcCollection(books), 'utf8');
+
+    return file;
+  }
+
+  async raw(name: string, content: string): Promise<string> {
+    const file = join(this.path, name);
+    await writeFile(file, content, 'utf8');
 
     return file;
   }

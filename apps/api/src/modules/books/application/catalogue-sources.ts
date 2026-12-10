@@ -21,5 +21,6 @@ export type DumpItem =
 
 export interface CatalogueDumpReader {
   readonly sources: readonly CatalogueSourceName[];
+  fingerprint(input: string): Promise<string>;
   read(source: CatalogueSourceName, input: string): AsyncIterable<DumpItem>;
 }

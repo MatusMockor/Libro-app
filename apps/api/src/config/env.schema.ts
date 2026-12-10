@@ -84,7 +84,7 @@ const ISBN_LOOKUP_SOURCE_NAMES = ['open_library'] as const;
 
 const isbnLookupSources = z
   .string({ error: 'must be a comma-separated list' })
-  .default('open_library')
+  .default('')
   .transform((value) => [
     ...new Set(
       value
@@ -232,6 +232,22 @@ export const envSchema = z
     CATALOGUE_LANGUAGES: catalogueLanguages,
     OPEN_LIBRARY_CONTACT: optionalText,
     OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: nonNegativeInteger(1000),
+    OPEN_LIBRARY_LOOKUP_TIMEOUT_MS: positiveInteger(10000),
+  })
+  .check((context) => {
+    if (
+      !context.value.ISBN_LOOKUP_SOURCES.includes('open_library') ||
+      context.value.OPEN_LIBRARY_CONTACT !== undefined
+    ) {
+      return;
+    }
+
+    context.issues.push({
+      code: 'custom',
+      path: ['OPEN_LIBRARY_CONTACT'],
+      input: context.value.OPEN_LIBRARY_CONTACT,
+      message: 'is required when ISBN_LOOKUP_SOURCES lists open_library',
+    });
   })
   .check((context) => {
     if (context.value.EMAIL_DRIVER !== 'smtp') {

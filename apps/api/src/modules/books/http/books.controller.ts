@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { ApiProblemResponses } from '../../../http/openapi/problem-responses.js';
 import { AddBookService } from '../application/add-book.service.js';
 import { BookCatalogueService } from '../application/book-catalogue.service.js';
 import { FindBookByIsbnService } from '../application/find-book-by-isbn.service.js';
@@ -51,9 +52,27 @@ export class BooksController {
   @UseGuards(ThrottlerGuard)
   @ApiOkResponse({
     description:
-      'The book with an edition of this ISBN-10 or ISBN-13. A book missing from the catalogue is looked up in the configured sources (Open Library) and stored first. Not found anywhere answers 404 book_not_found, an unreachable source 503 catalogue_source_unavailable, no configured source 503 no_active_catalogue_sources, too many lookups 429 too_many_requests',
+      'The book with an edition of this ISBN-10 or ISBN-13. A book missing from the catalogue is looked up in the configured sources (Open Library) and stored first',
     standardSchema: bookSchema,
   })
+  @ApiProblemResponses(
+    { status: 400, description: 'Not a valid ISBN-10 or ISBN-13 (code validation_failed)' },
+    {
+      status: 404,
+      description: 'Neither the catalogue nor any source has the ISBN (code book_not_found)',
+    },
+    {
+      status: 429,
+      description: 'Too many lookups from this client (code too_many_requests)',
+      retryAfter: true,
+    },
+    {
+      status: 503,
+      description:
+        'A source failed and none found the ISBN (code catalogue_source_unavailable), or no source is configured (code no_active_catalogue_sources)',
+      retryAfter: true,
+    },
+  )
   async findIsbn(@Param({ schema: isbnParamsSchema }) { isbn }: IsbnParams): Promise<BookResponse> {
     return toBookResponse(await this.findByIsbn.find(isbn));
   }

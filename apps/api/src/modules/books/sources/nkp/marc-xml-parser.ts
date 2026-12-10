@@ -1,6 +1,17 @@
 import { SaxesParser, type SaxesTagPlain } from 'saxes';
 import type { MarcDataField, MarcRecord, MarcSubfield } from './marc-record.js';
 
+export const MAX_XML_DEPTH = 8;
+export const MAX_XML_TOKEN_CHARACTERS = 64 * 1024;
+export const MAX_MARC_RECORD_CHARACTERS = 512 * 1024;
+
+const SLICE_CHARACTERS = 8 * 1024;
+
+export type ParsedMarc =
+  { readonly kind: 'record'; readonly record: MarcRecord } | { readonly kind: 'oversized' };
+
+export class UnsafeMarcXmlError extends Error {}
+
 interface OpenField {
   readonly tag: string;
   readonly ind1: string;
@@ -12,6 +23,8 @@ interface OpenRecord {
   leader: string;
   readonly controlFields: Map<string, string[]>;
   readonly dataFields: MarcDataField[];
+  readonly startedAt: number;
+  oversized: boolean;
 }
 
 type TextTarget =
@@ -21,42 +34,100 @@ type TextTarget =
 
 export class MarcXmlParser {
   private readonly parser = new SaxesParser();
-  private readonly completed: MarcRecord[] = [];
+  private readonly completed: ParsedMarc[] = [];
   private record: OpenRecord | undefined;
   private field: OpenField | undefined;
   private target: TextTarget | undefined;
   private text = '';
+  private depth = 0;
+  private fed = 0;
+  private lastTokenAt = 0;
 
   constructor() {
+    this.parser.on('doctype', () => {
+      throw new UnsafeMarcXmlError('The dump declares a DTD, which is not accepted');
+    });
     this.parser.on('opentag', (tag) => {
+      this.tokenEnded();
       this.open(tag);
     });
     this.parser.on('text', (text) => {
-      this.text += text;
+      this.tokenEnded();
+      this.appendText(text);
+    });
+    this.parser.on('cdata', (text) => {
+      this.tokenEnded();
+      this.appendText(text);
     });
     this.parser.on('closetag', (tag) => {
+      this.tokenEnded();
       this.close(localName(tag.name));
     });
+    for (const event of ['comment', 'processinginstruction', 'xmldecl'] as const) {
+      this.parser.on(event, () => {
+        this.tokenEnded();
+      });
+    }
   }
 
-  write(chunk: string): MarcRecord[] {
-    this.parser.write(chunk);
+  write(chunk: string): ParsedMarc[] {
+    for (let start = 0; start < chunk.length; start += SLICE_CHARACTERS) {
+      const slice = chunk.slice(start, start + SLICE_CHARACTERS);
+      this.parser.write(slice);
+      this.fed += slice.length;
+      if (this.fed - this.lastTokenAt > MAX_XML_TOKEN_CHARACTERS) {
+        throw tokenTooLong();
+      }
+    }
 
     return this.completed.splice(0);
   }
 
-  end(): MarcRecord[] {
+  end(): ParsedMarc[] {
     this.parser.close();
 
     return this.completed.splice(0);
   }
 
+  private tokenEnded(): void {
+    this.lastTokenAt = this.fed;
+  }
+
+  private appendText(text: string): void {
+    if (text.length > MAX_XML_TOKEN_CHARACTERS) {
+      throw tokenTooLong();
+    }
+
+    if (this.target === undefined || this.record?.oversized !== false) {
+      return;
+    }
+
+    this.text += text;
+  }
+
   private open(tag: SaxesTagPlain): void {
+    this.depth += 1;
+    if (this.depth > MAX_XML_DEPTH) {
+      throw new UnsafeMarcXmlError(
+        `The dump nests XML elements deeper than ${String(MAX_XML_DEPTH)} levels`,
+      );
+    }
+
     const name = localName(tag.name);
     const attribute = (key: string): string => tag.attributes[key] ?? '';
     this.text = '';
     if (name === 'record') {
-      this.record = { leader: '', controlFields: new Map(), dataFields: [] };
+      this.record = {
+        leader: '',
+        controlFields: new Map(),
+        dataFields: [],
+        startedAt: this.fed,
+        oversized: false,
+      };
+      return;
+    }
+
+    if (this.checkRecordSize()) {
       return;
     }
 
@@ -85,9 +156,42 @@ export class MarcXmlParser {
     }
   }
 
+  private checkRecordSize(): boolean {
+    const record = this.record;
+    if (!record || record.oversized) {
+      return record?.oversized ?? false;
+    }
+
+    if (this.fed - record.startedAt <= MAX_MARC_RECORD_CHARACTERS) {
+      return false;
+    }
+
+    record.oversized = true;
+    record.dataFields.length = 0;
+    record.controlFields.clear();
+    this.field = undefined;
+    this.target = undefined;
+    this.text = '';
+
+    return true;
+  }
+
   private close(name: string): void {
+    this.depth -= 1;
+    this.checkRecordSize();
     if (name === 'record' && this.record) {
-      this.completed.push(this.record);
+      this.completed.push(
+        this.record.oversized
+          ? { kind: 'oversized' }
+          : {
+              kind: 'record',
+              record: {
+                leader: this.record.leader,
+                controlFields: this.record.controlFields,
+                dataFields: this.record.dataFields,
+              },
+            },
+      );
       this.record = undefined;
       return;
     }
@@ -121,6 +225,12 @@ export class MarcXmlParser {
 
     this.field?.subfields.push({ code: target.code, value: this.text });
   }
+}
+
+function tokenTooLong(): UnsafeMarcXmlError {
+  return new UnsafeMarcXmlError(
+    `The dump holds an XML token longer than ${String(MAX_XML_TOKEN_CHARACTERS)} characters`,
+  );
 }
 
 function localName(name: string): string {

@@ -1,15 +1,15 @@
-import { describe, expect } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 import type { ProblemDetails } from '../../../src/http/problem-details/problem-details.schema.js';
-import { ISBN_LOOKUP_SOURCES } from '../../../src/modules/books/application/catalogue-sources.js';
 import type { WorkFactoryMeta } from '../../../src/modules/books/factories/work.factory.js';
 import { WorkEntity } from '../../../src/modules/books/persistence/work.entity.js';
-import { integrationTest } from '../../support/integration-test.js';
+
+vi.stubEnv('ISBN_LOOKUP_SOURCES', ' , ');
+
+const { integrationTest } = await import('../../support/integration-test.js');
 
 const ISBN = '9780140328721';
 
-const test = integrationTest({
-  configure: (builder) => builder.overrideProvider(ISBN_LOOKUP_SOURCES).useValue([]),
-})
+const test = integrationTest()
   .extend('works', ({ factories }) => factories.get<WorkEntity, WorkFactoryMeta>(WorkEntity))
   .extend('findByIsbn', ({ http, signIn }) => async (isbn: string) => {
     const { authorization } = await signIn();

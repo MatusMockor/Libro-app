@@ -26,6 +26,12 @@ export class CatalogueImportEntity {
   @Column({ type: 'text' })
   input: string;
 
+  @Column({ name: 'input_fingerprint', type: 'text' })
+  inputFingerprint: string;
+
+  @Column({ type: 'text', array: true })
+  languages: string[];
+
   @Column({ type: 'text', default: 'running' })
   status: string;
 
@@ -49,6 +55,9 @@ export class CatalogueImportEntity {
 
   @Column({ name: 'records_malformed', type: 'integer', default: 0 })
   recordsMalformed: number;
+
+  @Column({ name: 'records_conflicting', type: 'integer', default: 0 })
+  recordsConflicting: number;
 
   @CreateDateColumn({ name: 'started_at', type: 'timestamptz' })
   startedAt: Date;

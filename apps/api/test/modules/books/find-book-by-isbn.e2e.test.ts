@@ -1,12 +1,17 @@
-import { describe, expect } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 import type { ProblemDetails } from '../../../src/http/problem-details/problem-details.schema.js';
 import type { WorkFactoryMeta } from '../../../src/modules/books/factories/work.factory.js';
 import { WorkEntity } from '../../../src/modules/books/persistence/work.entity.js';
 import { OPEN_LIBRARY_FETCH } from '../../../src/modules/books/sources/open-library/open-library-fetch.js';
 import { FakeOpenLibrary, searchPath } from '../../support/fake-open-library.js';
-import { integrationTest } from '../../support/integration-test.js';
 import { ANY_UUID } from '../../support/matchers.js';
-import { catalogueTotals } from './catalogue-snapshot.js';
+import { catalogueTotals, catalogueWorks } from './catalogue-snapshot.js';
+
+vi.stubEnv('ISBN_LOOKUP_SOURCES', 'open_library');
+vi.stubEnv('OPEN_LIBRARY_CONTACT', 'books@readmore.example.test');
+vi.stubEnv('OPEN_LIBRARY_LOOKUP_TIMEOUT_MS', '300');
+
+const { integrationTest } = await import('../../support/integration-test.js');
 
 const openLibrary = new FakeOpenLibrary();
 
@@ -113,8 +118,17 @@ describe('GET /v1/books/by-isbn/:isbn', () => {
       `https://openlibrary.org${searchPath(FANTASTIC_MR_FOX)}`,
     ]);
     expect(
-      fakeOpenLibrary.requests.every(({ userAgent }) => userAgent?.startsWith('read-more')),
-    ).toBe(true);
+      fakeOpenLibrary.requests.map(({ userAgent, redirect }) => ({ userAgent, redirect })),
+    ).toEqual([
+      {
+        userAgent: 'read-more (Libro Club book app) books@readmore.example.test',
+        redirect: 'manual',
+      },
+      {
+        userAgent: 'read-more (Libro Club book app) books@readmore.example.test',
+        redirect: 'manual',
+      },
+    ]);
     expect(await catalogueTotals(dataSource)).toEqual({ works: 1, editions: 1, authors: 1 });
   });
 
@@ -208,6 +222,158 @@ describe('GET /v1/books/by-isbn/:isbn', () => {
 
     expect(response.status).toBe(503);
     expect((response.body as ProblemDetails).code).toBe('catalogue_source_unavailable');
+  });
+
+  test('stores nothing for an edition that does not list the requested ISBN', async ({
+    dataSource,
+    fakeOpenLibrary,
+    findByIsbn,
+  }) => {
+    fakeOpenLibrary
+      .edition(FANTASTIC_MR_FOX, { ...FOX_EDITION, isbn_13: ['9780141311357'], isbn_10: [] })
+      .work(FANTASTIC_MR_FOX, [FOX_WORK]);
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(404);
+    expect(await catalogueTotals(dataSource)).toEqual({ works: 0, editions: 0, authors: 0 });
+  });
+
+  test('uses search metadata only for the work of the edition', async ({
+    dataSource,
+    fakeOpenLibrary,
+    findByIsbn,
+  }) => {
+    fakeOpenLibrary.edition(FANTASTIC_MR_FOX, FOX_EDITION).work(FANTASTIC_MR_FOX, [
+      {
+        key: '/works/OL99999W',
+        title: 'The Twits',
+        author_name: ['Somebody Else'],
+        author_key: ['OL1A'],
+      },
+    ]);
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ title: 'Fantastic Mr. Fox', authors: [] });
+    expect(await catalogueTotals(dataSource)).toEqual({ works: 1, editions: 1, authors: 0 });
+  });
+
+  test('stores Open Library ids without their path prefixes', async ({
+    dataSource,
+    fakeOpenLibrary,
+    findByIsbn,
+  }) => {
+    const otherIsbn = '9780141311357';
+    fakeOpenLibrary
+      .edition(FANTASTIC_MR_FOX, FOX_EDITION)
+      .work(FANTASTIC_MR_FOX, [FOX_WORK])
+      .edition(otherIsbn, {
+        title: 'Fantastic Mr Fox',
+        isbn_13: [otherIsbn],
+        languages: [{ key: '/languages/eng' }],
+        works: [{ key: 'OL45804W' }],
+      })
+      .work(otherIsbn, [{ ...FOX_WORK, key: 'OL45804W', author_key: ['/authors/OL34184A'] }]);
+
+    await findByIsbn(FANTASTIC_MR_FOX);
+    await findByIsbn(otherIsbn);
+
+    expect(
+      await dataSource.query<{ source: string; external_id: string }[]>(
+        `SELECT source, external_id FROM books.work_sources
+         UNION ALL SELECT source, external_id FROM books.author_sources ORDER BY external_id`,
+      ),
+    ).toEqual([
+      { source: 'open_library', external_id: 'OL34184A' },
+      { source: 'open_library', external_id: 'OL45804W' },
+    ]);
+    expect(await catalogueTotals(dataSource)).toEqual({ works: 1, editions: 2, authors: 1 });
+  });
+
+  test('follows a redirect within Open Library', async ({ fakeOpenLibrary, findByIsbn }) => {
+    fakeOpenLibrary
+      .redirect(`/isbn/${FANTASTIC_MR_FOX}.json`, '/books/OL7353617M.json')
+      .answer('/books/OL7353617M.json', FOX_EDITION)
+      .work(FANTASTIC_MR_FOX, [FOX_WORK]);
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(200);
+    expect(fakeOpenLibrary.requests.map(({ url }) => url)).toEqual([
+      `https://openlibrary.org/isbn/${FANTASTIC_MR_FOX}.json`,
+      'https://openlibrary.org/books/OL7353617M.json',
+      `https://openlibrary.org${searchPath(FANTASTIC_MR_FOX)}`,
+    ]);
+  });
+
+  test.for([
+    { target: 'another host', location: 'https://books.example.test/isbn.json' },
+    { target: 'plain http', location: 'http://openlibrary.org/books/OL7353617M.json' },
+  ])(
+    'answers 503 and never follows a redirect to $target',
+    async ({ location }, { fakeOpenLibrary, findByIsbn }) => {
+      fakeOpenLibrary.redirect(`/isbn/${FANTASTIC_MR_FOX}.json`, location);
+
+      const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+      expect(response.status).toBe(503);
+      expect((response.body as ProblemDetails).code).toBe('catalogue_source_unavailable');
+      expect(fakeOpenLibrary.requests).toHaveLength(1);
+    },
+  );
+
+  test('answers 503 catalogue_source_unavailable when Open Library limits the rate', async ({
+    dataSource,
+    fakeOpenLibrary,
+    findByIsbn,
+  }) => {
+    fakeOpenLibrary.edition(FANTASTIC_MR_FOX, { error: 'slow down' }, 429);
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(503);
+    expect(response.headers['retry-after']).toBe('60');
+    expect((response.body as ProblemDetails).code).toBe('catalogue_source_unavailable');
+    expect(await catalogueTotals(dataSource)).toEqual({ works: 0, editions: 0, authors: 0 });
+  });
+
+  test('answers 503 catalogue_source_unavailable when the lookup passes its deadline', async ({
+    fakeOpenLibrary,
+    findByIsbn,
+  }) => {
+    fakeOpenLibrary.edition(FANTASTIC_MR_FOX, FOX_EDITION).hang(searchPath(FANTASTIC_MR_FOX));
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(503);
+    expect((response.body as ProblemDetails).code).toBe('catalogue_source_unavailable');
+  });
+
+  test('asks Open Library once for concurrent lookups of one ISBN', async ({
+    dataSource,
+    fakeOpenLibrary,
+    http,
+    signIn,
+  }) => {
+    fakeOpenLibrary.edition(FANTASTIC_MR_FOX, FOX_EDITION).work(FANTASTIC_MR_FOX, [FOX_WORK]);
+    const { authorization } = await signIn();
+    const release = fakeOpenLibrary.hold();
+
+    const responses = Promise.all(
+      [1, 2, 3].map(() =>
+        http.get(`/v1/books/by-isbn/${FANTASTIC_MR_FOX}`).set('Authorization', authorization),
+      ),
+    );
+    await vi.waitFor(() => {
+      expect(fakeOpenLibrary.requests).toHaveLength(1);
+    });
+    release();
+
+    expect((await responses).map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(fakeOpenLibrary.requests).toHaveLength(2);
+    expect(await catalogueWorks(dataSource)).toHaveLength(1);
   });
 
   test('answers 400 validation_failed for a value that is no valid ISBN', async ({

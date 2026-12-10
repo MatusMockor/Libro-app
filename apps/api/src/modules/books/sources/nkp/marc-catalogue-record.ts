@@ -26,6 +26,7 @@ const AUTHOR_RELATOR = 'aut';
 const SURNAME_FIRST = '1';
 const YEAR = /\b(\d{4})\b/;
 const TRAILING_PUNCTUATION = /[\s/:;,.=]+$/;
+const RECORD_ID = /^[\x21-\x7e]{1,64}$/;
 
 export function catalogueItemOfMarc(record: MarcRecord, source: CatalogueSourceName): DumpItem {
   const rejection = nonTextMonographReason(record);
@@ -61,12 +62,18 @@ export function catalogueItemOfMarc(record: MarcRecord, source: CatalogueSourceN
     kind: 'record',
     record: {
       source,
-      workExternalId: null,
+      workExternalId: recordIdOf(record),
       title,
       authors: distinctAuthors(authorsOf(record)),
       editions: isbns.map((isbn13) => ({ isbn13, language, title: null, publishedYear })),
     },
   };
+}
+
+function recordIdOf(record: MarcRecord): string | null {
+  const id = controlFieldsOf(record, '001')[0]?.trim() ?? '';
+
+  return RECORD_ID.test(id) ? id : null;
 }
 
 function nonTextMonographReason(record: MarcRecord): string | undefined {

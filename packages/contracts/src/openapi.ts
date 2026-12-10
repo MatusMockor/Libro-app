@@ -3425,7 +3425,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The book with an edition of this ISBN-10 or ISBN-13. A book missing from the catalogue is looked up in the configured sources (Open Library) and stored first. Not found anywhere answers 404 book_not_found, an unreachable source 503 catalogue_source_unavailable, no configured source 503 no_active_catalogue_sources, too many lookups 429 too_many_requests */
+      /** @description The book with an edition of this ISBN-10 or ISBN-13. A book missing from the catalogue is looked up in the configured sources (Open Library) and stored first */
       200: {
         headers: {
           [name: string]: unknown;
@@ -3434,9 +3434,49 @@ export interface operations {
           'application/json': components['schemas']['Book'];
         };
       };
+      /** @description Not a valid ISBN-10 or ISBN-13 (code validation_failed) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Neither the catalogue nor any source has the ISBN (code book_not_found) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
       /** @description The app version is no longer supported (code app_update_required) */
       426: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Too many lookups from this client (code too_many_requests) */
+      429: {
+        headers: {
+          /** @description Seconds to wait before trying again */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description A source failed and none found the ISBN (code catalogue_source_unavailable), or no source is configured (code no_active_catalogue_sources) */
+      503: {
+        headers: {
+          /** @description Seconds to wait before trying again */
+          'Retry-After'?: number;
           [name: string]: unknown;
         };
         content: {

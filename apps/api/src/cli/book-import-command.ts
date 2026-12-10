@@ -52,7 +52,7 @@ export async function runBookImportCommand(
 
   return {
     exitCode: 0,
-    message: `Imported ${String(position)} records of ${options.source}${resumed}: ${String(counts.worksCreated)} works created, ${String(counts.worksMerged)} merged into existing works, ${String(counts.recordsExisting)} already in the catalogue, ${String(counts.recordsFiltered)} filtered, ${String(counts.recordsMalformed)} malformed`,
+    message: `Imported ${String(position)} records of ${options.source}${resumed}: ${String(counts.worksCreated)} works created, ${String(counts.worksMerged)} merged into existing works, ${String(counts.recordsExisting)} already in the catalogue, ${String(counts.recordsFiltered)} filtered, ${String(counts.recordsMalformed)} malformed, ${String(counts.recordsConflicting)} conflicting`,
   };
 }
 

@@ -97,7 +97,7 @@ describe('pnpm books:import', () => {
 
       expect(first.exitCode).toBe(0);
       expect(first.output).toContain(
-        'Imported 2 records of nkp_cnb: 1 works created, 0 merged into existing works, 0 already in the catalogue, 1 filtered, 0 malformed',
+        'Imported 2 records of nkp_cnb: 1 works created, 0 merged into existing works, 0 already in the catalogue, 1 filtered, 0 malformed, 0 conflicting',
       );
       expect(second.exitCode).toBe(0);
       expect(second.output).toContain(

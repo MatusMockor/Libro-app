@@ -16,6 +16,7 @@ import { WORK_REPOSITORY, type WorkRepository } from './work-repository.js';
 @Injectable()
 export class FindBookByIsbnService {
   private readonly logger = new Logger(FindBookByIsbnService.name);
+  private readonly inFlight = new Map<string, Promise<Work>>();
 
   constructor(
     @Inject(WORK_REPOSITORY) private readonly works: WorkRepository,
@@ -24,7 +25,21 @@ export class FindBookByIsbnService {
     private readonly store: CatalogueRecordStoreService,
   ) {}
 
-  async find(isbn13: string): Promise<Work> {
+  find(isbn13: string): Promise<Work> {
+    const running = this.inFlight.get(isbn13);
+    if (running) {
+      return running;
+    }
+
+    const lookup = this.findOnce(isbn13).finally(() => {
+      this.inFlight.delete(isbn13);
+    });
+    this.inFlight.set(isbn13, lookup);
+
+    return lookup;
+  }
+
+  private async findOnce(isbn13: string): Promise<Work> {
     const known = await this.works.findByIsbn13(isbn13);
     if (known) {
       return known;

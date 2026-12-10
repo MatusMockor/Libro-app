@@ -9,6 +9,7 @@ export interface CatalogueImportCounts {
   readonly recordsExisting: number;
   readonly recordsFiltered: number;
   readonly recordsMalformed: number;
+  readonly recordsConflicting: number;
 }
 
 export interface CatalogueImportOptions {
