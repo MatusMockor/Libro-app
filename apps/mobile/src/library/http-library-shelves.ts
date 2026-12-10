@@ -1,5 +1,5 @@
-import { SESSION_CHANGED, type ApiClient } from '../api';
-import { clientProblem, failed, settle, type Outcome } from '../auth/outcome';
+import type { ApiClient, SessionBoundClients } from '../api';
+import { settle, type Outcome } from '../auth/outcome';
 import type { SessionGenerations } from '../auth/session-ports';
 import { mapOutcome } from '../data/map-outcome';
 import { nextOf, offsetOf, type Page, type PageCursor } from '../data/paging';
@@ -7,27 +7,24 @@ import type { LibraryItem, LibraryShelves, Shelf } from './library-shelves';
 
 export const LIBRARY_PAGE_SIZE = 20;
 
-export type LibrarySessions = Pick<SessionGenerations, 'currentGeneration' | 'isCurrent'>;
+export type LibrarySessions = Pick<SessionGenerations, 'currentGeneration'>;
 
 export class HttpLibraryShelves implements LibraryShelves {
-  private readonly client: ApiClient;
+  private readonly clients: SessionBoundClients;
   private readonly sessions: LibrarySessions;
   private readonly runningChanges = new Map<Promise<unknown>, number>();
 
-  constructor(client: ApiClient, sessions: LibrarySessions) {
-    this.client = client;
+  constructor(clients: SessionBoundClients, sessions: LibrarySessions) {
+    this.clients = clients;
     this.sessions = sessions;
   }
 
   async shelf(shelf: Shelf, cursor: PageCursor | undefined): Promise<Outcome<Page<LibraryItem>>> {
     const generation = this.sessions.currentGeneration();
+    const client = this.clients.boundTo(generation);
     await Promise.allSettled(this.changesOf(generation));
-    if (!this.sessions.isCurrent(generation)) {
-      return failed(clientProblem(SESSION_CHANGED));
-    }
-
     const outcome = await settle(() =>
-      this.client.GET('/v1/me/library', {
+      client.GET('/v1/me/library', {
         params: { query: { shelf, limit: LIBRARY_PAGE_SIZE, offset: offsetOf(cursor) } },
       }),
     );
@@ -36,28 +33,28 @@ export class HttpLibraryShelves implements LibraryShelves {
   }
 
   wantToRead(workId: string): Promise<Outcome<void>> {
-    return this.change(
+    return this.change((client) =>
       settle(() =>
-        this.client.PUT('/v1/me/library/want-to-read/{workId}', { params: { path: { workId } } }),
+        client.PUT('/v1/me/library/want-to-read/{workId}', { params: { path: { workId } } }),
       ),
     );
   }
 
   removeFromWantToRead(workId: string): Promise<Outcome<void>> {
-    return this.change(
+    return this.change((client) =>
       settle(() =>
-        this.client.DELETE('/v1/me/library/want-to-read/{workId}', {
-          params: { path: { workId } },
-        }),
+        client.DELETE('/v1/me/library/want-to-read/{workId}', { params: { path: { workId } } }),
       ),
     );
   }
 
-  private change<T>(running: Promise<T>): Promise<T> {
+  private change<T>(send: (client: ApiClient) => Promise<T>): Promise<T> {
+    const generation = this.sessions.currentGeneration();
+    const running = send(this.clients.boundTo(generation));
     const forget = () => {
       this.runningChanges.delete(running);
     };
-    this.runningChanges.set(running, this.sessions.currentGeneration());
+    this.runningChanges.set(running, generation);
     void running.then(forget, forget);
 
     return running;
