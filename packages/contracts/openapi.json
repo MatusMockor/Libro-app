@@ -895,6 +895,75 @@
         "tags": ["books"]
       }
     },
+    "/v1/books/by-isbn/{isbn}": {
+      "get": {
+        "operationId": "BooksController_findIsbn_v1",
+        "parameters": [
+          {
+            "name": "isbn",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            }
+          },
+          {
+            "name": "X-App-Version",
+            "in": "header",
+            "required": false,
+            "description": "Version of the app, sent together with X-Platform",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+$"
+            }
+          },
+          {
+            "name": "X-Platform",
+            "in": "header",
+            "required": false,
+            "description": "Platform of the app, sent together with X-App-Version",
+            "schema": {
+              "type": "string",
+              "enum": ["ios", "android"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The book with an edition of this ISBN-10 or ISBN-13. A book missing from the catalogue is looked up in the configured sources (Open Library) and stored first. Not found anywhere answers 404 book_not_found, an unreachable source 503 catalogue_source_unavailable, no configured source 503 no_active_catalogue_sources, too many lookups 429 too_many_requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Book"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "The app version is no longer supported (code app_update_required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["books"]
+      }
+    },
     "/v1/books/{workId}": {
       "get": {
         "operationId": "BooksController_find_v1",

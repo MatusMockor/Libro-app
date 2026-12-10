@@ -17,9 +17,12 @@ import {
 const TABLES_WITHOUT_USER_DATA: Readonly<Record<string, string>> = {
   'auth.deleted_accounts': 'the tombstone itself, kept on purpose for 30 days (only the user id)',
   'auth.sign_in_nonces': 'single-use nonces without a link to any user',
+  'books.author_sources': 'catalogue provenance, no user data',
   'books.authors': 'catalogue, no user data',
+  'books.catalogue_imports': 'catalogue import bookkeeping, no user data',
   'books.editions': 'catalogue, no user data',
   'books.work_authors': 'catalogue, no user data',
+  'books.work_sources': 'catalogue provenance, no user data',
   'books.works': 'catalogue, no user data',
   'media.pending_file_deletions':
     'transient queue of files still to delete; the scan after the deletion still covers it',

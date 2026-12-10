@@ -15,6 +15,7 @@ export default defineConfig({
       GOOGLE_CLIENT_IDS: TEST_GOOGLE_CLIENT_IDS.join(','),
       MEDIA_URL_SIGNING_SECRET: TEST_MEDIA_URL_SIGNING_SECRET,
       PUBLIC_API_URL: 'http://media.test',
+      OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: '0',
     },
     globalSetup: ['test/support/global-setup.ts'],
     setupFiles: [

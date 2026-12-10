@@ -262,7 +262,61 @@ describe('config validation', () => {
       SMTP_USER: undefined,
       SMTP_PASSWORD: undefined,
       PASSWORD_RESET_URL: 'readmore://reset-password?token={token}',
+      ISBN_LOOKUP_SOURCES: ['open_library'],
+      CATALOGUE_LANGUAGES: ['sk', 'cs', 'en'],
+      OPEN_LIBRARY_CONTACT: undefined,
+      OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: 1000,
     });
+  });
+
+  it('parses the catalogue source settings', () => {
+    const env = envSchema.parse({
+      ...REQUIRED_ENV,
+      ISBN_LOOKUP_SOURCES: ' ',
+      CATALOGUE_LANGUAGES: ' SK, uk ,sk',
+      OPEN_LIBRARY_CONTACT: ' books@readmore.example.test ',
+      OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: '0',
+    });
+
+    expect(env).toMatchObject({
+      ISBN_LOOKUP_SOURCES: [],
+      CATALOGUE_LANGUAGES: ['sk', 'uk'],
+      OPEN_LIBRARY_CONTACT: 'books@readmore.example.test',
+      OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: 0,
+    });
+  });
+
+  it.for([
+    {
+      key: 'ISBN_LOOKUP_SOURCES',
+      value: 'open_library,google_books',
+      path: ['ISBN_LOOKUP_SOURCES', 1],
+      message: 'must list only: open_library',
+    },
+    {
+      key: 'CATALOGUE_LANGUAGES',
+      value: 'slo',
+      path: ['CATALOGUE_LANGUAGES', 0],
+      message: 'must be a comma-separated list of ISO 639-1 codes like sk,cs,en',
+    },
+    {
+      key: 'CATALOGUE_LANGUAGES',
+      value: ',',
+      path: ['CATALOGUE_LANGUAGES'],
+      message: 'must be a comma-separated list of ISO 639-1 codes like sk,cs,en',
+    },
+    {
+      key: 'OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS',
+      value: '-1',
+      path: ['OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS'],
+      message: 'must be at least 0',
+    },
+  ])('refuses the catalogue setting $key $value', ({ key, value, path, message }) => {
+    const result = envSchema.safeParse({ ...REQUIRED_ENV, [key]: value });
+
+    expect(result.error?.issues.map(({ path: at, message: text }) => ({ at, text }))).toEqual([
+      { at: path, text: message },
+    ]);
   });
 
   it('parses the SMTP configuration', () => {

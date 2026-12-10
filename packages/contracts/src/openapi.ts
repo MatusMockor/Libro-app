@@ -196,6 +196,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/books/by-isbn/{isbn}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BooksController_findIsbn_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/books/{workId}': {
     parameters: {
       query?: never;
@@ -3366,6 +3382,51 @@ export interface operations {
     responses: {
       /** @description The book was added. A duplicate ISBN-13 answers 409 isbn_already_exists */
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Book'];
+        };
+      };
+      /** @description The app version is no longer supported (code app_update_required) */
+      426: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Error (RFC 9457 Problem Details) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  BooksController_findIsbn_v1: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Version of the app, sent together with X-Platform */
+        'X-App-Version'?: string;
+        /** @description Platform of the app, sent together with X-App-Version */
+        'X-Platform'?: 'ios' | 'android';
+      };
+      path: {
+        isbn: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The book with an edition of this ISBN-10 or ISBN-13. A book missing from the catalogue is looked up in the configured sources (Open Library) and stored first. Not found anywhere answers 404 book_not_found, an unreachable source 503 catalogue_source_unavailable, no configured source 503 no_active_catalogue_sources, too many lookups 429 too_many_requests */
+      200: {
         headers: {
           [name: string]: unknown;
         };
