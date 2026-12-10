@@ -9,3 +9,5 @@ export function sessionExpiry(startedAt: Date): Date {
 export function secondsUntil(moment: Date, now: Date): number {
   return Math.max(0, Math.floor((moment.getTime() - now.getTime()) / MILLISECONDS_PER_SECOND));
 }
+
+export const REVOKED_SESSION_RETENTION_DAYS = 7;

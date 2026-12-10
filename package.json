@@ -26,6 +26,7 @@
     "db:seed": "pnpm --filter @libro/api run seed:run",
     "accounts:purge-deleted": "pnpm --filter @libro/api run accounts:purge-deleted",
     "media:purge-orphans": "pnpm --filter @libro/api run media:purge-orphans",
+    "auth:purge-sessions": "pnpm --filter @libro/api run auth:purge-sessions",
     "profiles:set-official": "pnpm --filter @libro/api run profiles:set-official",
     "moderation:reports": "pnpm --filter @libro/api run moderation:reports",
     "moderation:remove": "pnpm --filter @libro/api run moderation:remove",
