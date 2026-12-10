@@ -2,6 +2,7 @@ import {
   Check,
   Column,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryColumn,
@@ -12,6 +13,7 @@ import { PostEntity } from './post.entity.js';
 
 @Entity({ schema: 'feed', name: 'post_photos' })
 @Unique('post_photos_post_id_media_id_key', ['postId', 'mediaId'])
+@Index('post_photos_media_id_idx', ['mediaId'])
 @Check('post_photos_position_check', '"position" BETWEEN 1 AND 4')
 export class PostPhotoEntity {
   @PrimaryColumn({ name: 'post_id', type: 'uuid', primaryKeyConstraintName: 'post_photos_pkey' })

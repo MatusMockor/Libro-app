@@ -7,6 +7,13 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 
 export class FakeFileSystem {
   private readonly files = new Map<string, Uint8Array<ArrayBuffer>>();
+  onOpen: ((uri: string) => void) | undefined = undefined;
+
+  open(uri: string): Uint8Array<ArrayBuffer> {
+    this.onOpen?.(uri);
+
+    return this.bytesAt(uri);
+  }
 
   write(uri: string, bytes: Uint8Array<ArrayBuffer>): void {
     this.files.set(uri, bytes);
@@ -18,6 +25,7 @@ export class FakeFileSystem {
 
   reset(): void {
     this.files.clear();
+    this.onOpen = undefined;
   }
 }
 
@@ -27,7 +35,7 @@ export class FakeExpoFile extends File {
   readonly uri: string;
 
   constructor(uri: string) {
-    super([fakeFileSystem.bytesAt(uri)], nameOf(uri), { type: mimeTypeOf(uri) });
+    super([fakeFileSystem.open(uri)], nameOf(uri), { type: mimeTypeOf(uri) });
     this.uri = uri;
   }
 }

@@ -8,6 +8,7 @@ import { Check, Column, Entity, Index, PrimaryColumn } from 'typeorm';
   'createdAt',
   'readingId',
 ])
+@Index('reviews_photo_media_id_idx', ['photoMediaId'])
 @Check('reviews_rating_check', '"rating" BETWEEN 1 AND 5')
 @Check('reviews_text_check', 'char_length("text") BETWEEN 1 AND 1000')
 export class ReviewEntity {

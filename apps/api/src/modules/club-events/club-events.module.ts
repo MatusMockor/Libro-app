@@ -19,6 +19,8 @@ import { AttendanceEntity } from './persistence/attendance.entity.js';
 import { ClubEventEntity } from './persistence/club-event.entity.js';
 import { TypeOrmAttendanceRepository } from './persistence/typeorm-attendance.repository.js';
 import { TypeOrmClubEventRepository } from './persistence/typeorm-club-event.repository.js';
+import { ClubEventMediaReferencesService } from './application/club-event-media-references.service.js';
+import { CLUB_EVENT_MEDIA_REFERENCES } from './club-event-media-references.js';
 
 @Module({
   imports: [
@@ -29,6 +31,8 @@ import { TypeOrmClubEventRepository } from './persistence/typeorm-club-event.rep
   ],
   controllers: [ClubEventsController, ClubEventAttendanceController],
   providers: [
+    ClubEventMediaReferencesService,
+    { provide: CLUB_EVENT_MEDIA_REFERENCES, useExisting: ClubEventMediaReferencesService },
     ClubEventManagersService,
     ClubEventInputsService,
     ClubEventAssemblerService,
@@ -40,5 +44,6 @@ import { TypeOrmClubEventRepository } from './persistence/typeorm-club-event.rep
     { provide: CLUB_EVENT_REPOSITORY, useClass: TypeOrmClubEventRepository },
     { provide: ATTENDANCE_REPOSITORY, useClass: TypeOrmAttendanceRepository },
   ],
+  exports: [CLUB_EVENT_MEDIA_REFERENCES],
 })
 export class ClubEventsModule {}

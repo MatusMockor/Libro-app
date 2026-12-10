@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import type { ReviewRepository } from '../application/review-repository.js';
 import type { ReviewPageQuery } from '../domain/review-page.js';
 import type { NewReview, SavedReview, StoredReview } from '../domain/review.js';
@@ -79,6 +79,17 @@ const DELETE_ALL_OF_USER = `
 @Injectable()
 export class TypeOrmReviewRepository implements ReviewRepository {
   constructor(@InjectRepository(ReviewEntity) private readonly reviews: Repository<ReviewEntity>) {}
+
+  async referencedMediaIds(mediaIds: readonly string[]): Promise<string[]> {
+    const rows = await this.reviews.find({
+      select: { photoMediaId: true },
+      where: { photoMediaId: In([...mediaIds]) },
+    });
+
+    return [
+      ...new Set(rows.flatMap(({ photoMediaId }) => (photoMediaId === null ? [] : [photoMediaId]))),
+    ];
+  }
 
   save({
     readingId,
