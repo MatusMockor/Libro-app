@@ -17,6 +17,7 @@
     "migration:create": "sh -c 'pnpm run typeorm migration:create \"src/database/migrations/${1:?missing migration name}\" && prettier --write src/database/migrations' sh",
     "migration:check": "pnpm run typeorm migration:generate src/database/migrations/SchemaDrift --dataSource src/database/data-source.ts --check",
     "accounts:purge-deleted": "node --import @oxc-node/core/register src/cli/purge-deleted-accounts.ts",
+    "auth:purge-sessions": "node --import @oxc-node/core/register src/cli/purge-sessions.ts",
     "profiles:set-official": "node --import @oxc-node/core/register src/cli/set-official-account.ts",
     "moderation:reports": "node --import @oxc-node/core/register src/cli/moderate.ts reports",
     "moderation:remove": "node --import @oxc-node/core/register src/cli/moderate.ts remove",
