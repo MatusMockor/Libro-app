@@ -1,0 +1,1 @@
+export const CATALOGUE_LANGUAGES = Symbol('CATALOGUE_LANGUAGES');

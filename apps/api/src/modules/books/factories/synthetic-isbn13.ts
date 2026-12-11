@@ -1,6 +1,6 @@
 import { isbn13CheckDigit } from '../domain/isbn13.js';
 
-const SYNTHETIC_ISBN13_PREFIX = '9790';
+const SYNTHETIC_ISBN13_PREFIX = '9798';
 const SEQUENCE_DIGITS = 8;
 
 export function syntheticIsbn13(sequence: number): string {

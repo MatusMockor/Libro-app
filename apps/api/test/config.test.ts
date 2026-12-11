@@ -262,7 +262,93 @@ describe('config validation', () => {
       SMTP_USER: undefined,
       SMTP_PASSWORD: undefined,
       PASSWORD_RESET_URL: 'readmore://reset-password?token={token}',
+      ISBN_LOOKUP_SOURCES: [],
+      CATALOGUE_LANGUAGES: ['sk', 'cs', 'en'],
+      OPEN_LIBRARY_CONTACT: undefined,
+      OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: 1000,
+      OPEN_LIBRARY_LOOKUP_TIMEOUT_MS: 10000,
     });
+  });
+
+  it('parses the catalogue source settings', () => {
+    const env = envSchema.parse({
+      ...REQUIRED_ENV,
+      ISBN_LOOKUP_SOURCES: ' open_library, ,open_library',
+      CATALOGUE_LANGUAGES: ' SK, uk ,sk',
+      OPEN_LIBRARY_CONTACT: ' books@readmore.example.test ',
+      OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: '0',
+      OPEN_LIBRARY_LOOKUP_TIMEOUT_MS: '2500',
+    });
+
+    expect(env).toMatchObject({
+      ISBN_LOOKUP_SOURCES: ['open_library'],
+      CATALOGUE_LANGUAGES: ['sk', 'uk'],
+      OPEN_LIBRARY_CONTACT: 'books@readmore.example.test',
+      OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: 0,
+      OPEN_LIBRARY_LOOKUP_TIMEOUT_MS: 2500,
+    });
+  });
+
+  it('turns the ISBN lookup off with a blank source list', () => {
+    expect(envSchema.parse({ ...REQUIRED_ENV, ISBN_LOOKUP_SOURCES: ' , ' })).toMatchObject({
+      ISBN_LOOKUP_SOURCES: [],
+    });
+  });
+
+  it('requires OPEN_LIBRARY_CONTACT when the lookup asks Open Library', () => {
+    const result = envSchema.safeParse({ ...REQUIRED_ENV, ISBN_LOOKUP_SOURCES: 'open_library' });
+
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: ['OPEN_LIBRARY_CONTACT'],
+        message: 'is required when ISBN_LOOKUP_SOURCES lists open_library',
+      }),
+    ]);
+  });
+
+  it.for([
+    {
+      key: 'ISBN_LOOKUP_SOURCES',
+      value: 'open_library,google_books',
+      path: ['ISBN_LOOKUP_SOURCES', 1],
+      message: 'must list only: open_library',
+    },
+    {
+      key: 'CATALOGUE_LANGUAGES',
+      value: 'slo',
+      path: ['CATALOGUE_LANGUAGES', 0],
+      message: 'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en',
+    },
+    {
+      key: 'CATALOGUE_LANGUAGES',
+      value: 'sk,xx',
+      path: ['CATALOGUE_LANGUAGES', 1],
+      message: 'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en',
+    },
+    {
+      key: 'CATALOGUE_LANGUAGES',
+      value: ',',
+      path: ['CATALOGUE_LANGUAGES'],
+      message: 'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en',
+    },
+    {
+      key: 'OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS',
+      value: '-1',
+      path: ['OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS'],
+      message: 'must be at least 0',
+    },
+    {
+      key: 'OPEN_LIBRARY_LOOKUP_TIMEOUT_MS',
+      value: '0',
+      path: ['OPEN_LIBRARY_LOOKUP_TIMEOUT_MS'],
+      message: 'must be at least 1',
+    },
+  ])('refuses the catalogue setting $key $value', ({ key, value, path, message }) => {
+    const result = envSchema.safeParse({ ...REQUIRED_ENV, [key]: value });
+
+    expect(result.error?.issues.map(({ path: at, message: text }) => ({ at, text }))).toEqual([
+      { at: path, text: message },
+    ]);
   });
 
   it('parses the SMTP configuration', () => {

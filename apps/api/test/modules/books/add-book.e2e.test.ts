@@ -176,6 +176,16 @@ describe('POST /v1/books', () => {
       errors: [{ path: 'editions.0.isbn13', code: 'custom' }],
     },
     {
+      problem: 'an ISMN in the 979-0 range',
+      body: { ...GOOD_OMENS, editions: [{ isbn13: '9790010000015', language: 'en' }] },
+      errors: [{ path: 'editions.0.isbn13', code: 'custom' }],
+    },
+    {
+      problem: 'a product barcode outside the ISBN ranges',
+      body: { ...GOOD_OMENS, editions: [{ isbn13: '4006381333931', language: 'en' }] },
+      errors: [{ path: 'editions.0.isbn13', code: 'custom' }],
+    },
+    {
       problem: 'an ISBN-13 with hyphens',
       body: { ...GOOD_OMENS, editions: [{ isbn13: '978-0-552-13703-4', language: 'en' }] },
       errors: [{ path: 'editions.0.isbn13', code: 'invalid_format' }],

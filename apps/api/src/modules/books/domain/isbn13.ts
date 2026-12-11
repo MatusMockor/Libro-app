@@ -12,3 +12,9 @@ export function isbn13CheckDigit(firstTwelveDigits: string): string {
 export function isValidIsbn13(value: string): boolean {
   return ISBN13_PATTERN.test(value) && isbn13CheckDigit(value.slice(0, 12)) === value.slice(12);
 }
+
+const BOOK_ISBN13_PREFIX = /^97(?:8|9[1-9])/;
+
+export function isBookIsbn13(value: string): boolean {
+  return BOOK_ISBN13_PREFIX.test(value);
+}

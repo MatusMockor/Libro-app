@@ -23,6 +23,7 @@
     "moderation:reports": "node --import @oxc-node/core/register src/cli/moderate.ts reports",
     "moderation:remove": "node --import @oxc-node/core/register src/cli/moderate.ts remove",
     "moderation:resolve": "node --import @oxc-node/core/register src/cli/moderate.ts resolve",
+    "books:import": "node --import @oxc-node/core/register src/cli/import-books.ts",
     "openapi:emit": "node --import @oxc-node/core/register src/cli/emit-openapi.ts",
     "seed:run": "node --import @oxc-node/core/register node_modules/typeorm-extension/bin/cli.mjs seed:run --dataSource src/database/data-source.ts --preserveFilePaths"
   },
@@ -43,6 +44,7 @@
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
+    "saxes": "6.0.0",
     "sharp": "0.35.5",
     "typeorm": "1.1.2",
     "typeorm-extension": "4.3.0",

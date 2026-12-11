@@ -31,6 +31,7 @@
     "moderation:reports": "pnpm --filter @libro/api run moderation:reports",
     "moderation:remove": "pnpm --filter @libro/api run moderation:remove",
     "moderation:resolve": "pnpm --filter @libro/api run moderation:resolve",
+    "books:import": "pnpm --filter @libro/api run books:import",
     "contracts:generate": "pnpm --filter @libro/api run openapi:emit ../../packages/contracts/openapi.json && pnpm --filter @libro/contracts run generate"
   },
   "devDependencies": {

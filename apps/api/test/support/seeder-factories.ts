@@ -16,7 +16,9 @@ import { createCongratulationFactory } from '../../src/modules/encouragements/fa
 import { createInsightFactory } from '../../src/modules/encouragements/factories/insight.factory.js';
 import { CongratulationEntity } from '../../src/modules/encouragements/persistence/congratulation.entity.js';
 import { InsightEntity } from '../../src/modules/encouragements/persistence/insight.entity.js';
+import { createCatalogueImportFactory } from '../../src/modules/books/factories/catalogue-import.factory.js';
 import { createWorkFactory } from '../../src/modules/books/factories/work.factory.js';
+import { CatalogueImportEntity } from '../../src/modules/books/persistence/catalogue-import.entity.js';
 import { WorkEntity } from '../../src/modules/books/persistence/work.entity.js';
 import { createActivityFactory } from '../../src/modules/feed/factories/activity.factory.js';
 import { createLikeFactory } from '../../src/modules/feed/factories/like.factory.js';
@@ -50,6 +52,7 @@ import { ReviewEntity } from '../../src/modules/reviews/persistence/review.entit
 export function seederFactories(dataSource: DataSource): SeederFactoryManager {
   const factories = new SeederFactoryManager({ dataSource });
   factories.set(WorkEntity, createWorkFactory());
+  factories.set(CatalogueImportEntity, createCatalogueImportFactory());
   factories.set(UserEntity, createUserFactory());
   factories.set(IdentityEntity, createIdentityFactory());
   factories.set(PasswordResetTokenEntity, createPasswordResetTokenFactory());

@@ -54,6 +54,15 @@ export class TypeOrmWorkRepository implements WorkRepository {
     return work ? toWork(work) : undefined;
   }
 
+  async findByIsbn13(isbn13: string): Promise<Work | undefined> {
+    const work = await this.works.findOne({
+      where: { editions: { isbn13 } },
+      select: { id: true },
+    });
+
+    return work ? this.findById(work.id) : undefined;
+  }
+
   exists(workId: string): Promise<boolean> {
     return this.works.existsBy({ id: workId });
   }
