@@ -3452,6 +3452,15 @@ export interface operations {
           'application/problem+json': components['schemas']['ProblemDetails'];
         };
       };
+      /** @description Another edition of the found book was added at the same time; try again (code catalogue_write_conflict) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
       /** @description The app version is no longer supported (code app_update_required) */
       426: {
         headers: {

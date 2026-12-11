@@ -80,8 +80,12 @@ describe('parseBookImportCommand', () => {
         ['nkp_cnb', '--other'],
         ['nkp_cnb', 'a.xml', '--languages'],
         ['nkp_cnb', 'a.xml', '--languages', 'slo'],
+        ['nkp_cnb', 'a.xml', '--languages', 'xx'],
+        ['nkp_cnb', 'a.xml', '--languages', 'cs', '--languages'],
+        ['nkp_cnb', 'a.xml', '--languages', 'cs', '--languages', 'sk'],
+        ['nkp_cnb', 'a.xml', '--languages', '--restart'],
       ].map((args) => parseBookImportCommand(args)),
-    ).toEqual(Array(7).fill(undefined));
+    ).toEqual(Array(11).fill(undefined));
   });
 });
 

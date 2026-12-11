@@ -960,6 +960,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another edition of the found book was added at the same time; try again (code catalogue_write_conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "426": {
             "description": "The app version is no longer supported (code app_update_required)",
             "content": {

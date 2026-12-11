@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import {
   DEFAULT_CATALOGUE_LANGUAGES,
   isCatalogueSourceName,
+  isSupportedCatalogueLanguage,
   type CatalogueImporter,
   type CatalogueImportOptions,
 } from '../modules/books/index.js';
@@ -12,18 +13,22 @@ export const BOOK_IMPORT_USAGE =
 
 const LANGUAGES_FLAG = '--languages';
 const RESTART_FLAG = '--restart';
-const LANGUAGE_CODE = /^[a-z]{2}$/;
 
 export function parseBookImportCommand(
   args: readonly string[],
 ): CatalogueImportOptions | undefined {
-  const languagesAt = args.indexOf(LANGUAGES_FLAG);
-  const languagesValue = languagesAt < 0 ? undefined : args[languagesAt + 1];
-  const languagesValueAt = languagesAt < 0 ? -1 : languagesAt + 1;
+  const languagesFlags = args.flatMap((arg, index) => (arg === LANGUAGES_FLAG ? [index] : []));
+  const [languagesAt] = languagesFlags;
+  if (languagesFlags.length > 1) {
+    return undefined;
+  }
+
+  const languagesValueAt = languagesAt === undefined ? -1 : languagesAt + 1;
   const positional = args.filter(
     (arg, index) => arg !== RESTART_FLAG && arg !== LANGUAGES_FLAG && index !== languagesValueAt,
   );
-  const languages = languagesOf(languagesValue, languagesAt >= 0);
+  const languages =
+    languagesAt === undefined ? DEFAULT_CATALOGUE_LANGUAGES : languagesOf(args[languagesValueAt]);
   const [source, input] = positional;
   if (
     positional.length !== 2 ||
@@ -56,20 +61,20 @@ export async function runBookImportCommand(
   };
 }
 
-function languagesOf(value: string | undefined, given: boolean): readonly string[] | undefined {
-  if (!given) {
-    return DEFAULT_CATALOGUE_LANGUAGES;
+function languagesOf(value: string | undefined): readonly string[] | undefined {
+  if (value === undefined || value.startsWith('-')) {
+    return undefined;
   }
 
   const languages = [
     ...new Set(
-      (value ?? '')
+      value
         .split(',')
         .map((code) => code.trim().toLowerCase())
         .filter((code) => code !== ''),
     ),
   ];
-  const valid = languages.length > 0 && languages.every((code) => LANGUAGE_CODE.test(code));
+  const valid = languages.length > 0 && languages.every(isSupportedCatalogueLanguage);
 
   return valid ? languages : undefined;
 }

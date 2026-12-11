@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppVersion } from '../shared/app-version.js';
+import { isCatalogueLanguage } from '../shared/catalogue-languages.js';
 import { EMAIL_DRIVERS } from './email-driver.js';
 import { MEDIA_STORAGE_DRIVERS } from './media-storage-driver.js';
 import {
@@ -101,7 +102,8 @@ const isbnLookupSources = z
     ),
   );
 
-const LANGUAGE_LIST_ERROR = 'must be a comma-separated list of ISO 639-1 codes like sk,cs,en';
+const LANGUAGE_LIST_ERROR =
+  'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en';
 
 const catalogueLanguages = z
   .string({ error: LANGUAGE_LIST_ERROR })
@@ -116,7 +118,7 @@ const catalogueLanguages = z
   ])
   .pipe(
     z
-      .array(z.string().regex(/^[a-z]{2}$/, { error: LANGUAGE_LIST_ERROR }))
+      .array(z.string().refine(isCatalogueLanguage, { error: LANGUAGE_LIST_ERROR }))
       .min(1, { error: LANGUAGE_LIST_ERROR }),
   );
 

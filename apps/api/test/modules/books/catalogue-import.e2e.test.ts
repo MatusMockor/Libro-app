@@ -2,6 +2,7 @@ import { describe, expect } from 'vitest';
 import { MAX_MARC_RECORD_CHARACTERS } from '../../../src/modules/books/sources/nkp/marc-xml-parser.js';
 import { fileFingerprint } from '../../../src/modules/books/sources/file-fingerprint.js';
 import { syntheticIsbn13 } from '../../../src/modules/books/factories/synthetic-isbn13.js';
+import type { CatalogueImportFactoryMeta } from '../../../src/modules/books/factories/catalogue-import.factory.js';
 import type { WorkFactoryMeta } from '../../../src/modules/books/factories/work.factory.js';
 import {
   CATALOGUE_IMPORTER,
@@ -28,16 +29,17 @@ const test = base
   .extend('works', ({ factories }) => factories.get<WorkEntity, WorkFactoryMeta>(WorkEntity))
   .extend(
     'runningImport',
-    ({ dataSource }) =>
+    ({ factories }) =>
       async (input: string, position: number, languages = SORTED_DEFAULT_LANGUAGES) => {
-        await dataSource.getRepository(CatalogueImportEntity).insert({
-          source: 'nkp_cnb',
-          input,
-          inputFingerprint: await fileFingerprint(input),
-          languages: [...languages],
-          status: 'running',
-          position,
-        });
+        await factories
+          .get<CatalogueImportEntity, CatalogueImportFactoryMeta>(CatalogueImportEntity)
+          .setMeta({
+            input,
+            inputFingerprint: await fileFingerprint(input),
+            languages: [...languages],
+            position,
+          })
+          .save();
       },
   )
   .extend(
@@ -226,6 +228,29 @@ describe('books catalogue import from an NKP MARC21 dump', () => {
     expect(report.counts).toMatchObject({ worksCreated: 1, recordsFiltered: 2 });
     expect((await catalogueWorks(dataSource)).map(({ title }) => title)).toEqual([
       'Popol všetkých zarovná',
+    ]);
+  });
+
+  test('imports Spanish editions when Spanish is asked for', async ({
+    dataSource,
+    dumps,
+    runImport,
+  }) => {
+    const input = await dumps.xml('cnb.xml', [
+      KARIKA,
+      {
+        title: 'Cien años de soledad',
+        isbns: [syntheticIsbn13(90)],
+        language: 'spa',
+        year: '1967',
+      },
+    ]);
+
+    const report = await runImport(input, { languages: ['es'] });
+
+    expect(report.counts).toMatchObject({ worksCreated: 1, recordsFiltered: 1 });
+    expect((await catalogueWorks(dataSource)).map(({ title }) => title)).toEqual([
+      'Cien años de soledad',
     ]);
   });
 

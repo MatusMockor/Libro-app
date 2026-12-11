@@ -317,13 +317,19 @@ describe('config validation', () => {
       key: 'CATALOGUE_LANGUAGES',
       value: 'slo',
       path: ['CATALOGUE_LANGUAGES', 0],
-      message: 'must be a comma-separated list of ISO 639-1 codes like sk,cs,en',
+      message: 'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en',
+    },
+    {
+      key: 'CATALOGUE_LANGUAGES',
+      value: 'sk,xx',
+      path: ['CATALOGUE_LANGUAGES', 1],
+      message: 'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en',
     },
     {
       key: 'CATALOGUE_LANGUAGES',
       value: ',',
       path: ['CATALOGUE_LANGUAGES'],
-      message: 'must be a comma-separated list of ISO 639-1 codes like sk,cs,en',
+      message: 'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en',
     },
     {
       key: 'OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS',

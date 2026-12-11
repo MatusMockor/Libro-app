@@ -9,6 +9,7 @@ import type {
 } from '../application/catalogue-record-repository.js';
 import type { CatalogueAuthor, CatalogueRecord } from '../domain/catalogue-record.js';
 import { AUTHORITY_OF_SOURCE, type AuthorAuthority } from '../domain/catalogue-source-name.js';
+import { CatalogueWriteConflictException } from '../application/catalogue-write-conflict.exception.js';
 import { saveImportProgress } from './catalogue-import-progress.repository.js';
 import { EDITIONS_ISBN13_KEY } from './edition.entity.js';
 import { WorkEntity } from './work.entity.js';
@@ -80,8 +81,12 @@ export class TypeOrmCatalogueRecordRepository implements CatalogueRecordReposito
           this.storeWithCheckpoint(manager, record, checkpoint),
         );
       } catch (error) {
-        if (attempt >= STORE_ATTEMPTS || !isUniqueViolation(error, EDITIONS_ISBN13_KEY)) {
+        if (!isUniqueViolation(error, EDITIONS_ISBN13_KEY)) {
           throw error;
+        }
+
+        if (attempt >= STORE_ATTEMPTS) {
+          throw new CatalogueWriteConflictException();
         }
       }
     }

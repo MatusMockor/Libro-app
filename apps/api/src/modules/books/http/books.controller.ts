@@ -62,6 +62,11 @@ export class BooksController {
       description: 'Neither the catalogue nor any source has the ISBN (code book_not_found)',
     },
     {
+      status: 409,
+      description:
+        'Another edition of the found book was added at the same time; try again (code catalogue_write_conflict)',
+    },
+    {
       status: 429,
       description: 'Too many lookups from this client (code too_many_requests)',
       retryAfter: true,

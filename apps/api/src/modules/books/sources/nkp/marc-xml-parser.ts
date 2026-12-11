@@ -6,6 +6,8 @@ export const MAX_XML_TOKEN_CHARACTERS = 64 * 1024;
 export const MAX_MARC_RECORD_CHARACTERS = 512 * 1024;
 
 const SLICE_CHARACTERS = 8 * 1024;
+const TEXT_EVENT_LAG = 1;
+const COMMENT_EVENT_LEAD = 1;
 
 export type ParsedMarc =
   { readonly kind: 'record'; readonly record: MarcRecord } | { readonly kind: 'oversized' };
@@ -40,32 +42,36 @@ export class MarcXmlParser {
   private target: TextTarget | undefined;
   private text = '';
   private depth = 0;
+  private lastTokenEnd = 0;
   private fed = 0;
-  private lastTokenAt = 0;
 
   constructor() {
     this.parser.on('doctype', () => {
       throw new UnsafeMarcXmlError('The dump declares a DTD, which is not accepted');
     });
     this.parser.on('opentag', (tag) => {
-      this.tokenEnded();
-      this.open(tag);
+      const start = this.lastTokenEnd;
+      this.tokenEndsAt(this.parser.position);
+      this.open(tag, start);
     });
     this.parser.on('text', (text) => {
-      this.tokenEnded();
+      this.tokenEndsAt(this.parser.position - TEXT_EVENT_LAG);
       this.appendText(text);
     });
     this.parser.on('cdata', (text) => {
-      this.tokenEnded();
+      this.tokenEndsAt(this.parser.position);
       this.appendText(text);
     });
     this.parser.on('closetag', (tag) => {
-      this.tokenEnded();
+      this.tokenEndsAt(this.parser.position);
       this.close(localName(tag.name));
     });
-    for (const event of ['comment', 'processinginstruction', 'xmldecl'] as const) {
+    this.parser.on('comment', () => {
+      this.tokenEndsAt(this.parser.position + COMMENT_EVENT_LEAD);
+    });
+    for (const event of ['processinginstruction', 'xmldecl'] as const) {
       this.parser.on(event, () => {
-        this.tokenEnded();
+        this.tokenEndsAt(this.parser.position);
       });
     }
   }
@@ -75,9 +81,8 @@ export class MarcXmlParser {
       const slice = chunk.slice(start, start + SLICE_CHARACTERS);
       this.parser.write(slice);
       this.fed += slice.length;
-      if (this.fed - this.lastTokenAt > MAX_XML_TOKEN_CHARACTERS) {
-        throw tokenTooLong();
-      }
+      this.checkTokenLength(this.fed);
+      this.checkRecordSize(this.fed);
     }
 
     return this.completed.splice(0);
@@ -89,15 +94,19 @@ export class MarcXmlParser {
     return this.completed.splice(0);
   }
 
-  private tokenEnded(): void {
-    this.lastTokenAt = this.fed;
+  private tokenEndsAt(position: number): void {
+    this.checkTokenLength(position);
+    this.lastTokenEnd = Math.max(this.lastTokenEnd, position);
+    this.checkRecordSize(this.lastTokenEnd);
+  }
+
+  private checkTokenLength(position: number): void {
+    if (position - this.lastTokenEnd > MAX_XML_TOKEN_CHARACTERS) {
+      throw tokenTooLong();
+    }
   }
 
   private appendText(text: string): void {
-    if (text.length > MAX_XML_TOKEN_CHARACTERS) {
-      throw tokenTooLong();
-    }
-
     if (this.target === undefined || this.record?.oversized !== false) {
       return;
     }
@@ -105,7 +114,7 @@ export class MarcXmlParser {
     this.text += text;
   }
 
-  private open(tag: SaxesTagPlain): void {
+  private open(tag: SaxesTagPlain, start: number): void {
     this.depth += 1;
     if (this.depth > MAX_XML_DEPTH) {
       throw new UnsafeMarcXmlError(
@@ -121,13 +130,14 @@ export class MarcXmlParser {
         leader: '',
         controlFields: new Map(),
         dataFields: [],
-        startedAt: this.fed,
+        startedAt: start,
         oversized: false,
       };
+      this.checkRecordSize(this.lastTokenEnd);
       return;
     }
 
-    if (this.checkRecordSize()) {
+    if (this.record?.oversized === true) {
       return;
     }
 
@@ -156,14 +166,10 @@ export class MarcXmlParser {
     }
   }
 
-  private checkRecordSize(): boolean {
+  private checkRecordSize(position: number): void {
     const record = this.record;
-    if (!record || record.oversized) {
-      return record?.oversized ?? false;
-    }
-
-    if (this.fed - record.startedAt <= MAX_MARC_RECORD_CHARACTERS) {
-      return false;
+    if (!record || record.oversized || position - record.startedAt <= MAX_MARC_RECORD_CHARACTERS) {
+      return;
     }
 
     record.oversized = true;
@@ -172,13 +178,10 @@ export class MarcXmlParser {
     this.field = undefined;
     this.target = undefined;
     this.text = '';
-
-    return true;
   }
 
   private close(name: string): void {
     this.depth -= 1;
-    this.checkRecordSize();
     if (name === 'record' && this.record) {
       this.completed.push(
         this.record.oversized

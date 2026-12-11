@@ -17,7 +17,10 @@ export {
   type CatalogueImportOptions,
   type CatalogueImportResult,
 } from './catalogue-importer.js';
-export { DEFAULT_CATALOGUE_LANGUAGES } from './domain/catalogue-language.js';
+export {
+  DEFAULT_CATALOGUE_LANGUAGES,
+  isSupportedCatalogueLanguage,
+} from './domain/catalogue-language.js';
 export {
   CATALOGUE_SOURCES,
   isCatalogueSourceName,

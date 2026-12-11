@@ -50,7 +50,7 @@ export function cleanTitle(value: string | undefined): string | undefined {
     return undefined;
   }
 
-  return title.slice(0, MAX_RECORD_TITLE_LENGTH);
+  return codePointPrefix(title, MAX_RECORD_TITLE_LENGTH);
 }
 
 export function publishedYearOf(value: number | undefined): number | null {
@@ -66,20 +66,26 @@ export function distinctAuthors(authors: readonly CatalogueAuthor[]): CatalogueA
 
   return authors
     .map((author) => ({
-      name: author.name
-        .normalize('NFC')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, MAX_RECORD_AUTHOR_NAME_LENGTH),
+      name: codePointPrefix(
+        author.name.normalize('NFC').replace(/\s+/g, ' ').trim(),
+        MAX_RECORD_AUTHOR_NAME_LENGTH,
+      ),
       externalId: author.externalId,
     }))
     .filter((author) => {
-      const key = author.externalId ?? `name:${author.name}`;
-      if (author.name === '' || seen.has(key)) {
+      if (author.name === '') {
         return false;
       }
 
-      seen.add(key);
+      if (author.externalId === null) {
+        return true;
+      }
+
+      if (seen.has(author.externalId)) {
+        return false;
+      }
+
+      seen.add(author.externalId);
       return true;
     })
     .slice(0, MAX_RECORD_AUTHORS);
@@ -96,4 +102,8 @@ function distinctByIsbn(editions: readonly CatalogueEdition[]): CatalogueEdition
     seen.add(edition.isbn13);
     return true;
   });
+}
+
+function codePointPrefix(value: string, maxCodePoints: number): string {
+  return Array.from(value).slice(0, maxCodePoints).join('');
 }

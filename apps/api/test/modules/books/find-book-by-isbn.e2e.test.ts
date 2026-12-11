@@ -292,6 +292,71 @@ describe('GET /v1/books/by-isbn/:isbn', () => {
     expect(await catalogueTotals(dataSource)).toEqual({ works: 1, editions: 2, authors: 1 });
   });
 
+  test('cuts a long title without splitting a character outside the basic plane', async ({
+    fakeOpenLibrary,
+    findByIsbn,
+  }) => {
+    const longTitle = `${'x'.repeat(499)}😀 and more`;
+    fakeOpenLibrary
+      .edition(FANTASTIC_MR_FOX, { ...FOX_EDITION, title: longTitle })
+      .work(FANTASTIC_MR_FOX, [{ ...FOX_WORK, title: `${'w'.repeat(499)}😀 and more` }]);
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      title: `${'w'.repeat(499)}😀`,
+      editions: [{ title: `${'x'.repeat(499)}😀` }],
+    });
+  });
+
+  test('keeps two credits of the same name without an author id apart', async ({
+    dataSource,
+    fakeOpenLibrary,
+    findByIsbn,
+  }) => {
+    fakeOpenLibrary
+      .edition(FANTASTIC_MR_FOX, FOX_EDITION)
+      .work(FANTASTIC_MR_FOX, [
+        { ...FOX_WORK, author_name: ['Ján Novák', 'Ján Novák'], author_key: [] },
+      ]);
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      authors: [{ name: 'Ján Novák' }, { name: 'Ján Novák' }],
+    });
+    expect(await catalogueTotals(dataSource)).toEqual({ works: 1, editions: 1, authors: 2 });
+  });
+
+  test('answers 409 catalogue_write_conflict when the ISBN keeps being added concurrently', async ({
+    dataSource,
+    fakeOpenLibrary,
+    findByIsbn,
+    onTestFinished,
+  }) => {
+    await dataSource.query(`
+      CREATE FUNCTION books.test_concurrent_isbn() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE unique_violation USING CONSTRAINT = 'editions_isbn13_key';
+      END $$`);
+    await dataSource.query(
+      'CREATE TRIGGER test_concurrent_isbn BEFORE INSERT ON books.editions FOR EACH ROW EXECUTE FUNCTION books.test_concurrent_isbn()',
+    );
+    onTestFinished(async () => {
+      await dataSource.query('DROP TRIGGER test_concurrent_isbn ON books.editions');
+      await dataSource.query('DROP FUNCTION books.test_concurrent_isbn()');
+    });
+    fakeOpenLibrary.edition(FANTASTIC_MR_FOX, FOX_EDITION).work(FANTASTIC_MR_FOX, [FOX_WORK]);
+
+    const response = await findByIsbn(FANTASTIC_MR_FOX);
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: 'catalogue_write_conflict' });
+    expect(await catalogueTotals(dataSource)).toEqual({ works: 0, editions: 0, authors: 0 });
+  });
+
   test('follows a redirect within Open Library', async ({ fakeOpenLibrary, findByIsbn }) => {
     fakeOpenLibrary
       .redirect(`/isbn/${FANTASTIC_MR_FOX}.json`, '/books/OL7353617M.json')
