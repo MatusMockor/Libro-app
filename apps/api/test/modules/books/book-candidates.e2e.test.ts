@@ -3,8 +3,9 @@ import type { ProblemDetails } from '../../../src/http/problem-details/problem-d
 import type { WorkFactoryMeta } from '../../../src/modules/books/factories/work.factory.js';
 import { WorkEntity } from '../../../src/modules/books/persistence/work.entity.js';
 import { OPEN_LIBRARY_FETCH } from '../../../src/modules/books/sources/open-library/open-library-fetch.js';
-import { openLibraryTitleSearchPath } from '../../../src/modules/books/sources/open-library/open-library-title-search.js';
-import { FakeOpenLibrary } from '../../support/fake-open-library.js';
+import { FindBookCandidatesService } from '../../../src/modules/books/application/find-book-candidates.service.js';
+import { MAX_OPEN_LIBRARY_RESPONSE_BYTES } from '../../../src/modules/books/sources/open-library/open-library-client.js';
+import { FakeOpenLibrary, type TitleSearchRoute } from '../../support/fake-open-library.js';
 import { catalogueTotals } from './catalogue-snapshot.js';
 
 vi.stubEnv('ISBN_LOOKUP_SOURCES', 'open_library');
@@ -47,6 +48,12 @@ const HOBBIT = searchDoc('OL27482W', 'The Hobbit', {
   language: ['eng'],
   publish_date: ['2002'],
 });
+
+function titleSearchRequests(fake: FakeOpenLibrary, q: string): readonly URL[] {
+  return fake.requests
+    .map(({ url }) => new URL(url))
+    .filter((url) => url.pathname === '/search.json' && url.searchParams.get('q') === q);
+}
 
 const test = integrationTest({
   configure: (builder) => builder.overrideProvider(OPEN_LIBRARY_FETCH).useValue(openLibrary.fetch),
@@ -117,13 +124,18 @@ describe('GET /v1/books/candidates', () => {
         },
       ],
     });
-    expect(fakeOpenLibrary.requests).toEqual([
-      {
-        url: `https://openlibrary.org${openLibraryTitleSearchPath('the hobbit')}`,
-        userAgent: 'read-more (Libro Club book app) books@readmore.example.test',
-        redirect: 'manual',
-      },
-    ]);
+    expect(fakeOpenLibrary.requests).toHaveLength(1);
+    const [request] = fakeOpenLibrary.requests;
+    const url = new URL(request?.url ?? '');
+    expect(url.origin + url.pathname).toBe('https://openlibrary.org/search.json');
+    expect([...url.searchParams.keys()].sort()).toEqual(['fields', 'limit', 'q']);
+    expect(url.searchParams.get('q')).toBe('the hobbit');
+    expect(url.searchParams.get('fields')).toBe(
+      'key,title,author_name,editions,editions.title,editions.isbn,editions.language,editions.publish_date',
+    );
+    expect(url.searchParams.get('limit')).toBe('20');
+    expect(request?.userAgent).toBe('read-more (Libro Club book app) books@readmore.example.test');
+    expect(request?.redirect).toBe('manual');
     expect(await catalogueTotals(dataSource)).toEqual({ works: 0, editions: 0, authors: 0 });
   });
 
@@ -179,11 +191,7 @@ describe('GET /v1/books/candidates', () => {
     expect(picked.status).toBe(200);
     expect((after.body as CandidatesResponse).items).toEqual([]);
     expect((otherAfter.body as CandidatesResponse).items).toEqual([]);
-    expect(
-      fakeOpenLibrary.requests.filter(({ url }) =>
-        url.endsWith(openLibraryTitleSearchPath('hobbit picked')),
-      ),
-    ).toHaveLength(1);
+    expect(titleSearchRequests(fakeOpenLibrary, 'hobbit picked')).toHaveLength(1);
     expect(await catalogueTotals(dataSource)).toEqual({ works: 1, editions: 1, authors: 1 });
   });
 
@@ -208,33 +216,73 @@ describe('GET /v1/books/candidates', () => {
   });
 
   test('shares one Open Library request between concurrent identical searches', async ({
+    app,
     candidates,
     fakeOpenLibrary,
   }) => {
     fakeOpenLibrary.titleSearch('shared hobbit', [HOBBIT]);
+    const searches = vi.spyOn(app.get(FindBookCandidatesService), 'find');
     const release = fakeOpenLibrary.hold();
 
-    const pending = Promise.all([candidates('shared hobbit'), candidates('Shared  Hobbit')]);
+    const first = candidates('shared hobbit').then((response) => response);
     await vi.waitFor(() => {
       expect(fakeOpenLibrary.requests).toHaveLength(1);
     });
+    const second = candidates('Shared  Hobbit').then((response) => response);
+    await vi.waitFor(() => {
+      expect(searches).toHaveBeenCalledTimes(2);
+    });
     release();
-    const responses = await pending;
+    const responses = await Promise.all([first, second]);
+    searches.mockRestore();
 
     expect(responses.map(({ status }) => status)).toEqual([200, 200]);
     expect(fakeOpenLibrary.requests).toHaveLength(1);
   });
 
-  test.for<[string, (fake: FakeOpenLibrary, path: string) => FakeOpenLibrary]>([
-    ['fails', (fake: FakeOpenLibrary, path: string) => fake.answer(path, { error: 'busy' }, 503)],
-    ['cannot be reached', (fake: FakeOpenLibrary, path: string) => fake.failNetwork(path)],
-    ['does not answer in time', (fake: FakeOpenLibrary, path: string) => fake.hang(path)],
-    ['answers an unexpected body', (fake: FakeOpenLibrary, path: string) => fake.answer(path, [])],
+  test('escapes query syntax so the words are searched literally', async ({
+    candidates,
+    fakeOpenLibrary,
+  }) => {
+    fakeOpenLibrary.titleSearch('title\\:hobbit \\(1937\\) \\-there \\&\\& back\\?', [HOBBIT]);
+
+    const response = await candidates('title:hobbit (1937) -there && back?');
+
+    expect(response.status).toBe(200);
+    expect(fakeOpenLibrary.requests.map(({ url }) => new URL(url).searchParams.get('q'))).toEqual([
+      'title\\:hobbit \\(1937\\) \\-there \\&\\& back\\?',
+    ]);
+  });
+
+  test('escapes every query operator character', async ({ candidates, fakeOpenLibrary }) => {
+    const operators = '+ - && || ! ( ) { } [ ] ^ " ~ * ? : \\ /';
+
+    await candidates(`hobbit ${operators}`);
+
+    expect(fakeOpenLibrary.requests.map(({ url }) => new URL(url).searchParams.get('q'))).toEqual([
+      'hobbit \\+ \\- \\&\\& \\|\\| \\! \\( \\) \\{ \\} \\[ \\] \\^ \\" \\~ \\* \\? \\: \\\\ \\/',
+    ]);
+  });
+
+  test.for<[string, (fake: FakeOpenLibrary, route: TitleSearchRoute) => FakeOpenLibrary]>([
+    ['fails', (fake, route) => fake.answer(route, { error: 'busy' }, 503)],
+    ['answers 404', (fake, route) => fake.answer(route, { error: 'notfound' }, 404)],
+    ['cannot be reached', (fake, route) => fake.failNetwork(route)],
+    ['does not answer in time', (fake, route) => fake.hang(route)],
+    ['answers an unexpected body', (fake, route) => fake.answer(route, [])],
+    [
+      'answers a body over the size limit',
+      (fake, route) =>
+        fake.answerRaw(
+          route,
+          JSON.stringify({ docs: [], padding: 'x'.repeat(MAX_OPEN_LIBRARY_RESPONSE_BYTES) }),
+        ),
+    ],
   ])(
     'answers 503 catalogue_source_unavailable when Open Library %s, while local search still answers',
     async ([situation, arrange], { candidates, fakeOpenLibrary, http, authorization }) => {
       const query = `broken ${situation}`;
-      arrange(fakeOpenLibrary, openLibraryTitleSearchPath(query));
+      arrange(fakeOpenLibrary, { titleSearch: query });
 
       const response = await candidates(query);
       const local = await http
@@ -250,8 +298,7 @@ describe('GET /v1/books/candidates', () => {
   );
 
   test('asks Open Library again after a failure', async ({ candidates, fakeOpenLibrary }) => {
-    const path = openLibraryTitleSearchPath('flaky hobbit');
-    fakeOpenLibrary.failNetwork(path);
+    fakeOpenLibrary.failNetwork({ titleSearch: 'flaky hobbit' });
     const failed = await candidates('flaky hobbit');
     fakeOpenLibrary.titleSearch('flaky hobbit', [HOBBIT]);
 
@@ -260,6 +307,22 @@ describe('GET /v1/books/candidates', () => {
     expect(failed.status).toBe(503);
     expect(response.status).toBe(200);
     expect((response.body as CandidatesResponse).items).toHaveLength(1);
+  });
+
+  test('asks Open Library again after it answered 404 to a search', async ({
+    candidates,
+    fakeOpenLibrary,
+  }) => {
+    fakeOpenLibrary.answer({ titleSearch: 'missing hobbit' }, { error: 'notfound' }, 404);
+    const failed = await candidates('missing hobbit');
+    fakeOpenLibrary.titleSearch('missing hobbit', [HOBBIT]);
+
+    const response = await candidates('missing hobbit');
+
+    expect(failed.status).toBe(503);
+    expect(response.status).toBe(200);
+    expect((response.body as CandidatesResponse).items).toHaveLength(1);
+    expect(titleSearchRequests(fakeOpenLibrary, 'missing hobbit')).toHaveLength(2);
   });
 
   test.for<[Record<string, string>, string]>([

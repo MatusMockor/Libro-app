@@ -14,7 +14,10 @@ import {
   type TitleSearch,
   type TitleSearchSource,
 } from './catalogue-sources.js';
-import { NoActiveCatalogueSourcesException } from './no-active-catalogue-sources.exception.js';
+import {
+  NO_SOURCE_TO_SEARCH_BOOKS,
+  NoActiveCatalogueSourcesException,
+} from './no-active-catalogue-sources.exception.js';
 
 export const CANDIDATE_CACHE_TTL_MS = 10 * 60 * 1000;
 export const CANDIDATE_CACHE_MAX_ENTRIES = 500;
@@ -33,7 +36,7 @@ export class FindBookCandidatesService {
 
   async find({ text, limit }: BookCandidateQuery): Promise<BookCandidate[]> {
     if (this.sources.length === 0) {
-      throw new NoActiveCatalogueSourcesException();
+      throw new NoActiveCatalogueSourcesException(NO_SOURCE_TO_SEARCH_BOOKS);
     }
 
     const found = await this.searchShared(normalisedQuery(text));

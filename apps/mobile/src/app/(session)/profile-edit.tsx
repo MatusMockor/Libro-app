@@ -29,7 +29,7 @@ import {
 } from '../../profile/profile-form';
 import { profileMessageOf } from '../../profile/profile-problem-messages';
 import { MAX_GENRES, MAX_TOP_BOOKS } from '../../profile/profile-rules';
-import type { OwnProfile } from '../../profile/profile-types';
+import type { BookSummary, OwnProfile } from '../../profile/profile-types';
 import { goBackOrToProfile } from '../../profile/navigation';
 import { fill } from '../../data/format';
 import { useRemote } from '../../data/use-remote';
@@ -87,6 +87,26 @@ function EditProfileForm({ profile: current, onSaved }: EditProfileFormProps) {
       form: { ...previous.form, [field]: value },
       touched: new Set([...previous.touched, field]),
     }));
+  };
+
+  const addTopBook = (book: BookSummary) => {
+    setAddingBook(false);
+    if (submission.isRunning()) {
+      return;
+    }
+
+    setDraft((previous) => {
+      const books = previous.form.topBooks;
+      if (books.length >= MAX_TOP_BOOKS || books.some((picked) => picked.id === book.id)) {
+        return previous;
+      }
+
+      return {
+        ...previous,
+        form: { ...previous.form, topBooks: [...books, book] },
+        touched: new Set([...previous.touched, 'topBooks']),
+      };
+    });
   };
 
   const toggleGenre = (genre: string) => {
@@ -292,10 +312,7 @@ function EditProfileForm({ profile: current, onSaved }: EditProfileFormProps) {
             pickedLabel={t('profile.edit.picked')}
             isPicked={(book) => form.topBooks.some((picked) => picked.id === book.id)}
             disabled={frozen}
-            onPick={(book) => {
-              change('topBooks', [...form.topBooks, book]);
-              setAddingBook(false);
-            }}
+            onPick={addTopBook}
           />
         ) : null}
       </View>

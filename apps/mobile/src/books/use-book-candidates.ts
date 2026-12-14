@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiProblem } from '../api';
+import { useFocusVisit } from '../navigation/use-focus-visit';
 import { useAppServices } from '../services/app-services-context';
 import type { BookCandidate, CatalogueBook } from './book-candidates';
 import { candidatesAreOff } from './candidate-problems';
@@ -31,6 +32,7 @@ export function useBookCandidates(
   onPick: (book: CatalogueBook) => void,
 ): BookCandidatesControl {
   const { bookCandidates } = useAppServices();
+  const beginVisit = useFocusVisit();
   const [list, setList] = useState<CandidateList>({ status: 'idle' });
   const [pick, setPick] = useState<CandidatePick>(NO_PICK);
   const [adoptedBooks, setAdoptedBooks] = useState<ReadonlyMap<string, CatalogueBook>>(new Map());
@@ -85,6 +87,7 @@ export function useBookCandidates(
       }
 
       choosing.current = true;
+      const stillHere = beginVisit();
       setPick({ isbn13: candidate.isbn13, problem: undefined });
       void bookCandidates.adopt(candidate).then((outcome) => {
         choosing.current = false;
@@ -99,10 +102,14 @@ export function useBookCandidates(
 
         setPick(NO_PICK);
         setAdoptedBooks((current) => new Map(current).set(candidate.isbn13, outcome.value));
+        if (!stillHere()) {
+          return;
+        }
+
         onPick(outcome.value);
       });
     },
-    [adoptedBooks, bookCandidates, onPick],
+    [adoptedBooks, beginVisit, bookCandidates, onPick],
   );
 
   const adopted = useCallback(

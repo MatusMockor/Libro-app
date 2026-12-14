@@ -27,6 +27,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
   const [query, setQuery] = useState('');
   const [queryProblem, setQueryProblem] = useState<string | undefined>(undefined);
   const [searched, setSearched] = useState<string | undefined>(undefined);
+  const [adopting, setAdopting] = useState(false);
 
   const search = () => {
     const trimmed = query.trim();
@@ -65,7 +66,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
           <Books
             list={picker.results}
             empty={t('reading.picker.noResults')}
-            disabled={disabled}
+            disabled={disabled || adopting}
             onPick={onPick}
             onMore={() => void picker.loadMoreResults()}
           />
@@ -76,6 +77,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
               local={localResultsOf(picker.results)}
               disabled={disabled}
               onPick={onPick}
+              onAdoptingChange={setAdopting}
             />
           )}
         </View>
@@ -85,7 +87,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
         <Books
           list={picker.shelf}
           empty={t('reading.picker.shelfEmpty')}
-          disabled={disabled}
+          disabled={disabled || adopting}
           onPick={onPick}
           onMore={() => void picker.loadMoreShelf()}
           onRetry={picker.retryShelf}

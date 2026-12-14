@@ -11,6 +11,8 @@ const OPEN_LIBRARY_HOST = 'openlibrary.org';
 const USER_AGENT = 'read-more (Libro Club book app)';
 const MAX_REDIRECTS = 3;
 const MAX_WAITING_REQUESTS = 8;
+export const MAX_RUNNING_TITLE_SEARCHES = 3;
+export const MAX_OPEN_LIBRARY_RESPONSE_BYTES = 1024 * 1024;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export type OpenLibraryAnswer<T> =
@@ -35,6 +37,7 @@ export class OpenLibraryClient {
   private readonly pacer: RequestPacer;
   private readonly userAgent: string;
   private readonly timeoutMs: number;
+  private runningTitleSearches = 0;
 
   constructor(
     @Inject(OPEN_LIBRARY_FETCH) private readonly fetchUrl: OpenLibraryFetch,
@@ -68,6 +71,21 @@ export class OpenLibraryClient {
     }
   }
 
+  async withinTitleSearchBudget<T>(
+    work: (get: OpenLibraryGet) => Promise<T>,
+  ): Promise<T | OpenLibraryFailure> {
+    if (this.runningTitleSearches >= MAX_RUNNING_TITLE_SEARCHES) {
+      return { status: 'retryable_error', reason: 'too many title searches are running' };
+    }
+
+    this.runningTitleSearches += 1;
+    try {
+      return await this.withinDeadline(work);
+    } finally {
+      this.runningTitleSearches -= 1;
+    }
+  }
+
   private async get<T>(
     path: string,
     schema: z.ZodType<T>,
@@ -88,7 +106,12 @@ export class OpenLibraryClient {
       return { status: 'retryable_error', reason: `HTTP ${String(response.status)}` };
     }
 
-    const parsed = schema.safeParse(await response.json().catch(() => undefined));
+    const body = await boundedJsonOf(response, MAX_OPEN_LIBRARY_RESPONSE_BYTES);
+    if (body.status === 'too_large') {
+      return { status: 'retryable_error', reason: 'response body too large' };
+    }
+
+    const parsed = schema.safeParse(body.value);
 
     return parsed.success
       ? { status: 'ok', body: parsed.data }
@@ -138,4 +161,45 @@ function allowedRedirect(location: string | null, from: string): string | undefi
 
 async function discardBody(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
+}
+
+type BoundedJson =
+  { readonly status: 'read'; readonly value: unknown } | { readonly status: 'too_large' };
+
+async function boundedJsonOf(response: Response, maxBytes: number): Promise<BoundedJson> {
+  const declared = Number(response.headers.get('Content-Length') ?? Number.NaN);
+  if (declared > maxBytes) {
+    await discardBody(response);
+    return { status: 'too_large' };
+  }
+
+  const reader = response.body?.getReader();
+  if (reader === undefined) {
+    return { status: 'read', value: undefined };
+  }
+
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return { status: 'read', value: parsedJson(Buffer.concat(chunks, size).toString('utf8')) };
+    }
+
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return { status: 'too_large' };
+    }
+
+    chunks.push(value);
+  }
+}
+
+function parsedJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }

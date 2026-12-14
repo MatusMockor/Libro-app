@@ -64,6 +64,7 @@ function BookResults({
     [profile, query],
   );
   const list = usePagedList(loader, (book) => book.id);
+  const [adopting, setAdopting] = useState(false);
   const local: LocalResults | undefined =
     list.status === 'loaded' && list.problem === undefined
       ? { count: list.items.length, complete: !list.hasMore }
@@ -85,7 +86,7 @@ function BookResults({
               action={{
                 label: picked ? pickedLabel : actionLabel,
                 accessibilityLabel: fill(actionAccessibilityKey, { title: book.title }),
-                disabled: disabled || picked || isPending(book),
+                disabled: disabled || adopting || picked || isPending(book),
                 onPress: () => {
                   onPick(book);
                 },
@@ -104,6 +105,7 @@ function BookResults({
         isPicked={isPicked}
         isPending={isPending}
         onPick={onPick}
+        onAdoptingChange={setAdopting}
       />
     </View>
   );

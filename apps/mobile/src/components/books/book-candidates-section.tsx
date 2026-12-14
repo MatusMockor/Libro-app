@@ -33,7 +33,10 @@ interface BookCandidatesSectionProps {
   readonly isPicked?: (book: CatalogueBook) => boolean;
   readonly isPending?: (book: CatalogueBook) => boolean;
   readonly onPick: (book: CatalogueBook) => void;
+  readonly onAdoptingChange?: (adopting: boolean) => void;
 }
+
+const IGNORE_ADOPTING = (): void => undefined;
 
 export function BookCandidatesSection({
   query,
@@ -45,9 +48,19 @@ export function BookCandidatesSection({
   isPicked = () => false,
   isPending = () => false,
   onPick,
+  onAdoptingChange = IGNORE_ADOPTING,
 }: BookCandidatesSectionProps) {
   const candidates = useBookCandidates(query, onPick);
   const { list, pick, load } = candidates;
+  const adopting = pick.isbn13 !== undefined;
+
+  useEffect(() => {
+    onAdoptingChange(adopting);
+
+    return () => {
+      onAdoptingChange(false);
+    };
+  }, [adopting, onAdoptingChange]);
   const shouldLoad =
     local?.complete === true && local.count < FEW_LOCAL_RESULTS && list.status === 'idle';
 

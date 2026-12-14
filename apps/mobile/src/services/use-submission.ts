@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 
 export interface Submission {
   readonly busy: boolean;
+  isRunning(): boolean;
   run(action: () => Promise<void>): Promise<void>;
 }
 
@@ -24,5 +25,7 @@ export function useSubmission(): Submission {
     }
   }, []);
 
-  return { busy, run };
+  const isRunning = useCallback(() => running.current, []);
+
+  return { busy, isRunning, run };
 }

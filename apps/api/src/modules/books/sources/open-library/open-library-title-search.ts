@@ -8,9 +8,15 @@ import {
 } from './open-library-candidates.js';
 import { OpenLibraryClient } from './open-library-client.js';
 
-export function openLibraryTitleSearchPath(text: string): string {
+const SOLR_SPECIAL_CHARACTERS = /[+\-&|!(){}[\]^"~*?:\\/]/g;
+
+function escapedSolrQuery(text: string): string {
+  return text.replace(SOLR_SPECIAL_CHARACTERS, '\\$&');
+}
+
+function openLibraryTitleSearchPath(text: string): string {
   const query = new URLSearchParams({
-    q: text,
+    q: escapedSolrQuery(text),
     fields: OPEN_LIBRARY_SEARCH_FIELDS,
     limit: String(MAX_BOOK_CANDIDATES),
   });
@@ -25,14 +31,14 @@ export class OpenLibraryTitleSearch implements TitleSearchSource {
   constructor(private readonly client: OpenLibraryClient) {}
 
   search(text: string): Promise<TitleSearch> {
-    return this.client.withinDeadline(async (get): Promise<TitleSearch> => {
+    return this.client.withinTitleSearchBudget(async (get): Promise<TitleSearch> => {
       const found = await get(openLibraryTitleSearchPath(text), openLibraryTitleSearchSchema);
       if (found.status === 'retryable_error') {
         return found;
       }
 
       if (found.status === 'not_found') {
-        return { status: 'found', candidates: [] };
+        return { status: 'retryable_error', reason: 'search answered 404' };
       }
 
       return { status: 'found', candidates: candidatesOfOpenLibrary(found.body.docs) };

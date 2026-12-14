@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BookCandidate } from '../../domain/book-candidate.js';
+import { MAX_BOOK_CANDIDATES, type BookCandidate } from '../../domain/book-candidate.js';
 import { languageOfMarcCode } from '../../domain/catalogue-language.js';
 import { cleanTitle, distinctAuthors, publishedYearOf } from '../../domain/catalogue-record.js';
 import { canonicalIsbn13 } from '../../domain/isbn.js';
@@ -44,7 +44,7 @@ type OpenLibrarySearchEdition = NonNullable<OpenLibrarySearchDoc['editions']>['d
 const YEAR = /\b(\d{4})\b/;
 
 export function candidatesOfOpenLibrary(docs: readonly OpenLibrarySearchDoc[]): BookCandidate[] {
-  return docs.flatMap((doc) => {
+  return docs.slice(0, MAX_BOOK_CANDIDATES).flatMap((doc) => {
     const candidate = candidateOf(doc);
 
     return candidate ? [candidate] : [];
