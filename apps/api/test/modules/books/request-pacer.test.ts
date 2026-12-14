@@ -1,86 +1,112 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   RequestPacer,
   RequestQueueFullError,
 } from '../../../src/modules/books/sources/request-pacer.js';
 
+interface Start {
+  readonly label: string;
+  readonly at: number;
+}
+
+function recorder() {
+  const starts: Start[] = [];
+  const request = (pacer: RequestPacer, label: string, signal: AbortSignal) =>
+    pacer.paced(() => {
+      starts.push({ label, at: Date.now() });
+      return Promise.resolve(label);
+    }, signal);
+
+  return { starts, request };
+}
+
+function gapsOf(starts: readonly Start[]): number[] {
+  return starts.slice(1).map(({ at }, index) => at - (starts[index]?.at ?? at));
+}
+
 describe('RequestPacer', () => {
-  it('starts requests at least the interval apart', async () => {
-    const pacer = new RequestPacer(40, 5);
-    const signal = AbortSignal.timeout(5000);
-    const startedAt: number[] = [];
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
 
-    await Promise.all(
-      [1, 2, 3].map(() =>
-        pacer.paced(() => {
-          startedAt.push(Date.now());
-          return Promise.resolve();
-        }, signal),
-      ),
-    );
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-    const gaps = startedAt.slice(1).map((at, index) => at - (startedAt[index] ?? at));
-    expect(gaps).toHaveLength(2);
-    expect(gaps.every((gap) => gap >= 35)).toBe(true);
+  it('starts waiting requests in their order, at least the interval apart', async () => {
+    const pacer = new RequestPacer(100, 5);
+    const { starts, request } = recorder();
+    const signal = new AbortController().signal;
+
+    const all = Promise.all(['a', 'b', 'c', 'd'].map((label) => request(pacer, label, signal)));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await expect(all).resolves.toEqual(['a', 'b', 'c', 'd']);
+    expect(starts.map(({ label }) => label)).toEqual(['a', 'b', 'c', 'd']);
+    expect(gapsOf(starts).every((gap) => gap >= 100)).toBe(true);
   });
 
   it('refuses a request when too many wait for their turn', async () => {
     const pacer = new RequestPacer(1000, 1);
-    const controller = new AbortController();
-    const work = () => Promise.resolve('done');
+    const { request } = recorder();
+    const signal = new AbortController().signal;
 
-    const first = pacer.paced(work, controller.signal);
-    const waiting = pacer.paced(work, controller.signal);
+    await request(pacer, 'first', signal);
+    const waiting = request(pacer, 'waiting', signal);
 
-    await expect(pacer.paced(work, controller.signal)).rejects.toBeInstanceOf(
-      RequestQueueFullError,
-    );
-    await expect(first).resolves.toBe('done');
-    controller.abort();
-    await expect(waiting).rejects.toThrow();
+    await expect(request(pacer, 'refused', signal)).rejects.toBeInstanceOf(RequestQueueFullError);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(waiting).resolves.toBe('waiting');
   });
 
-  it('stops waiting when the deadline passes', async () => {
-    const pacer = new RequestPacer(10_000, 5);
-    await pacer.paced(() => Promise.resolve(), AbortSignal.timeout(1000));
+  it('stops waiting when the deadline passes and never starts the request', async () => {
+    const pacer = new RequestPacer(1000, 5);
+    const { starts, request } = recorder();
+    const deadline = new AbortController();
 
-    await expect(pacer.paced(() => Promise.resolve(), AbortSignal.timeout(20))).rejects.toThrow();
+    await request(pacer, 'first', new AbortController().signal);
+    const waiting = request(pacer, 'late', deadline.signal);
+    deadline.abort(new Error('deadline'));
+
+    await expect(waiting).rejects.toThrow('deadline');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(starts.map(({ label }) => label)).toEqual(['first']);
   });
 
-  it('gives the slot of a request that stopped waiting to the next one', async () => {
-    const pacer = new RequestPacer(150, 1);
-    const firstStartedAt = Date.now();
-    await pacer.paced(() => Promise.resolve(), AbortSignal.timeout(5000));
+  it('gives the turn of a request that stopped waiting to the next one', async () => {
+    const pacer = new RequestPacer(100, 1);
+    const { starts, request } = recorder();
+    const deadline = new AbortController();
+    const signal = new AbortController().signal;
 
-    await expect(pacer.paced(() => Promise.resolve(), AbortSignal.timeout(20))).rejects.toThrow();
-    const thirdStartedAt = await pacer.paced(
-      () => Promise.resolve(Date.now()),
-      AbortSignal.timeout(5000),
-    );
+    await request(pacer, 'first', signal);
+    const givingUp = request(pacer, 'giving up', deadline.signal);
+    await vi.advanceTimersByTimeAsync(20);
+    deadline.abort(new Error('deadline'));
+    await expect(givingUp).rejects.toThrow('deadline');
+    const next = request(pacer, 'next', signal);
+    await vi.advanceTimersByTimeAsync(79);
+    expect(starts.map(({ label }) => label)).toEqual(['first']);
+    await vi.advanceTimersByTimeAsync(1);
 
-    expect(thirdStartedAt - firstStartedAt).toBeGreaterThanOrEqual(145);
-    expect(thirdStartedAt - firstStartedAt).toBeLessThan(260);
+    await expect(next).resolves.toBe('next');
+    expect(starts.map(({ label }) => label)).toEqual(['first', 'next']);
+    expect(gapsOf(starts)).toEqual([100]);
   });
 
   it('keeps the interval between actual starts after the event loop stalled', async () => {
     const pacer = new RequestPacer(60, 5);
-    const signal = AbortSignal.timeout(5000);
-    const startedAt: number[] = [];
-    const start = () => {
-      startedAt.push(Date.now());
-      return Promise.resolve();
-    };
+    const { starts, request } = recorder();
+    const signal = new AbortController().signal;
 
-    await pacer.paced(start, signal);
-    const waiting = Promise.all([pacer.paced(start, signal), pacer.paced(start, signal)]);
-    const stallUntil = Date.now() + 250;
-    while (Date.now() < stallUntil) {
-      Math.sqrt(Date.now());
-    }
-    await waiting;
+    await request(pacer, 'a', signal);
+    const waiting = Promise.all([request(pacer, 'b', signal), request(pacer, 'c', signal)]);
+    vi.setSystemTime(Date.now() + 250);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(starts.map(({ label }) => label)).toEqual(['a', 'b']);
+    await vi.advanceTimersByTimeAsync(60);
 
-    const gaps = startedAt.slice(1).map((at, index) => at - (startedAt[index] ?? at));
-    expect(gaps).toHaveLength(2);
-    expect(gaps.every((gap) => gap >= 60)).toBe(true);
+    await expect(waiting).resolves.toEqual(['b', 'c']);
+    expect(gapsOf(starts).every((gap) => gap >= 60)).toBe(true);
   });
 });
