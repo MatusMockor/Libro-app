@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { ISBN13_PATTERN, isValidIsbn13 } from '../domain/isbn13.js';
+import { ISBN13_PATTERN, isBookIsbn13, isValidIsbn13 } from '../domain/isbn13.js';
 
 const isbn13Schema = z
   .string()
   .regex(ISBN13_PATTERN, { error: 'Must be 13 digits without hyphens', abort: true })
-  .refine(isValidIsbn13, { error: 'Invalid ISBN-13 check digit' })
+  .refine(isValidIsbn13, { error: 'Invalid ISBN-13 check digit', abort: true })
+  .refine(isBookIsbn13, { error: 'Must start with 978 or 979 (979-0 is a music number)' })
   .meta({ description: 'ISBN-13, digits only', example: '9788055100548' });
 
 const editionSchema = z.object({

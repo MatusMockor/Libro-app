@@ -10,8 +10,8 @@ describe('work factory', () => {
 
       const [first, second] = [await works.save(), await works.save()];
 
-      expect(first.editions.map(({ isbn13 }) => isbn13)).toEqual(['9790010000015']);
-      expect(second.editions.map(({ isbn13 }) => isbn13)).toEqual(['9790010000022']);
+      expect(first.editions.map(({ isbn13 }) => isbn13)).toEqual(['9798010000011']);
+      expect(second.editions.map(({ isbn13 }) => isbn13)).toEqual(['9798010000028']);
     },
   );
 });

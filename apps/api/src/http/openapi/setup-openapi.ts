@@ -10,20 +10,12 @@ import { withExplicitNulls } from './explicit-nulls.js';
 import { APP_VERSION_HEADER, PLATFORM_HEADER } from '../app-version/app-client-headers.js';
 import { APP_PLATFORMS } from '../app-version/app-platform.js';
 import { APP_VERSION_PATTERN } from '../../shared/app-version.js';
-import {
-  PROBLEM_CONTENT_TYPE,
-  problemDetailsSchema,
-} from '../problem-details/problem-details.schema.js';
+import { problemDetailsSchema } from '../problem-details/problem-details.schema.js';
+import { PROBLEM_CONTENT, PROBLEM_SCHEMA_NAME } from './problem-responses.js';
 
 const OPENAPI_PATH = 'docs';
 
 const BEARER_SCHEME = 'bearer';
-
-const PROBLEM_SCHEMA_NAME = 'ProblemDetails';
-
-const PROBLEM_CONTENT = {
-  [PROBLEM_CONTENT_TYPE]: { schema: { $ref: `#/components/schemas/${PROBLEM_SCHEMA_NAME}` } },
-};
 
 export function setupOpenApi(app: INestApplication): void {
   SwaggerModule.setup(OPENAPI_PATH, app, () => createOpenApiDocument(app));

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppVersion } from '../shared/app-version.js';
+import { isCatalogueLanguage } from '../shared/catalogue-languages.js';
 import { EMAIL_DRIVERS } from './email-driver.js';
 import { MEDIA_STORAGE_DRIVERS } from './media-storage-driver.js';
 import {
@@ -24,6 +25,13 @@ const positiveInteger = (fallback: number) =>
     .number({ error: 'must be a number' })
     .int({ error: 'must be an integer' })
     .min(1, { error: 'must be at least 1' })
+    .default(fallback);
+
+const nonNegativeInteger = (fallback: number) =>
+  z.coerce
+    .number({ error: 'must be a number' })
+    .int({ error: 'must be an integer' })
+    .min(0, { error: 'must be at least 0' })
     .default(fallback);
 
 const TRUST_PROXY_ERROR =
@@ -72,6 +80,47 @@ const commaSeparatedList = z
         .filter((item) => item !== ''),
     ),
   ]);
+
+const ISBN_LOOKUP_SOURCE_NAMES = ['open_library'] as const;
+
+const isbnLookupSources = z
+  .string({ error: 'must be a comma-separated list' })
+  .default('')
+  .transform((value) => [
+    ...new Set(
+      value
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item) => item !== ''),
+    ),
+  ])
+  .pipe(
+    z.array(
+      z.enum(ISBN_LOOKUP_SOURCE_NAMES, {
+        error: `must list only: ${ISBN_LOOKUP_SOURCE_NAMES.join(', ')}`,
+      }),
+    ),
+  );
+
+const LANGUAGE_LIST_ERROR =
+  'must be a comma-separated list of supported ISO 639-1 codes like sk,cs,en';
+
+const catalogueLanguages = z
+  .string({ error: LANGUAGE_LIST_ERROR })
+  .default('sk,cs,en')
+  .transform((value) => [
+    ...new Set(
+      value
+        .split(',')
+        .map((item) => item.trim().toLowerCase())
+        .filter((item) => item !== ''),
+    ),
+  ])
+  .pipe(
+    z
+      .array(z.string().refine(isCatalogueLanguage, { error: LANGUAGE_LIST_ERROR }))
+      .min(1, { error: LANGUAGE_LIST_ERROR }),
+  );
 
 export const DEFAULT_MEDIA_LOCAL_ROOT = './storage/media';
 
@@ -181,6 +230,26 @@ export const envSchema = z
       .optional()
       .transform((value) => (value === '' ? undefined : value)),
     PASSWORD_RESET_URL: passwordResetUrl,
+    ISBN_LOOKUP_SOURCES: isbnLookupSources,
+    CATALOGUE_LANGUAGES: catalogueLanguages,
+    OPEN_LIBRARY_CONTACT: optionalText,
+    OPEN_LIBRARY_MIN_REQUEST_INTERVAL_MS: nonNegativeInteger(1000),
+    OPEN_LIBRARY_LOOKUP_TIMEOUT_MS: positiveInteger(10000),
+  })
+  .check((context) => {
+    if (
+      !context.value.ISBN_LOOKUP_SOURCES.includes('open_library') ||
+      context.value.OPEN_LIBRARY_CONTACT !== undefined
+    ) {
+      return;
+    }
+
+    context.issues.push({
+      code: 'custom',
+      path: ['OPEN_LIBRARY_CONTACT'],
+      input: context.value.OPEN_LIBRARY_CONTACT,
+      message: 'is required when ISBN_LOOKUP_SOURCES lists open_library',
+    });
   })
   .check((context) => {
     if (context.value.EMAIL_DRIVER !== 'smtp') {
