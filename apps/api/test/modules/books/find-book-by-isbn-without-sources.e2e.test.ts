@@ -35,3 +35,17 @@ describe('GET /v1/books/by-isbn/:isbn without catalogue sources', () => {
     expect((response.body as ProblemDetails).code).toBe('no_active_catalogue_sources');
   });
 });
+
+describe('GET /v1/books/candidates without catalogue sources', () => {
+  test('answers 503 no_active_catalogue_sources', async ({ http, signIn }) => {
+    const { authorization } = await signIn();
+
+    const response = await http
+      .get('/v1/books/candidates')
+      .query({ q: 'hobbit' })
+      .set('Authorization', authorization);
+
+    expect(response.status).toBe(503);
+    expect((response.body as ProblemDetails).code).toBe('no_active_catalogue_sources');
+  });
+});

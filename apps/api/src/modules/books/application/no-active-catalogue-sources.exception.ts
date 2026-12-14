@@ -6,8 +6,7 @@ export class NoActiveCatalogueSourcesException extends ProblemException {
     super({
       status: HttpStatus.SERVICE_UNAVAILABLE,
       code: 'no_active_catalogue_sources',
-      detail:
-        'The book is not in the catalogue and no catalogue source is configured to look it up.',
+      detail: 'No catalogue source is configured to look up books outside the catalogue.',
     });
   }
 }

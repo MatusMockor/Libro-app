@@ -1,4 +1,5 @@
 import type { OpenLibraryFetch } from '../../src/modules/books/sources/open-library/open-library-fetch.js';
+import { openLibraryTitleSearchPath } from '../../src/modules/books/sources/open-library/open-library-title-search.js';
 
 type Answer =
   | { readonly kind: 'json'; readonly status: number; readonly body: unknown }
@@ -71,6 +72,10 @@ export class FakeOpenLibrary {
 
   work(isbn13: string, docs: readonly unknown[]): this {
     return this.answer(searchPath(isbn13), { numFound: docs.length, docs });
+  }
+
+  titleSearch(text: string, docs: readonly unknown[]): this {
+    return this.answer(openLibraryTitleSearchPath(text), { numFound: docs.length, docs });
   }
 
   reset(): void {

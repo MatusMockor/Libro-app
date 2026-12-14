@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { BookCandidatesSection, type LocalResults } from '../books/book-candidates-section';
 import { t } from '../../i18n';
 import type { PageCursor } from '../../data/paging';
 import type { BookSummary } from '../../profile/profile-types';
@@ -63,31 +64,48 @@ function BookResults({
     [profile, query],
   );
   const list = usePagedList(loader, (book) => book.id);
+  const local: LocalResults | undefined =
+    list.status === 'loaded' && list.problem === undefined
+      ? { count: list.items.length, complete: !list.hasMore }
+      : undefined;
 
   return (
-    <PagedListView
-      list={list}
-      emptyMessage={t('profile.bookSearch.empty')}
-      failedMessage={t('profile.bookSearch.failed')}
-      renderItem={(book) => {
-        const picked = isPicked(book);
+    <View style={styles.panel}>
+      <PagedListView
+        list={list}
+        emptyMessage={t('profile.bookSearch.empty')}
+        failedMessage={t('profile.bookSearch.failed')}
+        renderItem={(book) => {
+          const picked = isPicked(book);
 
-        return (
-          <BookRow
-            key={book.id}
-            book={book}
-            action={{
-              label: picked ? pickedLabel : actionLabel,
-              accessibilityLabel: fill(actionAccessibilityKey, { title: book.title }),
-              disabled: disabled || picked || isPending(book),
-              onPress: () => {
-                onPick(book);
-              },
-            }}
-          />
-        );
-      }}
-    />
+          return (
+            <BookRow
+              key={book.id}
+              book={book}
+              action={{
+                label: picked ? pickedLabel : actionLabel,
+                accessibilityLabel: fill(actionAccessibilityKey, { title: book.title }),
+                disabled: disabled || picked || isPending(book),
+                onPress: () => {
+                  onPick(book);
+                },
+              }}
+            />
+          );
+        }}
+      />
+      <BookCandidatesSection
+        query={query}
+        local={local}
+        actionLabel={actionLabel}
+        pickedLabel={pickedLabel}
+        accessibilityLabelOf={(title) => fill(actionAccessibilityKey, { title })}
+        disabled={disabled}
+        isPicked={isPicked}
+        isPending={isPending}
+        onPick={onPick}
+      />
+    </View>
   );
 }
 

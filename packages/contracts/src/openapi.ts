@@ -196,6 +196,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/books/candidates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BooksController_candidates_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/books/by-isbn/{isbn}': {
     parameters: {
       query?: never;
@@ -1317,6 +1333,20 @@ export interface components {
       }[];
       /** @description Offset of the next page, null on the last */
       nextOffset: number | null;
+    };
+    BookCandidates: {
+      items: components['schemas']['BookCandidate'][];
+    };
+    BookCandidate: {
+      /** @description ISBN-13 of the edition; GET /v1/books/by-isbn/{isbn13} stores the book and answers its id */
+      isbn13: string;
+      title: string;
+      authors: {
+        name: string;
+      }[];
+      /** @description ISO 639-1 code of the edition */
+      language: string;
+      publishedYear: number | null;
     };
     StartReadingSession: {
       /**
@@ -3392,6 +3422,84 @@ export interface operations {
       /** @description The app version is no longer supported (code app_update_required) */
       426: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Error (RFC 9457 Problem Details) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  BooksController_candidates_v1: {
+    parameters: {
+      query: {
+        /** @description Words of the title or an author name, looked up in the catalogue sources */
+        q: string;
+        limit?: number;
+      };
+      header?: {
+        /** @description Version of the app, sent together with X-Platform */
+        'X-App-Version'?: string;
+        /** @description Platform of the app, sent together with X-App-Version */
+        'X-Platform'?: 'ios' | 'android';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Books of the catalogue sources (Open Library) whose title or authors match q, in an edition of a catalogue language and not in the catalogue yet. Meant to follow GET /v1/books when it finds few books; a picked candidate is stored by GET /v1/books/by-isbn/{isbn13} */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BookCandidates'];
+        };
+      };
+      /** @description Invalid q or limit (code validation_failed) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description The app version is no longer supported (code app_update_required) */
+      426: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Too many lookups from this client (code too_many_requests) */
+      429: {
+        headers: {
+          /** @description Seconds to wait before trying again */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Every source failed, timed out or was busy (code catalogue_source_unavailable), or no source is configured (code no_active_catalogue_sources) */
+      503: {
+        headers: {
+          /** @description Seconds to wait before trying again */
+          'Retry-After'?: number;
           [name: string]: unknown;
         };
         content: {

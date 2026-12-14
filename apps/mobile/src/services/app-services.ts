@@ -27,6 +27,7 @@ import type { LibraryShelves } from '../library/library-shelves';
 import { HttpMediaUploads } from '../media/http-media-uploads';
 import type { LocalFiles } from '../media/local-files';
 import type { PhotoPicker } from '../media/photo-picker';
+import { HttpBookCandidates, type BookCandidates } from '../books/book-candidates';
 import { createProfileServices } from '../profile/create-profile-services';
 import type { ProfileServices } from '../profile/profile-services';
 import { createReadingServices, type ReadingServices } from '../reading/reading-services';
@@ -44,6 +45,7 @@ export interface AppServices {
   readonly library: LibraryShelves;
   readonly reading: ReadingServices;
   readonly home: HomeServices;
+  readonly bookCandidates: BookCandidates;
 }
 
 export interface AppServicesDependencies {
@@ -106,5 +108,6 @@ export function createAppServices(dependencies: AppServicesDependencies): AppSer
       localFiles: dependencies.localFiles,
       sessions,
     }),
+    bookCandidates: new HttpBookCandidates(api),
   };
 }

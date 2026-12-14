@@ -7,6 +7,7 @@ import type { BookSummary } from '../../reading/reading-types';
 import { useBookPicker } from '../../reading/use-book-picker';
 import type { BookList } from '../../reading/use-paged-books';
 import { colors, spacing } from '../../theme/tokens';
+import { BookCandidatesSection, type LocalResults } from '../books/book-candidates-section';
 import { FormMessage } from '../form-message';
 import { OutlineButton } from '../outline-button';
 import { PrimaryButton } from '../primary-button';
@@ -25,6 +26,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
   const picker = useBookPicker();
   const [query, setQuery] = useState('');
   const [queryProblem, setQueryProblem] = useState<string | undefined>(undefined);
+  const [searched, setSearched] = useState<string | undefined>(undefined);
 
   const search = () => {
     const trimmed = query.trim();
@@ -42,6 +44,7 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
     }
 
     setQueryProblem(undefined);
+    setSearched(trimmed);
     void picker.search(trimmed);
   };
 
@@ -66,6 +69,15 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
             onPick={onPick}
             onMore={() => void picker.loadMoreResults()}
           />
+          {searched === undefined ? null : (
+            <BookCandidatesSection
+              key={searched}
+              query={searched}
+              local={localResultsOf(picker.results)}
+              disabled={disabled}
+              onPick={onPick}
+            />
+          )}
         </View>
       )}
       <View style={styles.section}>
@@ -81,6 +93,14 @@ export function BookPicker({ disabled, onPick }: BookPickerProps) {
       </View>
     </View>
   );
+}
+
+function localResultsOf(list: BookList): LocalResults | undefined {
+  if (list.status !== 'ready' || list.moreProblem !== undefined) {
+    return undefined;
+  }
+
+  return { count: list.items.length, complete: list.nextOffset === null };
 }
 
 interface BooksProps {

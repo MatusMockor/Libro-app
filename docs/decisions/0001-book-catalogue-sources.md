@@ -1,8 +1,14 @@
 # ADR 0001: Book catalogue sources
 
-- Status: Proposed - awaiting decision by Matúš
-- Issue: LIB-7 (spike), feeds LIB-25 (bulk import + ISBN lookup)
+- Status: Accepted (2026-12-14, LIB-55)
+- Issue: LIB-7 (spike), feeds LIB-25 (bulk import + ISBN lookup) and LIB-55 (title search on demand)
 - Date: 2026-10-28 (all sources and lookups below checked on this date)
+
+## Decision
+
+- **Slovak and Czech books come from the NKP bulk import** (CNB and SKC MARC21 dumps, CC0; LIB-25, `pnpm books:import`).
+- **Everything else (mostly English) comes from Open Library on demand**, never by bulk: by ISBN (`GET /v1/books/by-isbn/:isbn`, LIB-25) and by title or author (`GET /v1/books/candidates?q=`, LIB-55). A title search answers candidates only; nothing is stored until the reader picks one, which the app turns into a catalogue book through the ISBN lookup, so every stored book goes through the same rules (catalogue languages, ISBN normalisation and dedupe, verification that the edition lists the ISBN, one paced client per process with an identified `User-Agent`).
+- The Open Library dump (Recommendation 2), NKP Z39.50, SNK and user submissions stay follow-ups; Recommendation 3 is amended accordingly: title and author searches may ask Open Library, but only for candidates the reader sees after the local results, cached for a short time, and only an explicit pick stores a book.
 
 ## Context
 
@@ -44,7 +50,7 @@ Combine sources in this order; every source sits behind one adapter interface (`
 
 1. **Bulk seed from NKP (CC0).** Import CNB and SKC MARC21, filtered to language `slo` / `cze` (MARC 008/35-37 and 041) and to records with an ISBN (020 $a), plus authorities for author identity. Keep only printed or electronic text monographs: Leader/06 `a` (language material), Leader/07 `m` (monograph); drop records whose 007 or 337 / 338 mark sound recordings or tactile (braille) material. LIB-25 adds acceptance tests with allowed and rejected sample records for these predicates. Weekly files allow a periodic, idempotent re-import. This is the biggest legal SK/CZ source today.
 2. **Bulk seed from the Open Library dump (CC0).** Editions in `slo`, `cze` (and `ukr` when Ukrainian starts) in full; English filtered (ISBN present, plus popularity from the reading-log / ratings dumps or a work count cap) so the database does not grow by tens of millions of rows. OL supplies work grouping and cover ids.
-3. **On-demand ISBN lookup** only for an explicit ISBN (typed or scanned) that our catalogue does not have, never for title or author searches: our DB, then the Open Library `/isbn/{isbn}` API (identified `User-Agent`, at most 1-3 req/s, result stored with provenance, never proxied as live search), then NKP Z39.50, then SNK Z39.50 only once SNK allows it. Results from CC0 sources (Open Library, NKP) are cached as catalogue rows, which CC0 allows; SNK results are used and stored only once SNK's permission explicitly covers storage, reuse and commercial use.
+3. **On-demand ISBN lookup** for an explicit ISBN (typed or scanned, or the ISBN of a candidate the reader picked, see Decision) that our catalogue does not have: our DB, then the Open Library `/isbn/{isbn}` API (identified `User-Agent`, at most 1-3 req/s, result stored with provenance, never proxied as live search), then NKP Z39.50, then SNK Z39.50 only once SNK allows it. Results from CC0 sources (Open Library, NKP) are cached as catalogue rows, which CC0 allows; SNK results are used and stored only once SNK's permission explicitly covers storage, reuse and commercial use.
 4. **User submission with moderation** for whatever is still missing (see below).
 5. **Ask SNK** (helpdesk@snk.sk, isbn@snk.sk) for permission to use the Slovak national bibliography as a dump or via OAI-PMH / Z39.50, ideally under CC0 like NKP, and for the ISBN agency's list of reported (forthcoming) books. A yes makes SNK source 1; this is the single biggest win for Slovak coverage.
 6. **Wikidata (optional enrichment):** QIDs linking works and authors across OL and NKP ids, original titles for translations.

@@ -13,8 +13,12 @@ import { CatalogueRecordStoreService } from './application/catalogue-record-stor
 import {
   CATALOGUE_DUMP_READERS,
   ISBN_LOOKUP_SOURCES,
+  TITLE_SEARCH_SOURCES,
   type IsbnLookupSource,
+  type TitleSearchSource,
 } from './application/catalogue-sources.js';
+import { CATALOGUE_KEY_REPOSITORY } from './application/catalogue-key-repository.js';
+import { FindBookCandidatesService } from './application/find-book-candidates.service.js';
 import { FindBookByIsbnService } from './application/find-book-by-isbn.service.js';
 import { SearchBooksService } from './application/search-books.service.js';
 import { WORK_REPOSITORY } from './application/work-repository.js';
@@ -26,6 +30,7 @@ import { AuthorEntity } from './persistence/author.entity.js';
 import { CatalogueImportEntity } from './persistence/catalogue-import.entity.js';
 import { EditionEntity } from './persistence/edition.entity.js';
 import { TypeOrmBookSearchRepository } from './persistence/typeorm-book-search.repository.js';
+import { TypeOrmCatalogueKeyRepository } from './persistence/typeorm-catalogue-key.repository.js';
 import { TypeOrmCatalogueImportRepository } from './persistence/typeorm-catalogue-import.repository.js';
 import { TypeOrmCatalogueRecordRepository } from './persistence/typeorm-catalogue-record.repository.js';
 import { TypeOrmWorkRepository } from './persistence/typeorm-work.repository.js';
@@ -37,19 +42,31 @@ import {
   globalOpenLibraryFetch,
   OPEN_LIBRARY_FETCH,
 } from './sources/open-library/open-library-fetch.js';
+import { OpenLibraryClient } from './sources/open-library/open-library-client.js';
 import { OpenLibraryIsbnLookup } from './sources/open-library/open-library-isbn-lookup.js';
+import { OpenLibraryTitleSearch } from './sources/open-library/open-library-title-search.js';
 
-type IsbnLookupSourceName = Env['ISBN_LOOKUP_SOURCES'][number];
+type LookupSourceName = Env['ISBN_LOOKUP_SOURCES'][number];
+
+function activeSources<T>(
+  config: ConfigService<Env, true>,
+  available: Readonly<Record<LookupSourceName, T>>,
+): readonly T[] {
+  return config.get('ISBN_LOOKUP_SOURCES', { infer: true }).map((name) => available[name]);
+}
 
 function activeIsbnLookupSources(
   config: ConfigService<Env, true>,
   openLibrary: OpenLibraryIsbnLookup,
 ): readonly IsbnLookupSource[] {
-  const available: Readonly<Record<IsbnLookupSourceName, IsbnLookupSource>> = {
-    open_library: openLibrary,
-  };
+  return activeSources<IsbnLookupSource>(config, { open_library: openLibrary });
+}
 
-  return config.get('ISBN_LOOKUP_SOURCES', { infer: true }).map((name) => available[name]);
+function activeTitleSearchSources(
+  config: ConfigService<Env, true>,
+  openLibrary: OpenLibraryTitleSearch,
+): readonly TitleSearchSource[] {
+  return activeSources<TitleSearchSource>(config, { open_library: openLibrary });
 }
 
 function catalogueLanguages(config: ConfigService<Env, true>): readonly string[] {
@@ -76,13 +93,21 @@ function catalogueLanguages(config: ConfigService<Env, true>): readonly string[]
     CatalogueRecordStoreService,
     CatalogueImportService,
     FindBookByIsbnService,
+    FindBookCandidatesService,
     MarcXmlDumpReader,
+    OpenLibraryClient,
     OpenLibraryIsbnLookup,
+    OpenLibraryTitleSearch,
     { provide: OPEN_LIBRARY_FETCH, useFactory: globalOpenLibraryFetch },
     {
       provide: ISBN_LOOKUP_SOURCES,
       inject: [ConfigService, OpenLibraryIsbnLookup],
       useFactory: activeIsbnLookupSources,
+    },
+    {
+      provide: TITLE_SEARCH_SOURCES,
+      inject: [ConfigService, OpenLibraryTitleSearch],
+      useFactory: activeTitleSearchSources,
     },
     {
       provide: CATALOGUE_LANGUAGES,
@@ -97,6 +122,7 @@ function catalogueLanguages(config: ConfigService<Env, true>): readonly string[]
     { provide: WORK_REPOSITORY, useClass: TypeOrmWorkRepository },
     { provide: BOOK_SEARCH_REPOSITORY, useClass: TypeOrmBookSearchRepository },
     { provide: CATALOGUE_RECORD_REPOSITORY, useClass: TypeOrmCatalogueRecordRepository },
+    { provide: CATALOGUE_KEY_REPOSITORY, useClass: TypeOrmCatalogueKeyRepository },
     { provide: CATALOGUE_IMPORT_REPOSITORY, useClass: TypeOrmCatalogueImportRepository },
     { provide: BOOK_CATALOGUE, useExisting: BookCatalogueService },
     { provide: CATALOGUE_IMPORTER, useExisting: CatalogueImportService },
