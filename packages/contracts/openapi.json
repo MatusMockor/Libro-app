@@ -895,6 +895,136 @@
         "tags": ["books"]
       }
     },
+    "/v1/books/candidates": {
+      "get": {
+        "operationId": "BooksController_candidates_v1",
+        "parameters": [
+          {
+            "name": "q",
+            "required": true,
+            "in": "query",
+            "description": "Words of the title or an author name, looked up in the catalogue sources",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100,
+              "description": "Words of the title or an author name, looked up in the catalogue sources",
+              "example": "the hobbit"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          },
+          {
+            "name": "X-App-Version",
+            "in": "header",
+            "required": false,
+            "description": "Version of the app, sent together with X-Platform",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+$"
+            }
+          },
+          {
+            "name": "X-Platform",
+            "in": "header",
+            "required": false,
+            "description": "Platform of the app, sent together with X-App-Version",
+            "schema": {
+              "type": "string",
+              "enum": ["ios", "android"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Books of the catalogue sources (Open Library) whose title or authors match q, in an edition of a catalogue language and not in the catalogue yet. Meant to follow GET /v1/books when it finds few books; a picked candidate is stored by GET /v1/books/by-isbn/{isbn13}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookCandidates"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid q or limit (code validation_failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "The app version is no longer supported (code app_update_required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many lookups from this client (code too_many_requests)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every source failed, timed out or was busy (code catalogue_source_unavailable), or no source is configured (code no_active_catalogue_sources)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 Problem Details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["books"]
+      }
+    },
     "/v1/books/by-isbn/{isbn}": {
       "get": {
         "operationId": "BooksController_findIsbn_v1",
@@ -7072,6 +7202,56 @@
           }
         },
         "required": ["items", "nextOffset"],
+        "additionalProperties": false
+      },
+      "BookCandidates": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookCandidate"
+            }
+          }
+        },
+        "required": ["items"],
+        "additionalProperties": false
+      },
+      "BookCandidate": {
+        "type": "object",
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "description": "ISBN-13 of the edition; GET /v1/books/by-isbn/{isbn13} stores the book and answers its id"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["name"],
+              "additionalProperties": false
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "ISO 639-1 code of the edition"
+          },
+          "publishedYear": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["isbn13", "title", "authors", "language", "publishedYear"],
         "additionalProperties": false
       },
       "StartReadingSession": {

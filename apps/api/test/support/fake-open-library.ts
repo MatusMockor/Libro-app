@@ -4,7 +4,14 @@ type Answer =
   | { readonly kind: 'json'; readonly status: number; readonly body: unknown }
   | { readonly kind: 'fails' }
   | { readonly kind: 'hangs' }
-  | { readonly kind: 'redirect'; readonly status: number; readonly location: string };
+  | { readonly kind: 'redirect'; readonly status: number; readonly location: string }
+  | { readonly kind: 'raw'; readonly body: string };
+
+export interface TitleSearchRoute {
+  readonly titleSearch: string;
+}
+
+export type FakeOpenLibraryRoute = string | TitleSearchRoute;
 
 export interface FakeOpenLibraryRequest {
   readonly url: string;
@@ -12,10 +19,15 @@ export interface FakeOpenLibraryRequest {
   readonly redirect: RequestRedirect | undefined;
 }
 
+export const DEFAULT_LANGUAGE_CLAUSE = ' language:(slo OR slk OR cze OR ces OR eng)';
+
 export class FakeOpenLibrary {
   readonly requests: FakeOpenLibraryRequest[] = [];
   private readonly answers = new Map<string, Answer>();
+  private readonly titleSearches = new Map<string, Answer>();
   private held: Promise<void> | undefined;
+
+  constructor(private readonly languageClause = DEFAULT_LANGUAGE_CLAUSE) {}
 
   readonly fetch: OpenLibraryFetch = async (url, init) => {
     this.requests.push({
@@ -24,8 +36,7 @@ export class FakeOpenLibrary {
       redirect: init.redirect,
     });
     await this.held;
-    const target = new URL(url);
-    const answer = this.answers.get(target.pathname + target.search);
+    const answer = this.answerFor(new URL(url));
     if (answer === undefined) {
       return Response.json({ error: 'notfound' }, { status: 404 });
     }
@@ -33,24 +44,24 @@ export class FakeOpenLibrary {
     return respond(answer, init.signal ?? undefined);
   };
 
-  answer(path: string, body: unknown, status = 200): this {
-    this.answers.set(path, { kind: 'json', status, body });
-    return this;
+  answer(route: FakeOpenLibraryRoute, body: unknown, status = 200): this {
+    return this.set(route, { kind: 'json', status, body });
   }
 
-  failNetwork(path: string): this {
-    this.answers.set(path, { kind: 'fails' });
-    return this;
+  answerRaw(route: FakeOpenLibraryRoute, body: string): this {
+    return this.set(route, { kind: 'raw', body });
   }
 
-  hang(path: string): this {
-    this.answers.set(path, { kind: 'hangs' });
-    return this;
+  failNetwork(route: FakeOpenLibraryRoute): this {
+    return this.set(route, { kind: 'fails' });
   }
 
-  redirect(path: string, location: string, status = 302): this {
-    this.answers.set(path, { kind: 'redirect', status, location });
-    return this;
+  hang(route: FakeOpenLibraryRoute): this {
+    return this.set(route, { kind: 'hangs' });
+  }
+
+  redirect(route: FakeOpenLibraryRoute, location: string, status = 302): this {
+    return this.set(route, { kind: 'redirect', status, location });
   }
 
   hold(): () => void {
@@ -73,10 +84,34 @@ export class FakeOpenLibrary {
     return this.answer(searchPath(isbn13), { numFound: docs.length, docs });
   }
 
+  titleSearch(q: string, docs: readonly unknown[]): this {
+    return this.answer({ titleSearch: q }, { numFound: docs.length, docs });
+  }
+
   reset(): void {
     this.requests.length = 0;
     this.answers.clear();
+    this.titleSearches.clear();
     this.held = undefined;
+  }
+
+  private set(route: FakeOpenLibraryRoute, answer: Answer): this {
+    if (typeof route === 'string') {
+      this.answers.set(route, answer);
+      return this;
+    }
+
+    this.titleSearches.set(`${route.titleSearch}${this.languageClause}`, answer);
+    return this;
+  }
+
+  private answerFor(target: URL): Answer | undefined {
+    const q = target.searchParams.get('q');
+    if (target.pathname === '/search.json' && q !== null) {
+      return this.titleSearches.get(q);
+    }
+
+    return this.answers.get(target.pathname + target.search);
   }
 }
 
@@ -96,6 +131,12 @@ function respond(answer: Answer, signal: AbortSignal | undefined): Promise<Respo
   if (answer.kind === 'redirect') {
     return Promise.resolve(
       new Response(null, { status: answer.status, headers: { Location: answer.location } }),
+    );
+  }
+
+  if (answer.kind === 'raw') {
+    return Promise.resolve(
+      new Response(answer.body, { status: 200, headers: { 'Content-Type': 'application/json' } }),
     );
   }
 

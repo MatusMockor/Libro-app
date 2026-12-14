@@ -1,3 +1,4 @@
+import type { BookCandidate } from '../domain/book-candidate.js';
 import type { CatalogueRecord } from '../domain/catalogue-record.js';
 import type { CatalogueSourceName } from '../domain/catalogue-source-name.js';
 
@@ -23,4 +24,15 @@ export interface CatalogueDumpReader {
   readonly sources: readonly CatalogueSourceName[];
   fingerprint(input: string): Promise<string>;
   read(source: CatalogueSourceName, input: string): AsyncIterable<DumpItem>;
+}
+
+export const TITLE_SEARCH_SOURCES = Symbol('TITLE_SEARCH_SOURCES');
+
+export type TitleSearch =
+  | { readonly status: 'found'; readonly candidates: readonly BookCandidate[] }
+  | { readonly status: 'retryable_error'; readonly reason: string };
+
+export interface TitleSearchSource {
+  readonly name: CatalogueSourceName;
+  search(text: string): Promise<TitleSearch>;
 }

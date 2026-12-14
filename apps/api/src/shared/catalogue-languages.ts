@@ -49,6 +49,10 @@ export function isCatalogueLanguage(code: string): boolean {
   return CATALOGUE_LANGUAGE_CODES.includes(code);
 }
 
+export function marcCodesOfCatalogueLanguage(code: string): string[] {
+  return Object.entries(ISO_639_1_OF_639_2).flatMap(([marc, iso]) => (iso === code ? [marc] : []));
+}
+
 export function catalogueLanguageOfMarcCode(code: string): string | undefined {
   return Object.hasOwn(ISO_639_1_OF_639_2, code) ? ISO_639_1_OF_639_2[code] : undefined;
 }

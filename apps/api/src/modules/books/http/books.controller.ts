@@ -5,8 +5,15 @@ import { ApiProblemResponses } from '../../../http/openapi/problem-responses.js'
 import { AddBookService } from '../application/add-book.service.js';
 import { BookCatalogueService } from '../application/book-catalogue.service.js';
 import { FindBookByIsbnService } from '../application/find-book-by-isbn.service.js';
+import { FindBookCandidatesService } from '../application/find-book-candidates.service.js';
 import { SearchBooksService } from '../application/search-books.service.js';
 import { addBookSchema, type AddBookRequest } from './add-book.request.js';
+import { bookCandidatesQuerySchema, type BookCandidatesQuery } from './book-candidates.request.js';
+import {
+  bookCandidatesSchema,
+  toBookCandidatesResponse,
+  type BookCandidatesResponse,
+} from './book-candidates.response.js';
 import { bookParamsSchema, type BookParams } from './book-params.request.js';
 import {
   bookSearchSchema,
@@ -25,6 +32,7 @@ export class BooksController {
     private readonly catalogue: BookCatalogueService,
     private readonly searchBooks: SearchBooksService,
     private readonly findByIsbn: FindBookByIsbnService,
+    private readonly findCandidates: FindBookCandidatesService,
   ) {}
 
   @Post()
@@ -46,6 +54,33 @@ export class BooksController {
     @Query({ schema: searchBooksQuerySchema }) { q, limit, offset }: SearchBooksQuery,
   ): Promise<BookSearchResponse> {
     return toBookSearchResponse(await this.searchBooks.search({ text: q, limit, offset }));
+  }
+
+  @Get('candidates')
+  @UseGuards(ThrottlerGuard)
+  @ApiOkResponse({
+    description:
+      'Books of the catalogue sources (Open Library) whose title or authors match q, in an edition of a catalogue language and not in the catalogue yet. Meant to follow GET /v1/books when it finds few books; a picked candidate is stored by GET /v1/books/by-isbn/{isbn13}',
+    standardSchema: bookCandidatesSchema,
+  })
+  @ApiProblemResponses(
+    { status: 400, description: 'Invalid q or limit (code validation_failed)' },
+    {
+      status: 429,
+      description: 'Too many lookups from this client (code too_many_requests)',
+      retryAfter: true,
+    },
+    {
+      status: 503,
+      description:
+        'Every source failed, timed out or was busy (code catalogue_source_unavailable), or no source is configured (code no_active_catalogue_sources)',
+      retryAfter: true,
+    },
+  )
+  async candidates(
+    @Query({ schema: bookCandidatesQuerySchema }) { q, limit }: BookCandidatesQuery,
+  ): Promise<BookCandidatesResponse> {
+    return toBookCandidatesResponse(await this.findCandidates.find({ text: q, limit }));
   }
 
   @Get('by-isbn/:isbn')
