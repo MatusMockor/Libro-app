@@ -5,7 +5,11 @@ import { WorkEntity } from '../../../src/modules/books/persistence/work.entity.j
 import { OPEN_LIBRARY_FETCH } from '../../../src/modules/books/sources/open-library/open-library-fetch.js';
 import { FindBookCandidatesService } from '../../../src/modules/books/application/find-book-candidates.service.js';
 import { MAX_OPEN_LIBRARY_RESPONSE_BYTES } from '../../../src/modules/books/sources/open-library/open-library-client.js';
-import { FakeOpenLibrary, type TitleSearchRoute } from '../../support/fake-open-library.js';
+import {
+  DEFAULT_LANGUAGE_CLAUSE,
+  FakeOpenLibrary,
+  type TitleSearchRoute,
+} from '../../support/fake-open-library.js';
 import { catalogueTotals } from './catalogue-snapshot.js';
 
 vi.stubEnv('ISBN_LOOKUP_SOURCES', 'open_library');
@@ -52,7 +56,11 @@ const HOBBIT = searchDoc('OL27482W', 'The Hobbit', {
 function titleSearchRequests(fake: FakeOpenLibrary, q: string): readonly URL[] {
   return fake.requests
     .map(({ url }) => new URL(url))
-    .filter((url) => url.pathname === '/search.json' && url.searchParams.get('q') === q);
+    .filter(
+      (url) =>
+        url.pathname === '/search.json' &&
+        url.searchParams.get('q') === `${q}${DEFAULT_LANGUAGE_CLAUSE}`,
+    );
 }
 
 const test = integrationTest({
@@ -129,7 +137,7 @@ describe('GET /v1/books/candidates', () => {
     const url = new URL(request?.url ?? '');
     expect(url.origin + url.pathname).toBe('https://openlibrary.org/search.json');
     expect([...url.searchParams.keys()].sort()).toEqual(['fields', 'limit', 'q']);
-    expect(url.searchParams.get('q')).toBe('the hobbit');
+    expect(url.searchParams.get('q')).toBe('the hobbit language:(slo OR slk OR cze OR ces OR eng)');
     expect(url.searchParams.get('fields')).toBe(
       'key,title,author_name,editions,editions.title,editions.isbn,editions.language,editions.publish_date',
     );
@@ -250,7 +258,7 @@ describe('GET /v1/books/candidates', () => {
 
     expect(response.status).toBe(200);
     expect(fakeOpenLibrary.requests.map(({ url }) => new URL(url).searchParams.get('q'))).toEqual([
-      'title\\:hobbit \\(1937\\) \\-there \\&\\& back\\?',
+      'title\\:hobbit \\(1937\\) \\-there \\&\\& back\\? language:(slo OR slk OR cze OR ces OR eng)',
     ]);
   });
 
@@ -260,7 +268,7 @@ describe('GET /v1/books/candidates', () => {
     await candidates(`hobbit ${operators}`);
 
     expect(fakeOpenLibrary.requests.map(({ url }) => new URL(url).searchParams.get('q'))).toEqual([
-      'hobbit \\+ \\- \\&\\& \\|\\| \\! \\( \\) \\{ \\} \\[ \\] \\^ \\" \\~ \\* \\? \\: \\\\ \\/',
+      'hobbit \\+ \\- \\&\\& \\|\\| \\! \\( \\) \\{ \\} \\[ \\] \\^ \\" \\~ \\* \\? \\: \\\\ \\/ language:(slo OR slk OR cze OR ces OR eng)',
     ]);
   });
 

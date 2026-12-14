@@ -19,11 +19,15 @@ export interface FakeOpenLibraryRequest {
   readonly redirect: RequestRedirect | undefined;
 }
 
+export const DEFAULT_LANGUAGE_CLAUSE = ' language:(slo OR slk OR cze OR ces OR eng)';
+
 export class FakeOpenLibrary {
   readonly requests: FakeOpenLibraryRequest[] = [];
   private readonly answers = new Map<string, Answer>();
   private readonly titleSearches = new Map<string, Answer>();
   private held: Promise<void> | undefined;
+
+  constructor(private readonly languageClause = DEFAULT_LANGUAGE_CLAUSE) {}
 
   readonly fetch: OpenLibraryFetch = async (url, init) => {
     this.requests.push({
@@ -97,7 +101,7 @@ export class FakeOpenLibrary {
       return this;
     }
 
-    this.titleSearches.set(route.titleSearch, answer);
+    this.titleSearches.set(`${route.titleSearch}${this.languageClause}`, answer);
     return this;
   }
 

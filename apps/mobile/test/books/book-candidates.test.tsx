@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { router } from 'expo-router';
-import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { act, fireEvent, screen, waitFor } from 'expo-router/testing-library';
 import { bookLabelOf } from '../../src/components/reading/book-text';
 import { bodyOf, json, noContent, problem } from '../support/fake-api';
 import { heldResponse } from '../support/held-response';
@@ -127,13 +127,19 @@ describe('books from Open Library', () => {
 
   it('shows nothing of them when the server has no catalogue source', async () => {
     const device = await libraryAdd();
-    device.api.on('GET', CANDIDATES, () => problem(503, 'no_active_catalogue_sources'));
+    const search = heldResponse();
+    device.api.on('GET', CANDIDATES, search.responder);
 
     await searchBooks('hobbit');
+    expect(await screen.findByText('Ďalšie knihy z Open Library')).toBeTruthy();
+    search.release(problem(503, 'no_active_catalogue_sources'));
+    await waitFor(() => {
+      expect(screen.queryByText('Ďalšie knihy z Open Library')).toBeNull();
+    });
 
-    expect(await screen.findByText('Žiadnu takú knihu sme nenašli.')).toBeTruthy();
+    expect(screen.getByText('Žiadnu takú knihu sme nenašli.')).toBeTruthy();
     expect(device.api.requestsTo('GET', CANDIDATES)).toHaveLength(1);
-    expect(screen.queryByText('Ďalšie knihy z Open Library')).toBeNull();
+    expect(screen.queryByLabelText('Načítavam')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Hľadať aj v Open Library' })).toBeNull();
   });
 
