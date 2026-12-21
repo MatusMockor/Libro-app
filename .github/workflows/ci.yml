@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['api-v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
 
 concurrency:
@@ -21,6 +22,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Test API tag checks
+        run: bash .github/scripts/test-api-tag.sh
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
@@ -56,3 +60,37 @@ jobs:
           pnpm db:migrate
           pnpm db:migration:check
           pnpm db:seed
+
+  release:
+    name: Publish API release
+    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the tested tag is still on main
+        run: bash .github/scripts/check-api-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists for $GITHUB_REF_NAME"
+            exit 0
+          fi
+          remote_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [[ $remote_commit != "$(git rev-parse --verify "$GITHUB_SHA^{commit}")" ]]; then
+            echo "Remote tag changed before publication." >&2
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Libro API $GITHUB_REF_NAME" --generate-notes
