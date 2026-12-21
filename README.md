@@ -401,6 +401,18 @@ All `.env*` files live in the repository root, are gitignored (except `.env.exam
 
 Tests run with `NODE_ENV=test`, so the api loads an optional root `.env.test`. `DATABASE_URL` always comes from the test harness and cannot be overridden there.
 
+## API releases
+
+Choose a new, higher version and push one stable tag from the reviewed commit on `main`. For example, to release the latest `origin/main`:
+
+```sh
+git fetch origin main
+git tag -a api-v0.1.0 origin/main -m "Libro API 0.1.0"
+git push origin refs/tags/api-v0.1.0
+```
+
+CI checks the tagged commit, including migrations and seeds. After it passes, GitHub Actions verifies that the tag still points to that commit on `main` and publishes a GitHub Release with generated notes. Use `api-vX.Y.Z` with 1-9 digits per component and no leading zeros. Push a new version for fixes. The server picks up published releases only when automatic deployment is enabled.
+
 ## Checks
 
 ```sh
