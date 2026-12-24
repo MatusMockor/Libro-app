@@ -16,6 +16,18 @@ const test = base
       (meta: WorkFactoryMeta) =>
         works.setMeta(meta).save(),
   )
+  .extend(
+    'addWorks',
+    ({ dataSource, works }) =>
+      async (count: number, titleOf: (number: string) => string) => {
+        const made: WorkEntity[] = [];
+        for (let number = 1; number <= count; number += 1) {
+          const title = titleOf(String(number).padStart(4, '0'));
+          made.push(await works.setMeta({ title, authors: ['Ema Malá'], editions: [] }).make());
+        }
+        await dataSource.getRepository(WorkEntity).save(made);
+      },
+  )
   .extend('search', ({ http, signIn }) => async (query: SearchQuery) => {
     const { authorization } = await signIn();
 
@@ -27,6 +39,8 @@ const test = base
 
     return (response.body as BookSearchResponse).items.map(({ title }) => title);
   });
+
+const MORE_WORKS_THAN_RANKED = 1100;
 
 function edition(title: string | null, isbn13: string | null = null) {
   return { isbn13, language: 'sk', title, publishedYear: null };
@@ -156,9 +170,107 @@ describe('GET /v1/books', () => {
 
     expect(await searchTitles({ q: '%%' })).toEqual([]);
     expect(await searchTitles({ q: '__' })).toEqual([]);
-    expect(await searchTitles({ q: '0%' })).toEqual(['Na 100% isto']);
-    expect(await searchTitles({ q: 'e_c' })).toEqual(['snake_case']);
-    expect(await searchTitles({ q: 'k\\s' })).toEqual(['back\\slash']);
+    expect(await searchTitles({ q: '0%' })).toEqual([]);
+    expect(await searchTitles({ q: '100%' })).toEqual(['Na 100% isto']);
+    expect(await searchTitles({ q: '％％' })).toEqual([]);
+    expect(await searchTitles({ q: 'e_case' })).toEqual(['snake_case']);
+    expect(await searchTitles({ q: 'k\\slash' })).toEqual(['back\\slash']);
+  });
+
+  test('finds a word of letters and punctuation at the start of a word', async ({
+    addWork,
+    searchTitles,
+  }) => {
+    await addWork({ title: 'Učebnica C++', authors: ['Ema Malá'] });
+    await addWork({ title: 'Učebnica C', authors: ['Ema Malá'] });
+
+    expect(await searchTitles({ q: 'c++' })).toEqual(['Učebnica C++']);
+  });
+
+  test('finds words without letters and digits only at the start of a title', async ({
+    addWork,
+    searchTitles,
+  }) => {
+    await addWork({ title: '??? a iné otázky', authors: ['Ema Malá'] });
+    await addWork({ title: 'Kto je tam ???', authors: ['Ema Malá'] });
+
+    expect(await searchTitles({ q: '???' })).toEqual(['??? a iné otázky']);
+  });
+
+  test.for([
+    ['ha', ['Ha!', 'Harfa', 'Biela harfa', 'Zámok']],
+    ['ha bi', ['Biela harfa']],
+    ['há', ['Ha!', 'Harfa', 'Biela harfa', 'Zámok']],
+  ] as const)(
+    'matches the short words of %s at the start of the words of titles and authors',
+    async ([q, titles], { addWork, searchTitles }) => {
+      await addWork({ title: 'Zámok', authors: ['Peter Hanák'] });
+      await addWork({ title: 'Biela harfa', authors: ['Ema Malá'] });
+      await addWork({ title: 'Harfa', authors: ['Ema Malá'] });
+      await addWork({ title: 'Ha!', authors: ['Ema Malá'] });
+      await addWork({ title: 'Machat', authors: ['Ema Malá'] });
+
+      expect(await searchTitles({ q })).toEqual(titles);
+    },
+  );
+
+  test('finds a title by several words of which one is short', async ({
+    addWork,
+    searchTitles,
+  }) => {
+    await addWork({ title: 'Vojna a mier', authors: ['Lev Nikolajevič Tolstoj'] });
+    await addWork({ title: 'Válka a mír', authors: ['Lev Nikolajevič Tolstoj'] });
+    await addWork({ title: 'Válka s mloky', authors: ['Karel Čapek'] });
+
+    expect(await searchTitles({ q: 'valka a mir' })).toEqual(['Válka a mír']);
+    expect(await searchTitles({ q: 'tolstoj a mir' })).toEqual(['Válka a mír']);
+  });
+
+  test('puts the exact title before longer titles with the same words', async ({
+    addWork,
+    searchTitles,
+  }) => {
+    await addWork({ title: 'Harry Potter a Kameň mudrcov', authors: ['J. K. Rowling'] });
+    await addWork({ title: 'A Harry Potter', authors: ['Ema Malá'] });
+    await addWork({ title: 'Harry Potter', authors: ['J. K. Rowling'] });
+
+    expect(await searchTitles({ q: 'harry potter' })).toEqual([
+      'Harry Potter',
+      'A Harry Potter',
+      'Harry Potter a Kameň mudrcov',
+    ]);
+  });
+
+  test('puts the exact title first when a word matches more works than are ranked', async ({
+    addWork,
+    addWorks,
+    searchTitles,
+  }) => {
+    await addWorks(MORE_WORKS_THAN_RANKED, (number) => `Malá harfa ${number}`);
+    await addWork({ title: 'Harfa', authors: ['Ema Malá'] });
+
+    const titles = await searchTitles({ q: 'harfa', limit: '3' });
+
+    expect(titles).toHaveLength(3);
+    expect(titles[0]).toBe('Harfa');
+  });
+
+  test('pages through a broad match without repeating a work', async ({ addWorks, search }) => {
+    await addWorks(MORE_WORKS_THAN_RANKED, (number) => `Malá harfa ${number}`);
+    const idsFrom = async (offset: number) =>
+      (
+        (await search({ q: 'harfa', limit: '50', offset: String(offset) }))
+          .body as BookSearchResponse
+      ).items.map(({ id }) => id);
+
+    const ids: string[] = [];
+    for (let offset = 0; offset < 1000; offset += 50) {
+      ids.push(...(await idsFrom(offset)));
+    }
+
+    expect(ids).toHaveLength(1000);
+    expect(new Set(ids).size).toBe(1000);
+    expect(await idsFrom(500)).toEqual(ids.slice(500, 550));
   });
 
   test('puts the closer match first', async ({ addWork, searchTitles }) => {

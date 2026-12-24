@@ -35,6 +35,7 @@ import { TypeOrmCatalogueImportRepository } from './persistence/typeorm-catalogu
 import { TypeOrmCatalogueRecordRepository } from './persistence/typeorm-catalogue-record.repository.js';
 import { TypeOrmWorkRepository } from './persistence/typeorm-work.repository.js';
 import { WorkAuthorEntity } from './persistence/work-author.entity.js';
+import { WorkSearchEntity } from './persistence/work-search.entity.js';
 import { WorkSourceEntity } from './persistence/work-source.entity.js';
 import { WorkEntity } from './persistence/work.entity.js';
 import { MarcXmlDumpReader } from './sources/nkp/marc-xml-dump-reader.js';
@@ -80,6 +81,7 @@ function catalogueLanguages(config: ConfigService<Env, true>): readonly string[]
       AuthorEntity,
       WorkAuthorEntity,
       EditionEntity,
+      WorkSearchEntity,
       WorkSourceEntity,
       AuthorSourceEntity,
       CatalogueImportEntity,

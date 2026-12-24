@@ -1,107 +1,160 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository, type SelectQueryBuilder } from 'typeorm';
 import type { BookSearchRepository } from '../application/book-search-repository.js';
 import type { BookSearch, WorkSummary } from '../domain/book-search.js';
+import { EditionEntity } from './edition.entity.js';
+import { WorkSearchEntity } from './work-search.entity.js';
 import { WorkEntity } from './work.entity.js';
+import { toWorkSummary } from './work.mapper.js';
 
 const MAX_SEARCH_TOKENS = 5;
+const MAX_CANDIDATES_PER_SOURCE = 1000;
 
-const SEARCH_WORKS = String.raw`
-  WITH query AS (
-    SELECT books.search_normalise($1) AS text
-  ),
-  distinct_tokens AS (
-    SELECT token
-    FROM query,
-      regexp_split_to_table(btrim(query.text), '\s+') WITH ORDINALITY AS split (token, position)
-    WHERE token <> ''
-    GROUP BY token
-    ORDER BY min(position)
-    LIMIT $5
-  ),
-  tokens AS (
-    SELECT
-      token,
-      '%' || replace(replace(replace(token, '\', '\\'), '%', '\%'), '_', '\_') || '%' AS pattern
-    FROM distinct_tokens
-  ),
-  token_matches AS (
-    SELECT tokens.token, works.id AS work_id
-    FROM tokens
-    JOIN books.works ON books.search_normalise(works.title) LIKE tokens.pattern
-    UNION
-    SELECT tokens.token, editions.work_id
-    FROM tokens
-    JOIN books.editions ON books.search_normalise(editions.title) LIKE tokens.pattern
-    UNION
-    SELECT tokens.token, work_authors.work_id
-    FROM tokens
-    JOIN books.authors ON books.search_normalise(authors.name) LIKE tokens.pattern
-    JOIN books.work_authors ON work_authors.author_id = authors.id
-  ),
-  found AS (
-    SELECT work_id
-    FROM token_matches
-    GROUP BY work_id
-    HAVING count(*) = (SELECT count(*) FROM tokens)
-    UNION
-    SELECT work_id FROM books.editions WHERE isbn13 = $2
-  ),
-  ranked AS (
-    SELECT
-      works.id,
-      works.title,
-      greatest(
-        word_similarity(query.text, books.search_normalise(works.title)),
-        (
-          SELECT max(word_similarity(query.text, books.search_normalise(editions.title)))
-          FROM books.editions
-          WHERE editions.work_id = works.id
-        ),
-        (
-          SELECT max(word_similarity(query.text, books.search_normalise(authors.name)))
-          FROM books.work_authors
-          JOIN books.authors ON authors.id = work_authors.author_id
-          WHERE work_authors.work_id = works.id
-        )
-      ) AS score
-    FROM found
-    JOIN books.works ON works.id = found.work_id
-    CROSS JOIN query
-  ),
-  page AS (
-    SELECT id, title, score
-    FROM ranked
-    ORDER BY score DESC, title, id
-    LIMIT $3 OFFSET $4
-  )
-  SELECT
-    page.id,
-    page.title,
-    coalesce(
-      json_agg(json_build_object('id', authors.id, 'name', authors.name) ORDER BY work_authors.position)
-        FILTER (WHERE authors.id IS NOT NULL),
-      '[]'
-    ) AS authors
-  FROM page
-  LEFT JOIN books.work_authors ON work_authors.work_id = page.id
-  LEFT JOIN books.authors ON authors.id = work_authors.author_id
-  GROUP BY page.id, page.title, page.score
-  ORDER BY page.score DESC, page.title, page.id
-`;
+const WHITESPACE = /\s+/;
+const DIACRITICS = /\p{M}/gu;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const INDEXED_INSIDE_WORDS = /[\p{L}\p{N}]{3}/u;
+
+interface FoundWork {
+  readonly workId: string;
+}
+
+interface SearchToken {
+  readonly text: string;
+  readonly folded: string;
+}
 
 @Injectable()
 export class TypeOrmBookSearchRepository implements BookSearchRepository {
-  constructor(@InjectRepository(WorkEntity) private readonly works: Repository<WorkEntity>) {}
+  constructor(
+    @InjectRepository(WorkSearchEntity)
+    private readonly searchRows: Repository<WorkSearchEntity>,
+    @InjectRepository(EditionEntity) private readonly editions: Repository<EditionEntity>,
+    @InjectRepository(WorkEntity) private readonly works: Repository<WorkEntity>,
+  ) {}
 
-  search({ text, isbn13, limit, offset }: BookSearch): Promise<WorkSummary[]> {
-    return this.works.query<WorkSummary[]>(SEARCH_WORKS, [
-      text,
-      isbn13,
-      limit,
-      offset,
-      MAX_SEARCH_TOKENS,
-    ]);
+  async search(search: BookSearch): Promise<WorkSummary[]> {
+    const candidateIds = await this.candidateIds(search);
+    if (candidateIds.length === 0) {
+      return [];
+    }
+
+    return this.summariesOf(await this.bestMatches(candidateIds, search));
   }
+
+  private async candidateIds({ text, isbn13 }: BookSearch): Promise<string[]> {
+    const found = await Promise.all([
+      this.worksWithTitlePrefix(text),
+      this.worksWithEveryToken(distinctTokens(text)),
+      this.worksWithIsbn(isbn13),
+    ]);
+
+    return [...new Set(found.flat())];
+  }
+
+  private worksWithTitlePrefix(text: string): Promise<string[]> {
+    return idsOf(
+      this.searchRows
+        .createQueryBuilder('search')
+        .select('search.workId', 'workId')
+        .where(`search.title LIKE ${literalPattern(':text')} || '%'`, { text })
+        .orderBy('search.title')
+        .addOrderBy('search.workId')
+        .limit(MAX_CANDIDATES_PER_SOURCE),
+    );
+  }
+
+  private async worksWithEveryToken(tokens: readonly SearchToken[]): Promise<string[]> {
+    if (!tokens.some(({ folded }) => LETTER_OR_DIGIT.test(folded))) {
+      return [];
+    }
+
+    const beforeToken = tokens.some(({ folded }) => INDEXED_INSIDE_WORDS.test(folded)) ? '%' : '% ';
+    const query = this.searchRows
+      .createQueryBuilder('search')
+      .select('search.workId', 'workId')
+      .limit(MAX_CANDIDATES_PER_SOURCE);
+    for (const [index, { text }] of tokens.entries()) {
+      const token = `token${String(index)}`;
+      query.andWhere(
+        `search.document LIKE '${beforeToken}' || ${literalPattern(`:${token}`)} || '%'`,
+        { [token]: text },
+      );
+    }
+
+    return idsOf(query);
+  }
+
+  private async worksWithIsbn(isbn13: string | null): Promise<string[]> {
+    if (isbn13 === null) {
+      return [];
+    }
+
+    return idsOf(
+      this.editions
+        .createQueryBuilder('edition')
+        .select('edition.work_id', 'workId')
+        .where({ isbn13 }),
+    );
+  }
+
+  private bestMatches(
+    candidateIds: readonly string[],
+    { text, limit, offset }: BookSearch,
+  ): Promise<string[]> {
+    return idsOf(
+      this.searchRows
+        .createQueryBuilder('search')
+        .select('search.workId', 'workId')
+        .addSelect(
+          'word_similarity(books.search_normalise(:text), search.document)',
+          'document_score',
+        )
+        .addSelect('similarity(books.search_normalise(:text), search.title)', 'title_score')
+        .where('search.workId = ANY (:candidateIds)', { candidateIds, text })
+        .orderBy('document_score', 'DESC')
+        .addOrderBy('title_score', 'DESC')
+        .addOrderBy('search.title')
+        .addOrderBy('search.workId')
+        .limit(limit)
+        .offset(offset),
+    );
+  }
+
+  private async summariesOf(workIds: readonly string[]): Promise<WorkSummary[]> {
+    if (workIds.length === 0) {
+      return [];
+    }
+
+    const works = await this.works.find({
+      where: { id: In([...workIds]) },
+      relations: { workAuthors: { author: true } },
+    });
+    const byId = new Map(works.map((work) => [work.id, toWorkSummary(work)]));
+
+    return workIds.flatMap((workId) => byId.get(workId) ?? []);
+  }
+}
+
+async function idsOf<T extends object>(query: SelectQueryBuilder<T>): Promise<string[]> {
+  const found = await query.getRawMany<FoundWork>();
+
+  return found.map(({ workId }) => workId);
+}
+
+function literalPattern(parameter: string): string {
+  return String.raw`regexp_replace(books.search_normalise(${parameter}), '([\\%_])', '\\\1', 'g')`;
+}
+
+function distinctTokens(text: string): SearchToken[] {
+  const byFolded = new Map<string, SearchToken>();
+  for (const token of text.trim().split(WHITESPACE)) {
+    const folded = token.normalize('NFKD').replace(DIACRITICS, '').toLowerCase();
+    if (!byFolded.has(folded)) {
+      byFolded.set(folded, { text: token, folded });
+    }
+  }
+
+  return [...byFolded.values()].slice(0, MAX_SEARCH_TOKENS);
 }
