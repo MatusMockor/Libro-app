@@ -113,6 +113,13 @@ describe('GET /v1/books', () => {
     expect(await searchTitles({ q: 'kafka kafka kafka kafka kafka proces' })).toEqual(['Proces']);
   });
 
+  test('requires both of two words that only look alike', async ({ addWork, searchTitles }) => {
+    await addWork({ title: 'Kniha ①', authors: ['Ema Malá'] });
+    await addWork({ title: 'Kniha ① 1', authors: ['Ema Malá'] });
+
+    expect(await searchTitles({ q: 'kniha ① 1' })).toEqual(['Kniha ① 1']);
+  });
+
   test('excludes a work when one word matches nothing', async ({ addWork, search }) => {
     await addWork({ title: 'Proces', authors: ['Franz Kafka'] });
 

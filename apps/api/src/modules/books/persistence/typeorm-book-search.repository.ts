@@ -12,17 +12,11 @@ const MAX_SEARCH_TOKENS = 5;
 const MAX_CANDIDATES_PER_SOURCE = 1000;
 
 const WHITESPACE = /\s+/;
-const DIACRITICS = /\p{M}/gu;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const INDEXED_INSIDE_WORDS = /[\p{L}\p{N}]{3}/u;
 
 interface FoundWork {
   readonly workId: string;
-}
-
-interface SearchToken {
-  readonly text: string;
-  readonly folded: string;
 }
 
 @Injectable()
@@ -65,21 +59,21 @@ export class TypeOrmBookSearchRepository implements BookSearchRepository {
     );
   }
 
-  private async worksWithEveryToken(tokens: readonly SearchToken[]): Promise<string[]> {
-    if (!tokens.some(({ folded }) => LETTER_OR_DIGIT.test(folded))) {
+  private async worksWithEveryToken(tokens: readonly string[]): Promise<string[]> {
+    if (!tokens.some((token) => LETTER_OR_DIGIT.test(token))) {
       return [];
     }
 
-    const beforeToken = tokens.some(({ folded }) => INDEXED_INSIDE_WORDS.test(folded)) ? '%' : '% ';
+    const beforeToken = tokens.some((token) => INDEXED_INSIDE_WORDS.test(token)) ? '%' : '% ';
     const query = this.searchRows
       .createQueryBuilder('search')
       .select('search.workId', 'workId')
       .limit(MAX_CANDIDATES_PER_SOURCE);
-    for (const [index, { text }] of tokens.entries()) {
-      const token = `token${String(index)}`;
+    for (const [index, token] of tokens.entries()) {
+      const parameter = `token${String(index)}`;
       query.andWhere(
-        `search.document LIKE '${beforeToken}' || ${literalPattern(`:${token}`)} || '%'`,
-        { [token]: text },
+        `search.document LIKE '${beforeToken}' || ${literalPattern(`:${parameter}`)} || '%'`,
+        { [parameter]: token },
       );
     }
 
@@ -147,14 +141,8 @@ function literalPattern(parameter: string): string {
   return String.raw`regexp_replace(books.search_normalise(${parameter}), '([\\%_])', '\\\1', 'g')`;
 }
 
-function distinctTokens(text: string): SearchToken[] {
-  const byFolded = new Map<string, SearchToken>();
-  for (const token of text.trim().split(WHITESPACE)) {
-    const folded = token.normalize('NFKD').replace(DIACRITICS, '').toLowerCase();
-    if (!byFolded.has(folded)) {
-      byFolded.set(folded, { text: token, folded });
-    }
-  }
+function distinctTokens(text: string): string[] {
+  const tokens = text.trim().normalize('NFC').toLowerCase().split(WHITESPACE);
 
-  return [...byFolded.values()].slice(0, MAX_SEARCH_TOKENS);
+  return [...new Set(tokens)].slice(0, MAX_SEARCH_TOKENS);
 }
