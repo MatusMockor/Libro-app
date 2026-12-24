@@ -22,6 +22,7 @@ const TABLES_WITHOUT_USER_DATA: Readonly<Record<string, string>> = {
   'books.catalogue_imports': 'catalogue import bookkeeping, no user data',
   'books.editions': 'catalogue, no user data',
   'books.work_authors': 'catalogue, no user data',
+  'books.work_search': 'search text derived from the catalogue, no user data',
   'books.work_sources': 'catalogue provenance, no user data',
   'books.works': 'catalogue, no user data',
   'media.pending_file_deletions':

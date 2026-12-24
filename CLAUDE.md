@@ -16,20 +16,21 @@ It is NOT a dating app (people meet in groups of 3+, around books, in public pla
 
 ## Stack
 
-| Piece | Choice |
-|---|---|
-| Backend framework | NestJS (TypeScript) |
-| ORM | TypeORM 1.x (`typeorm@^1.1` + `@nestjs/typeorm@^12`, confirmed compatible), repository mode (`TypeOrmModule.forFeature` + `@InjectRepository`) |
-| Database | PostgreSQL (with PostGIS, pgvector, `unaccent`, `pg_trgm` when needed) |
+| Piece             | Choice                                                                                                                                                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend framework | NestJS (TypeScript)                                                                                                                                                                                                                                |
+| ORM               | TypeORM 1.x (`typeorm@^1.1` + `@nestjs/typeorm@^12`, confirmed compatible), repository mode (`TypeOrmModule.forFeature` + `@InjectRepository`)                                                                                                     |
+| Database          | PostgreSQL (with PostGIS, pgvector, `unaccent`, `pg_trgm` when needed)                                                                                                                                                                             |
 | Validation / DTOs | zod 4 schemas through Nest 12's built-in Standard Schema support (`@Body({ schema })`, global `StandardSchemaValidationPipe`); the same schemas feed OpenAPI (`@nestjs/swagger` 12) and can move to `packages/contracts` to be shared with the app |
-| Auth | Own JWT: short-lived access JWT (`@nestjs/jwt`) + rotated opaque refresh tokens, argon2id passwords, `@nestjs/throttler`; provider ID tokens (Google) verified with `jose` (see [Auth](#auth), [Identity providers](#identity-providers)) |
-| Mobile | Expo SDK 58 / React Native 0.88, Expo Router, `openapi-fetch` typed from `packages/contracts`, jest-expo + Testing Library (see [Mobile app](#mobile-app)) |
-| Photo storage | `media` module behind the `FILE_STORAGE` port: local disk now, S3 compatible object storage later; `sharp` re-encodes to WebP without EXIF / GPS (see [Media](#media)) |
-| Email | `EMAIL_SENDER` port (platform code, `src/email/`): SMTP through `nodemailer`, a log driver for local development (see [Email](#email)) |
-| Later | Redis (realtime presence, BullMQ queues, shared rate-limit storage), Stripe |
-| Repo layout | Monorepo, pnpm workspaces + Turborepo: `apps/api`, `apps/mobile`, `packages/tree-engine`, `packages/contracts` |
+| Auth              | Own JWT: short-lived access JWT (`@nestjs/jwt`) + rotated opaque refresh tokens, argon2id passwords, `@nestjs/throttler`; provider ID tokens (Google) verified with `jose` (see [Auth](#auth), [Identity providers](#identity-providers))          |
+| Mobile            | Expo SDK 58 / React Native 0.88, Expo Router, `openapi-fetch` typed from `packages/contracts`, jest-expo + Testing Library (see [Mobile app](#mobile-app))                                                                                         |
+| Photo storage     | `media` module behind the `FILE_STORAGE` port: local disk now, S3 compatible object storage later; `sharp` re-encodes to WebP without EXIF / GPS (see [Media](#media))                                                                             |
+| Email             | `EMAIL_SENDER` port (platform code, `src/email/`): SMTP through `nodemailer`, a log driver for local development (see [Email](#email))                                                                                                             |
+| Later             | Redis (realtime presence, BullMQ queues, shared rate-limit storage), Stripe                                                                                                                                                                        |
+| Repo layout       | Monorepo, pnpm workspaces + Turborepo: `apps/api`, `apps/mobile`, `packages/tree-engine`, `packages/contracts`                                                                                                                                     |
 
 Rejected and why (do not reopen without a new reason):
+
 - **MongoDB** - data is relational (social graph, feed, sessions, groups, billing), needs FK integrity and transactions; GDPR deletes are harder without FKs; JSONB covers the document-shaped parts.
 - **MySQL** - weaker geo, vector, full-text and JSON support.
 - **Microservices** - not for MVP; module boundaries keep the option open.
@@ -51,6 +52,7 @@ Rejected and why (do not reopen without a new reason):
 ### Modules
 
 MVP:
+
 - `auth` - accounts, login (email + Google; Apple later), linking provider identities to accounts, account deletion
 - `identity-providers` - verifies provider ID tokens (Google now, Apple later); no tables, knows nothing about users
 - `profiles` - handle, display name, bio, favourite genres, top 3 books, avatar, one-way following
@@ -66,6 +68,7 @@ MVP:
 - `club-events` - Libro Club events (meetups): list, detail, who goes, RSVP going / maybe; managed by official accounts
 
 Later (design so they plug in via events and interfaces):
+
 - `billing` - Stripe webhooks + entitlements
 - `matching` - groups of 3+ based on read / liked books, never 1:1
 - `realtime` - live sessions (WebSocket gateway)
@@ -362,15 +365,18 @@ Module `moderation`, Postgres schema `moderation` (LIB-41). Readers report conte
 Module `books`, `GET /v1/books?q=&limit=&offset=` (authenticated).
 
 - **Normalising:** `books.search_normalise(text)` (`lower(unaccent(...))`, declared `IMMUTABLE` because `unaccent()` itself is only `STABLE` and cannot be indexed) normalises both the stored text and the query, always in SQL, so "stastie" finds "šťastie" and "kafka" finds "Kafka".
-- **Matching:** the normalised query is split on whitespace into at most 5 distinct tokens; a work matches when every token is a substring (`LIKE`, wildcards `%`, `_`, `\` escaped) of its title, an edition title or an author name. A query that is an ISBN-13 or a valid ISBN-10 (hyphens and spaces ignored) also matches the edition with that `isbn13`.
-- **Ranking:** best `word_similarity` of the whole query against the title, edition titles and author names first, then title, then id, so pages are stable.
-- **Indexes:** GIN trigram expression indexes (`gin_trgm_ops`) on `books.search_normalise(...)` of `works.title`, `editions.title` and `authors.name` (`*_search_idx`), created in a migration. TypeORM does not load expression indexes, so they stay out of entity metadata and `db:migration:check`.
+- **Search row:** `books.work_search` holds one denormalised row per work, so a search never joins or ranks over the catalogue tables: `title` (the normalised title, `COLLATE "C"`) and `document` (a leading space, then the normalised title, distinct edition titles and author names in credit order, joined by single spaces, so every word after a space is a word start). It is derived data, written only by database triggers, never by application code.
+- **Keeping it current:** statement-level `AFTER` triggers with transition tables on `works` (insert, title), `editions` (insert, update, delete; an edition without a title before and after costs nothing, so the import stays cheap), `work_authors` (insert, update, delete) and `authors` (name) call `books.refresh_work_search(work_ids)`. It locks the search rows in `work_id` order in one statement and recomputes them in the next one, so of two concurrent transactions changing one work the later one sees both changes; a new credit first locks its authors `FOR SHARE`, so a concurrent rename is never missed. This relies on `READ COMMITTED` (the default). A deleted work takes its row along (`ON DELETE CASCADE`).
+- **Candidates:** the trimmed query is split on whitespace into at most 5 distinct tokens (compared without case; wildcards `%`, `_`, `\` escaped in SQL after normalising). Three independent queries (run in parallel) find work ids, the first two at most 1000 each (`MAX_CANDIDATES_PER_SOURCE`): titles starting with the whole query (in title order); documents containing every token as a substring, or, when no token has 3 letters or digits in a row (`ha`, `c++`), at the start of a word (such a pattern has no trigram inside a word, so the index could not be used); a query without any letter or digit skips this one; and, for a query that is an ISBN-13 or a valid ISBN-10 (hyphens and spaces ignored), the work of the edition with that `isbn13`.
+- **Ranking:** only the candidates: `word_similarity` of the whole query against the document, then `similarity` against the title (so the exact title comes first), then normalised title, then id. For a word that matches more than 1000 works the ranking covers those candidates, not every match.
+- **Stable pages:** the document query has a `LIMIT` without an order (ordering all matches is too slow), so every connection sets `synchronize_seqscans=off` and `max_parallel_workers_per_gather=0` (`src/database/data-source.options.ts`): a sequential scan always starts at the same place and parallel workers never mix its order. An `options` parameter in `DATABASE_URL` replaces these settings, so it must repeat them.
+- **Indexes:** `work_search_title_idx` (btree, prefix and order) and `work_search_document_idx` (GIN `gin_trgm_ops`, declared on the entity with `synchronize: false`, created in the migration).
 - **Input and answer:** `q` trimmed, 2 to 100 characters; `limit` 1 to 50 (default 20); `offset` 0 to 1000 (default 0). Answers `200` `{ items: [{ id, title, authors: [{ id, name }] }], nextOffset }`; `nextOffset` is `null` on the last page or when it would pass the offset limit.
 - **Books outside the catalogue:** search never calls a source; `GET /v1/books/candidates` (LIB-55, see [Book catalogue import](#book-catalogue-import)) answers Open Library candidates for the same words, and the app asks for it after few local results.
 
 ## Book catalogue import
 
-Module `books` (LIB-25, sources decided in `docs/decisions/0001-book-catalogue-sources.md`). The catalogue is filled from open sources behind adapters; nothing about the existing tables, `POST /v1/books`, search or `BOOK_CATALOGUE` changed.
+Module `books` (LIB-25, sources decided in `docs/decisions/0001-book-catalogue-sources.md`). The catalogue is filled from open sources behind adapters; nothing about the existing tables, `POST /v1/books`, search or `BOOK_CATALOGUE` changed (stored records reach the search through the triggers of `books.work_search`, see [Book search](#book-search)).
 
 - **Sources (Strategy / Adapter):** three ports in `application/catalogue-sources.ts`. `CatalogueDumpReader` (`CATALOGUE_DUMP_READERS`, a list) streams a bulk dump as `DumpItem`s (`record` | `filtered` | `malformed`, one per source record, in file order); `IsbnLookupSource` (`ISBN_LOOKUP_SOURCES`, the active ones in order) answers `found` (a `CatalogueRecord`) | `not_found` | `retryable_error`; `TitleSearchSource` (`TITLE_SEARCH_SOURCES`, LIB-55, the same active sources) answers `found` (a list of `BookCandidate`s) | `retryable_error`. Adapters live in `sources/<source>/`. A source name is one of `CATALOGUE_SOURCES` (`open_library`, `nkp_cnb`, `nkp_skc`); adding one = a name, an adapter registered in `books.module.ts` and the `*_source_check` CHECKs in a migration. Every adapter maps to the same `CatalogueRecord` (`domain/catalogue-record.ts`: `source`, `workExternalId`, `title`, `authors: [{ name, externalId }]`, `editions: [{ isbn13, language, title, publishedYear }]`); records hold only bibliographic fields and author names, never other personal data of a source.
 - **NKP MARC21 dump (`MarcXmlDumpReader`, `nkp_cnb` and `nkp_skc`):** MARCXML (`.xml` or `.xml.gz`, namespace prefixes ignored), streamed through `saxes`, so memory stays flat for the multi-GB dumps. Kept: Leader/06 `a` and /07 `m` (text monographs), no sound or tactile material (007/00 `s` or `f`, 336 $b `tct` / `spw` / `snd` / `prm`, 337 $b `s`), at least one valid ISBN in 020 $a (qualifiers like "(viaz.)" dropped, ISBN-10 converted, checksums verified, 020 $z ignored; see ISBNs below), a language from 008/35-37 (else the first 041 $a) mapped to ISO 639-1 (`languageOfMarcCode`; unmapped, `und`, `mul` are filtered). Title 245 $a + $b without ISBD punctuation; authors 100 and 700 with relator `aut` (translators and others left out), "Surname, Given" turned around when ind1 is `1`, the NKP authority id from $7; year from 008/07-10, else 264 / 260 $c. No title -> `malformed`. The record id (001, up to 64 printable ASCII characters, scoped by the source) is the `workExternalId`, so a revised record whose ISBNs changed finds its work again. One record = one work with one edition per ISBN. The real NKP dump format (including what 001 holds in each dump) is not verified against a downloaded file yet.

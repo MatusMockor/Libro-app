@@ -4,6 +4,7 @@ import type { SeederOptions } from 'typeorm-extension';
 
 const SOURCE_ROOT = resolve(import.meta.dirname, '..');
 const CONNECTION_TIMEOUT_MS = 5_000;
+const STABLE_SCAN_ORDER = '-c synchronize_seqscans=off -c max_parallel_workers_per_gather=0';
 
 const sourceFiles = (pattern: string): string => `${SOURCE_ROOT}/${pattern}.{ts,js}`;
 
@@ -14,7 +15,7 @@ export function dataSourceOptions(url: string): PostgresDataSourceOptions {
     synchronize: false,
     installExtensions: false,
     uuidExtension: 'pgcrypto',
-    extra: { connectionTimeoutMillis: CONNECTION_TIMEOUT_MS },
+    extra: { connectionTimeoutMillis: CONNECTION_TIMEOUT_MS, options: STABLE_SCAN_ORDER },
     migrations: [sourceFiles('**/migrations/*')],
   };
 }

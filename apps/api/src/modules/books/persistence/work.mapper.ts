@@ -1,4 +1,5 @@
-import type { Edition, NewWork, Work } from '../domain/work.js';
+import type { WorkSummary } from '../domain/book-search.js';
+import type { Author, Edition, NewWork, Work } from '../domain/work.js';
 import { AuthorEntity } from './author.entity.js';
 import { EditionEntity } from './edition.entity.js';
 import { WorkAuthorEntity } from './work-author.entity.js';
@@ -21,11 +22,19 @@ export function toWork({ id, title, workAuthors, editions }: WorkEntity): Work {
   return {
     id,
     title,
-    authors: workAuthors
-      .toSorted((left, right) => left.position - right.position)
-      .map(({ author }) => ({ id: author.id, name: author.name })),
+    authors: toAuthors(workAuthors),
     editions: editions.map(toEdition).toSorted(byPublication),
   };
+}
+
+export function toWorkSummary({ id, title, workAuthors }: WorkEntity): WorkSummary {
+  return { id, title, authors: toAuthors(workAuthors) };
+}
+
+function toAuthors(workAuthors: readonly WorkAuthorEntity[]): Author[] {
+  return workAuthors
+    .toSorted((left, right) => left.position - right.position)
+    .map(({ author }) => ({ id: author.id, name: author.name }));
 }
 
 function toEdition({ id, isbn13, language, title, publishedYear }: EditionEntity): Edition {

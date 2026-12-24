@@ -17,6 +17,7 @@ const MODULE_TABLES = [
   'books.catalogue_imports',
   'books.editions',
   'books.work_authors',
+  'books.work_search',
   'books.work_sources',
   'books.works',
   'club_events.attendances',
@@ -87,6 +88,34 @@ async function schemaExists(dataSource: DataSource, schema: string): Promise<boo
   );
 
   return rows.length > 0;
+}
+
+const CATALOGUE_SEARCH_INDEXES = [
+  'authors_name_search_idx',
+  'editions_title_search_idx',
+  'works_title_search_idx',
+];
+
+async function catalogueSearchIndexes(dataSource: DataSource): Promise<string[]> {
+  const rows = await dataSource.query<{ name: string }[]>(
+    `SELECT indexname AS name FROM pg_indexes
+     WHERE schemaname = 'books' AND indexname LIKE '%search%' ORDER BY name`,
+  );
+
+  return rows.map(({ name }) => name);
+}
+
+async function catalogueRoutines(dataSource: DataSource): Promise<string[]> {
+  const rows = await dataSource.query<{ name: string }[]>(
+    `SELECT tgname AS name FROM pg_trigger
+     JOIN pg_class ON pg_class.oid = tgrelid
+     WHERE relnamespace = 'books'::regnamespace AND NOT tgisinternal
+     UNION
+     SELECT proname FROM pg_proc WHERE pronamespace = 'books'::regnamespace
+     ORDER BY name`,
+  );
+
+  return rows.map(({ name }) => name);
 }
 
 interface StoredPassword {
@@ -258,6 +287,52 @@ describe('database migrations', () => {
 
     await dataSource.runMigrations();
     expect(await moduleTables(dataSource)).toEqual(MODULE_TABLES);
+  });
+
+  it('fills the search rows of the existing catalogue and restores the old indexes when reverted', async () => {
+    await dataSource.runMigrations();
+    onTestFinished(async () => {
+      await dataSource.runMigrations();
+      await dataSource.query('TRUNCATE books.works, books.authors CASCADE');
+    });
+    await revertUntilTableIsGone(dataSource, 'books.work_search');
+
+    expect(await tableExists(dataSource, 'books.work_search')).toBe(false);
+    expect(await catalogueSearchIndexes(dataSource)).toEqual(CATALOGUE_SEARCH_INDEXES);
+    expect(await catalogueRoutines(dataSource)).toEqual(['search_normalise']);
+
+    await dataSource.query(
+      `WITH work AS (
+         INSERT INTO books.works (title) VALUES ('Dobré znamenia'), ('Šťastie') RETURNING id, title
+       ), author AS (
+         INSERT INTO books.authors (name) VALUES ('Terry Pratchett'), ('Neil Gaiman')
+         RETURNING id, name
+       ), credit AS (
+         INSERT INTO books.work_authors (work_id, author_id, position)
+         SELECT work.id, author.id, CASE author.name WHEN 'Terry Pratchett' THEN 1 ELSE 2 END
+         FROM work CROSS JOIN author WHERE work.title = 'Dobré znamenia'
+       )
+       INSERT INTO books.editions (work_id, language, title)
+       SELECT work.id, 'en', edition.title
+       FROM work CROSS JOIN (VALUES ('Good Omens'), ('Good Omens'), (NULL)) AS edition (title)
+       WHERE work.title = 'Dobré znamenia'`,
+    );
+    await dataSource.runMigrations();
+
+    expect(
+      await dataSource.query('SELECT title, document FROM books.work_search ORDER BY title'),
+    ).toEqual([
+      {
+        title: 'dobre znamenia',
+        document: ' dobre znamenia good omens terry pratchett neil gaiman',
+      },
+      { title: 'stastie', document: ' stastie' },
+    ]);
+    expect(await catalogueSearchIndexes(dataSource)).toEqual([
+      'work_search_document_idx',
+      'work_search_pkey',
+      'work_search_title_idx',
+    ]);
   });
 
   it('removes the extensions and module schemas when every migration is reverted', async () => {
